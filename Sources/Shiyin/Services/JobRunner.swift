@@ -26,6 +26,8 @@ enum AppSettings {
     static let voiceprintsKey = "voiceprints"
     static let meetingDetectionKey = "meetingDetection"
     static let bookmarkHotKeyKey = "bookmarkHotKey"
+    static let screenshotHotKeyKey = "screenshotHotKey"
+    static let compatibleSendsImagesKey = "compatibleSendsImages"
     static let idleStopKey = "idleStop"
     static let textSizeKey = "contentTextSize"   // 会议内容的文字大小，−1～5，0 是 100%（design §38.5）
     static let notesViewKey = "notesView"   // 记录标签页：list（条列）／mindMap（心智图，design §42.4）
@@ -134,6 +136,10 @@ enum AppSettings {
     static var hideFromScreenSharing: Bool { flag(hideFromScreenSharingKey, default: false) }
     /// 录音中按 ⌃⌥⌘B 标记重点（design §21.10、R19.5）
     static var bookmarkHotKey: Bool { flag(bookmarkHotKeyKey, default: true) }
+    /// 录音中按 ⌃⌥⌘S 截屏（R109.1、design §83.2）
+    static var screenshotHotKey: Bool { flag(screenshotHotKeyKey, default: true) }
+    /// OpenAI 兼容 API 整理时附上会议中的画面（design §83.5），默认关
+    static var compatibleSendsImages: Bool { flag(compatibleSendsImagesKey, default: false) }
     /// 很久没人说话时提醒，30 分钟后自动停止（design §35、R48.5）
     static var idleStop: Bool { flag(idleStopKey, default: true) }
     /// 正式转录用 macOS 内置识别（design §6.2.1）
@@ -164,27 +170,31 @@ struct RevisePayload: Codable {
     var answers: [ReviewAnswer]
 }
 
-/// 整理工作的 payload：draft 是用实时逐字稿整理草稿（design §21.3）；people 是只补上每个人的重点，其他段落不动（design §66）
+/// 整理工作的 payload：draft 是用实时逐字稿整理草稿（design §21.3）；people 是只补上每个人的重点，其他段落不动（design §66）；
+/// review 是再找不确定的地方，只加待确认（design §88）
 struct SummarizePayload: Codable {
     var draft = false
     var people = false
+    var review = false
 
-    init(draft: Bool = false, people: Bool = false) { (self.draft, self.people) = (draft, people) }
+    init(draft: Bool = false, people: Bool = false, review: Bool = false) { (self.draft, self.people, self.review) = (draft, people, review) }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         draft = (try? c.decode(Bool.self, forKey: .draft)) ?? false
         people = (try? c.decode(Bool.self, forKey: .people)) ?? false
+        review = (try? c.decode(Bool.self, forKey: .review)) ?? false
     }
 
-    /// people 是 false 时不写：草稿的 payload 跟以前一字不差
+    /// people、review 是 false 时不写：草稿的 payload 跟以前一字不差
     func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(draft, forKey: .draft)
         if people { try c.encode(true, forKey: .people) }
+        if review { try c.encode(true, forKey: .review) }
     }
 
-    private enum CodingKeys: String, CodingKey { case draft, people }
+    private enum CodingKeys: String, CodingKey { case draft, people, review }
 }
 
 /// 转录工作的 payload（design §35.3）：until 是只转录到第几秒（没人说话太久而自动停止的录音）；
@@ -224,12 +234,14 @@ final class JobRunner {
     /// Qwen 实时录音优先使用 GPU；录音停止后，尾句全部写入再开始正式转录。
     @ObservationIgnored var canStartTranscription: () -> Bool = { true }
     /// 自动放进文件夹了（design §72）：会议 id、文件夹
-    @ObservationIgnored var onOrganized: ((Int64, String?) -> Void)?
+    @ObservationIgnored var onOrganized: ((Int64, Int64?) -> Void)?
     @ObservationIgnored var onAudioReplaced: ((Int64) -> Void)?
     /// 正式版取代了用户改过的草稿（design §21.3）
     @ObservationIgnored var onEditedDraftReplaced: ((Int64) -> Void)?
     /// 重新识别说话者做完（分出几位）或失败（design §23.3）
     @ObservationIgnored var onRediarized: ((Int64, Result<Int, Error>) -> Void)?
+    /// 再找不确定的地方做完：会议 id、多找到几题（design §88）
+    @ObservationIgnored var onMoreReview: ((Int64, Int) -> Void)?
 
     /// 用户按了「改在这台电脑转录」的工作（R50.5）：只在内存，app 重开后照设置
     @ObservationIgnored private var localJobs: Set<Int64> = []
@@ -321,7 +333,7 @@ final class JobRunner {
             case .transcribe: try await transcribe(job, lane: lane)
             case .summarize:
                 let payload = (try? JSONDecoder().decode(SummarizePayload.self, from: Data((job.payload ?? "{}").utf8))) ?? SummarizePayload()
-                notify = try await summarize(job, lane: lane, answers: nil, draft: payload.draft, peopleOnly: payload.people)
+                notify = try await summarize(job, lane: lane, answers: nil, draft: payload.draft, peopleOnly: payload.people, review: payload.review)
             case .revise:
                 let payload = try JSONDecoder().decode(RevisePayload.self, from: Data((job.payload ?? "{}").utf8))
                 notify = try await summarize(job, lane: lane, answers: payload.answers)
@@ -730,7 +742,8 @@ final class JobRunner {
     // MARK: 整理（design §8）
 
     /// 回传要不要发通知：草稿没做（正式逐字稿已经好了）、正式版取代了草稿时不发
-    private func summarize(_ job: Job, lane: JobLane, answers: [ReviewAnswer]?, draft: Bool = false, peopleOnly: Bool = false) async throws -> Bool {
+    private func summarize(_ job: Job, lane: JobLane, answers: [ReviewAnswer]?, draft: Bool = false, peopleOnly: Bool = false,
+                           review: Bool = false) async throws -> Bool {
         guard let meeting = try db.meeting(job.meetingId) else { return false }
         // 草稿（design §21.3）：正式逐字稿已经好了就不做（短的会议转录比较快）
         if try draft && !db.segments(job.meetingId).isEmpty { return false }
@@ -741,7 +754,8 @@ final class JobRunner {
                 : String(localized: "整理工具设置为「不整理」，请到设置改成 Claude、Codex 或 API"))
         }
         running[lane]?.provider = provider
-        running[lane]?.stage = draft ? String(localized: "整理草稿") : answers == nil ? String(localized: "整理") : String(localized: "校稿")
+        running[lane]?.stage = draft ? String(localized: "整理草稿") : review ? String(localized: "找不确定的地方")
+            : answers == nil ? String(localized: "整理") : String(localized: "校稿")
         let segments = try db.segments(job.meetingId, kind: draft ? "live" : "final")
         guard !segments.isEmpty || !meeting.userNotes.isEmpty else { throw LLMError.failed(String(localized: "还没有逐字稿，请先完成转录")) }
         let templates = try db.templates()
@@ -752,24 +766,37 @@ final class JobRunner {
             guard meeting.decodedNotes != nil else { return false }
             definition = TemplateDefinition(description: definition.description, sections: ["people"], custom: [], instruction: definition.instruction)
         }
+        // 再找不确定的地方（design §88）：模板不要任何段落，只剩待确认
+        if review {
+            guard meeting.decodedNotes != nil else { return false }
+            definition = TemplateDefinition(description: definition.description, sections: [], custom: [], instruction: definition.instruction)
+        }
+        let asked = review ? try db.askedReviewQuestions(job.meetingId) : []
         let context = NotesContext(
             meeting: meeting, segments: segments,
             speakers: Dictionary(uniqueKeysWithValues: try db.speakers(job.meetingId).map { ($0.idx, $0.name) }),
             bookmarks: try db.bookmarks(job.meetingId), glossary: try glossaryTerms(),
             template: definition,
             documents: try db.documents(job.meetingId).map(DocumentText.init),
-            assistance: try db.assistance(job.meetingId)?.notesReference ?? "")
+            assistance: try db.assistance(job.meetingId)?.notesReference ?? "",
+            screens: try db.screens(job.meetingId).map(ScreenText.init))
         let prompt: String
         if let answers {
             guard let notes = meeting.decodedNotes else { return false }
             prompt = NotesPrompt.revise(context, notes: notes, answers: answers)
+        } else if review, let notes = meeting.decodedNotes {
+            prompt = NotesPrompt.moreReview(context, notes: notes, asked: asked)
         } else {
             prompt = NotesPrompt.summarize(context)
         }
-        let system = NotesPrompt.system(meeting.meetingLanguage, documents: !context.documents.isEmpty)
+        let system = NotesPrompt.system(meeting.meetingLanguage, documents: !context.documents.isEmpty, screens: !context.screens.isEmpty)
+        // 会议中的画面的图片本身（design §83.5、D188）：能看图的整理工具才送，缩略图在背景做
+        let screens = context.screens, language = meeting.meetingLanguage
+        let images = provider.sendsScreenImages && !screens.isEmpty
+            ? await Task.detached(priority: .userInitiated) { ScreenPrompt.images(screens, language: language) }.value : []
         var notes = try await callLLM(lane) { onStart in
             try await LLMClient.generate(provider: provider, model: AppSettings.model,
-                                         thinkingEffort: AppSettings.thinkingEffort, system: system, prompt: prompt, onStart: onStart)
+                                         thinkingEffort: AppSettings.thinkingEffort, system: system, prompt: prompt, images: images, onStart: onStart)
                 .outputScript(meeting.meetingLanguage)
         }
         guard isStillRunning(job) else { return false }
@@ -782,16 +809,30 @@ final class JobRunner {
             try db.saveNotes(job.meetingId, notes: current, by: nil, reason: String(localized: "补上每个人的重点"), source: .edit)
             return false
         }
+        if review {
+            // 去掉空的、问过的（同一题只留一次），接在现在的记录后面；其他段落不动
+            var seen = Set(asked.map(MeetingNotes.questionKey))
+            let found = notes.reviewItems.filter { item in
+                let key = MeetingNotes.questionKey(item.question)
+                return !key.isEmpty && seen.insert(key).inserted
+            }
+            if !found.isEmpty, var current = try db.meeting(job.meetingId)?.decodedNotes {
+                current.reviewItems += found
+                try db.saveNotes(job.meetingId, notes: current, by: nil, reason: String(localized: "再找不确定的地方"), source: .edit)
+            }
+            onMoreReview?(job.meetingId, found.count)
+            return false
+        }
         if draft {
             // 整理草稿的期间正式逐字稿好了、或已经有会议记录：丢掉草稿
             guard try db.segments(job.meetingId).isEmpty, try db.meeting(job.meetingId)?.notes == nil else { return false }
-            try db.saveNotes(job.meetingId, notes: notes, by: provider.rawValue, reason: String(localized: "草稿"), source: .draft)
+            try db.saveNotes(job.meetingId, notes: notes, by: provider.rawValue, reason: String(localized: "草稿"), source: .draft, template: template?.id)
             return true
         }
         let hadDraft = try db.meeting(job.meetingId)?.notesDraft ?? 0
         let replacedEdited = try db.saveNotes(job.meetingId, notes: notes, by: provider.rawValue,
                                               reason: answers == nil ? String(localized: "刷新") : String(localized: "校稿"),
-                                              source: answers == nil ? .generated : .revised)
+                                              source: answers == nil ? .generated : .revised, template: template?.id)
         if replacedEdited { onEditedDraftReplaced?(job.meetingId) }
         // 整理完有标题了，照文件夹的条件放（design §72）
         if let folder = try db.autoFile(job.meetingId) { onOrganized?(job.meetingId, folder) }

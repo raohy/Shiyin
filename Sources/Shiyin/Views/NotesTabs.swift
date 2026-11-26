@@ -291,17 +291,25 @@ struct NotesPage: View {
 
     /// 提示条和编辑列：条列、心智图共用
     @ViewBuilder private func header(_ notes: MeetingNotes) -> some View {
-        // 加入、移除文档之后还没刷新（R61.8）：提示列不跟着文字大小（R59.2）
-        if let id = detail.meeting.id, model.documentsChanged.contains(id) {
+        // 加入、移除文件之后还没刷新（R61.8）：提示列不跟着文字大小（R59.2）
+        if let id = detail.meeting.id, model.documentsChanged.contains(id) || model.screensChanged.contains(id) {
             DocumentsBanner().environment(\.textScale, 1)
         }
         // 这场很像某个文件夹里的会议（R98.3）
         if let id = detail.meeting.id, let suggestion = model.folderSuggestion(for: detail.meeting) {
             FolderSuggestionBanner(meetingId: id, suggestion: suggestion).environment(\.textScale, 1)
         }
-        if detail.reviewCount > 0 { ReviewBanner(detail: detail) }
-        EditBar(viewMode: $notesView, disabled: model.detailStatus?.isActive == true,
-                onUndo: detail.canUndoNotes ? { model.undoNotes() } : nil) {
+        if let viewing = model.viewingNotes {
+            NotesVersionBanner(entry: viewing).environment(\.textScale, 1)
+        } else if detail.reviewCount > 0 {
+            ReviewBanner(detail: detail)
+        } else if let id = detail.meeting.id, model.reviewFinished.contains(id), model.detailStatus?.isActive != true {
+            ReviewDoneBanner(meetingId: id).environment(\.textScale, 1)
+        }
+        // 看以前的版本时不能编辑、复原（R115.2）；版本记录一直可以换
+        EditBar(viewMode: $notesView, disabled: model.detailStatus?.isActive == true || model.viewingNotes != nil,
+                onUndo: detail.canUndoNotes && model.viewingNotes == nil ? { model.undoNotes() } : nil,
+                versions: detail.canUndoNotes ? { model.notesVersionMenu() } : nil) {
             base = notes; editing = notes
         }
     }
@@ -380,6 +388,63 @@ struct ReviewBanner: View {
             }
         }
         .background(Color.signal.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+    }
+}
+
+/// 正在看以前的版本（R115.2、design §89）：哪一版、什么时候；「回到目前的版本」「改用这一版」
+struct NotesVersionBanner: View {
+    @Environment(AppModel.self) private var model
+    let entry: NotesHistoryEntry
+
+    /// 哪一版，后面接灰字的时间
+    private var title: AttributedString {
+        var text = AttributedString(String(localized: "正在看以前的版本：\(model.notesVersionLabel(entry))"))
+        if let time = model.notesVersionTime(entry) {
+            var suffix = AttributedString("　" + time)   // l10n-skip：全角空白加时间
+            suffix.foregroundColor = .secondary
+            text += suffix
+        }
+        return text
+    }
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Label { Text(title) } icon: { Image(systemName: "clock.arrow.circlepath") }
+                .lineLimit(2)
+            Spacer(minLength: 8)
+            Button("回到目前的版本") { model.viewingNotes = nil }
+            Button("改用这一版") { model.useViewedNotesVersion() }
+                .buttonStyle(.borderedProminent)
+                .disabled(model.detailStatus?.isActive == true)
+                .help("这一版变成目前的会议记录，原本的留在版本记录里，可以再换回来")
+        }
+        .font(.callout)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .background(Color.celadon.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+    }
+}
+
+/// 待确认都处理完了（R114.5、design §88）：可以接着再找不确定的地方；✕ 收起
+struct ReviewDoneBanner: View {
+    @Environment(AppModel.self) private var model
+    let meetingId: Int64
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Label("待确认都处理完了", systemImage: "checkmark.circle")
+            Spacer(minLength: 8)
+            Button("再找不确定的地方") { model.findMoreReview() }
+            Button { model.reviewFinished.remove(meetingId) } label: { Image(systemName: "xmark") }
+                .buttonStyle(.borderless)
+                .foregroundStyle(.secondary)
+                .help("不用了")
+                .accessibilityLabel("不用了")
+        }
+        .font(.callout)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .background(Color.celadon.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
     }
 }
 
@@ -476,6 +541,8 @@ struct EditBar: View {
     var disabled = false
     /// nil：没有上一版，不显示
     var onUndo: (() -> Void)? = nil
+    /// 版本记录的菜单（R115.1）；nil：没有以前的版本，不显示
+    var versions: (() -> [MenuEntry])? = nil
     let onEdit: () -> Void
 
     var body: some View {
@@ -492,6 +559,10 @@ struct EditBar: View {
                 .help("把会议记录切换成条列、心智图或依人物整理")
             }
             Spacer()
+            if let versions {
+                FloatingMenuLabelButton(title: String(localized: "版本记录"), systemImage: "clock.arrow.circlepath",
+                                        help: String(localized: "看以前的版本、改用某一版（换模板整理前的记录都在这里）"), entries: versions)
+            }
             if let onUndo {
                 Button("复原上一版", systemImage: "arrow.uturn.backward", action: onUndo)
                     .buttonStyle(.borderless)

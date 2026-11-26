@@ -59,11 +59,37 @@ struct MenuBarContent: View {
                     Button(recorder.isPaused ? "继续" : "暂停") { recorder.isPaused ? recorder.resume() : recorder.pause() }
                     Button("停止") { recorder.stop() }
                 }
+                // 定时停止（design §84、R110）
+                Menu {
+                    StopTimerMenuItems(model: model)
+                } label: {
+                    Label {
+                        if let stopAt = recorder.stopAt { Text("\(StopTimer.label(stopAt)) 自动停止录音") } else { Text("定时停止") }
+                    } icon: {
+                        Image(systemName: "timer")
+                    }
+                }
+                .menuStyle(.borderlessButton)
+                .controlSize(.small)
+                .fixedSize()
                 if recorder.hasMic {
-                    RecorderMeter(recorder: recorder, system: false, segments: 24)
-                    // 正在用哪一支麦克风（design §38.3）
-                    if let device = recorder.micDevice {
-                        Text("麦克风：\(device.name)").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    if recorder.micPaused {
+                        Label("麦克风已暂停", systemImage: "mic.slash").font(.caption).foregroundStyle(.secondary)
+                    } else {
+                        RecorderMeter(recorder: recorder, system: false, segments: 24)
+                    }
+                    HStack(spacing: 8) {
+                        // 正在用哪一支麦克风（design §38.3）
+                        if let device = recorder.micDevice {
+                            Text("麦克风：\(device.name)").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        }
+                        Spacer(minLength: 0)
+                        // 单独暂停麦克风、电脑声音照录（design §90、R116）
+                        if recorder.canPauseMic {
+                            Button(recorder.micPaused ? "继续录麦克风" : "暂停麦克风") { recorder.setMicPaused(!recorder.micPaused) }
+                                .controlSize(.small)
+                                .help(recorder.micPaused ? "继续录麦克风" : "暂停麦克风：只录电脑声音。用喇叭开会时避免录到回音，同一个房间的人说话也不会录到")
+                        }
                     }
                 }
                 if recorder.hasSystem { RecorderMeter(recorder: recorder, system: true, segments: 24) }
@@ -77,6 +103,22 @@ struct MenuBarContent: View {
                         HStack {
                             Button("继续录") { recorder.continueAfterIdle() }
                             Button("停止录音") { recorder.stop() }
+                        }
+                        .font(.caption)
+                    }
+                }
+                if let countdown = recorder.stopCountdown {
+                    // 定时停止的倒数（R110.3）：同录音画面
+                    VStack(alignment: .leading, spacing: 6) {
+                        TimelineView(.periodic(from: .now, by: 1)) { context in
+                            Label(String(localized: "已到设置的时间，\(StopTimer.secondsLeft(countdown, now: context.date)) 秒后停止录音"),
+                                  systemImage: "timer")
+                        }
+                        .font(.caption)
+                        .foregroundStyle(Color.signal)
+                        HStack {
+                            Button("继续录") { model.continueAfterStopTimer() }
+                            Button("停止并转录") { recorder.stop() }
                         }
                         .font(.caption)
                     }

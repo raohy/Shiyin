@@ -134,15 +134,19 @@ final class MeetingDetector {
     struct MicrophoneUser: Equatable {
         var name: String
         var isBrowser: Bool
+        /// Mac 上的通话（iPhone 转接的电话、FaceTime，design §45.5、R57.7）
+        var isCall = false
     }
 
-    /// 已知的会议 app、浏览器优先，其次是其他一般的 app；拾音自己、系统的背景程序不算。都没有回传 nil
+    /// Mac 上的通话最优先，其次是已知的会议 app、浏览器，再其次是其他一般的 app；拾音自己、系统的背景程序不算。都没有回传 nil
     func microphoneUser() -> MicrophoneUser? {
-        var other: MicrophoneUser?
+        var known: MicrophoneUser?, other: MicrophoneUser?
         #if DEBUG
         // 模拟的 app（meetingapp）
         for (bundle, on) in simulated.sorted(by: { $0.key < $1.key }) where on {
-            if let user = Self.microphoneUser(bundle: bundle) { return user }
+            guard let user = Self.microphoneUser(bundle: bundle) else { continue }
+            if user.isCall { return user }
+            if known == nil { known = user }
         }
         #endif
         let own = ProcessInfo.processInfo.processIdentifier
@@ -150,17 +154,22 @@ final class MeetingDetector {
             guard Self.isRunningInput(object), let pid = Self.pid(object), pid != own else { continue }
             let bundle = Self.bundleID(object) ?? ""
             guard bundle != Bundle.main.bundleIdentifier else { continue }   // 另一份拾音
-            if let user = Self.microphoneUser(bundle: bundle) { return user }
-            if other == nil, let app = NSRunningApplication(processIdentifier: pid), app.activationPolicy == .regular,
-               let name = app.localizedName {
+            if let user = Self.microphoneUser(bundle: bundle) {
+                // 声音变 0 是通话开的语音处理，同时开着会议 app 也一样（design §45.5）
+                if user.isCall { return user }
+                if known == nil { known = user }
+            } else if other == nil, let app = NSRunningApplication(processIdentifier: pid), app.activationPolicy == .regular,
+                      let name = app.localizedName {
                 other = MicrophoneUser(name: name, isBrowser: false)
             }
         }
-        return other
+        return known ?? other
     }
 
-    /// 已知的会议 app、浏览器；Safari 的网页由 WebKit 的 GPU 程序收音（GitHub #4 的 log）
+    /// Mac 上的通话、已知的会议 app、浏览器。通话由系统的 avconferenced 收音（GitHub #11 的 log）；
+    /// Safari 的网页由 WebKit 的 GPU 程序收音（GitHub #4 的 log）
     static func microphoneUser(bundle: String) -> MicrophoneUser? {
+        if bundle == "com.apple.avconferenced" { return MicrophoneUser(name: "avconferenced", isBrowser: false, isCall: true) }
         if bundle == "com.apple.WebKit.GPU" { return MicrophoneUser(name: "Safari", isBrowser: true) }
         guard let known = known(bundle) else { return nil }
         if let name = meetingApps[known] { return MicrophoneUser(name: name, isBrowser: false) }
@@ -225,9 +234,13 @@ final class MeetingPromptPanel {
     #endif
     /// 目前提醒的按钮动作（DEBUG 的 meetingaction 也用）
     private(set) var actions: [String: () -> Void] = [:]
+    /// 开着的是定时停止的倒数（R110.3）：按钮、改定时时收起
+    private(set) var showsStopTimer = false
 
-    func show(_ prompt: MeetingDetector.Prompt, actions: [(id: String, title: String, action: () -> Void)], message: String) {
+    /// prompt 是 nil：定时停止的倒数（R110.3）
+    func show(_ prompt: MeetingDetector.Prompt?, actions: [(id: String, title: String, action: () -> Void)], message: String) {
         close()
+        showsStopTimer = prompt == nil
         var map: [String: () -> Void] = [:]
         for item in actions { map[item.id] = { [weak self] in self?.close(); item.action() } }
         self.actions = map
@@ -268,6 +281,7 @@ final class MeetingPromptPanel {
         panel?.orderOut(nil)
         panel = nil
         actions = [:]
+        showsStopTimer = false
         #if DEBUG
         current = nil
         #endif

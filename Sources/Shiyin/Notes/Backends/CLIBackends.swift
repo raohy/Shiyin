@@ -7,24 +7,28 @@ struct ClaudeCLI: LLMBackend {
     let model: String
     var thinkingEffort: ThinkingEffort = .auto
 
-    static func buildArguments(system: String, schema: String, model: String, thinkingEffort: ThinkingEffort) -> [String] {
+    static func buildArguments(system: String, schema: String, model: String, thinkingEffort: ThinkingEffort,
+                               streaming: Bool = false) -> [String] {
         // 不能加 --bare：--bare 不读 OAuth 登录信息
-        var args = ["-p", "--output-format", "json", "--tools", "", "--no-session-persistence", "--strict-mcp-config",
-                    "--system-prompt", system, "--json-schema", schema]
+        var args = ["-p"] + (streaming ? ["--input-format", "stream-json", "--output-format", "stream-json", "--verbose"] : ["--output-format", "json"])
+            + ["--tools", "", "--no-session-persistence", "--strict-mcp-config", "--system-prompt", system, "--json-schema", schema]
         if !model.isEmpty { args += ["--model", model] }
         if thinkingEffort != .auto { args += ["--effort", thinkingEffort.rawValue] }
         return args
     }
 
-    func generateJSON(system: String, prompt: String, format: LLMClient.OutputFormat,
+    func generateJSON(system: String, prompt: String, format: LLMClient.OutputFormat, images: [LLMImage],
                       onStart: (Subprocess) -> Void) async throws -> Data {
         guard let exe = Paths.findTool("claude") else { throw LLMError.notInstalled("claude") }
         let dir = try Paths.makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: dir) }
-        let args = Self.buildArguments(system: system, schema: format.schema, model: model, thinkingEffort: thinkingEffort)
+        let streaming = !images.isEmpty
+        let args = Self.buildArguments(system: system, schema: format.schema, model: model,
+                                       thinkingEffort: thinkingEffort, streaming: streaming)
         let process = Subprocess(exe, args, directory: dir)
         onStart(process)
-        let result = try await process.run(input: Data(prompt.utf8), timeout: LLMClient.timeout)
+        let input = streaming ? try Self.streamMessage(prompt, images: images) : Data(prompt.utf8)
+        let result = try await process.run(input: input, timeout: LLMClient.timeout)
         let text = String(decoding: result.stdout, as: UTF8.self)
         guard let line = text.split(separator: "\n").last(where: { $0.hasPrefix("{") }),
               let object = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any] else {
@@ -41,6 +45,17 @@ struct ClaudeCLI: LLMBackend {
             throw LLMError.failed(String(message.prefix(500)), cause: .cliError)
         }
         return try JSONSerialization.data(withJSONObject: object["structured_output"]!)
+    }
+
+    /// stream-json 的一行用户消息：提示词，再来每张画面的说明和图片
+    static func streamMessage(_ prompt: String, images: [LLMImage]) throws -> Data {
+        var content: [[String: Any]] = [["type": "text", "text": prompt]]
+        for image in images {
+            content.append(["type": "text", "text": image.label])
+            content.append(["type": "image", "source": ["type": "base64", "media_type": "image/jpeg", "data": image.jpeg.base64EncodedString()]])
+        }
+        let message: [String: Any] = ["type": "user", "message": ["role": "user", "content": content]]
+        return try JSONSerialization.data(withJSONObject: message) + Data("\n".utf8)
     }
 
     func listModels() async -> [String] { [] }
@@ -60,7 +75,7 @@ struct CodexCLI: LLMBackend {
         return args
     }
 
-    func generateJSON(system: String, prompt: String, format: LLMClient.OutputFormat,
+    func generateJSON(system: String, prompt: String, format: LLMClient.OutputFormat, images: [LLMImage],
                       onStart: (Subprocess) -> Void) async throws -> Data {
         guard let tool = Paths.locateTool("codex") else { throw LLMError.notInstalled("codex") }
         let dir = try Paths.makeTempDirectory()
@@ -68,12 +83,22 @@ struct CodexCLI: LLMBackend {
         let schemaFile = dir.appendingPathComponent("schema.json")
         let output = dir.appendingPathComponent("out.json")
         try format.schema.write(to: schemaFile, atomically: true, encoding: .utf8)
-        let args = Self.buildArguments(schemaPath: schemaFile.path, outputPath: output.path,
+        var args = Self.buildArguments(schemaPath: schemaFile.path, outputPath: output.path,
                                        model: model, thinkingEffort: thinkingEffort)
+        args.removeLast() // 图片选项要放在 stdin 的 "-" 之前
+        var attached = ""
+        for (index, image) in images.enumerated() {
+            let file = dir.appendingPathComponent("screen-\(index + 1).jpg")
+            try image.jpeg.write(to: file)
+            args += ["--image", file.path]
+            attached += "\n[\(index + 1)] \(image.label)"
+        }
+        args.append("-")
         let process = Subprocess(tool.url, args, environment: tool.environment, directory: dir)
         onStart(process)
         // Codex 没有独立的系统提示词参数，放在用户提示词前面
-        let result = try await process.run(input: Data((system + "\n\n" + prompt).utf8), timeout: LLMClient.timeout)
+        let result = try await process.run(input: Data((system + "\n\n" + prompt + (attached.isEmpty ? "" : "\n" + attached)).utf8),
+                                           timeout: LLMClient.timeout)
         guard result.succeeded, let data = try? Data(contentsOf: output), !data.isEmpty else {
             let detail = result.stderrTail(500)
             if LLMError.isLoginProblem(detail) { throw LLMError.notLoggedIn("codex") }
@@ -245,7 +270,7 @@ struct AgyCLI: LLMBackend {
         throw LLMError.failed(String(fallbackMessage.prefix(500)), cause: .cliError)
     }
 
-    func generateJSON(system: String, prompt: String, format: LLMClient.OutputFormat,
+    func generateJSON(system: String, prompt: String, format: LLMClient.OutputFormat, images: [LLMImage] = [],
                       onStart: (Subprocess) -> Void) async throws -> Data {
         guard let tool = Paths.locateTool("agy") else { throw LLMError.notInstalled("agy") }
         let dir = try Paths.makeTempDirectory()

@@ -195,6 +195,8 @@ pwsh scripts/windows/pack.ps1 -Version 4.0.0 -Arch x64 -Whisper build\whisper-x6
 
 Mac 和 Windows 都可以用。说话者的声纹只存在自己的电脑；公司的后台只看得到用量（几分钟、几次），看不到会议内容。
 
+想在公司部署自己的企业服务器，可发送邮件至 [shiyin@weibuilds.com](mailto:shiyin@weibuilds.com)。
+
 ## 发布新版
 
 本 fork 的单主线开发、上游同步与验证规则见 [AGENTS.md](AGENTS.md)：日常开发和同步上游直接在 `main` 进行，并以 `last-good` 标签作为实测稳定回滚点，不再单独走 PR 门禁与正式发版流程。

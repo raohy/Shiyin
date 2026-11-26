@@ -102,12 +102,25 @@ struct AppCommands: Commands {
             }
             .keyboardShortcut("p", modifiers: [.command, .shift])
             .disabled(!model.recorder.isRecording)
+            // 单独暂停麦克风、电脑声音照录（design §90、R116）
+            Button(model.recorder.micPaused ? "继续录麦克风" : "暂停麦克风") {
+                model.recorder.setMicPaused(!model.recorder.micPaused)
+            }
+            .keyboardShortcut("m", modifiers: [.command, .shift])
+            .disabled(!model.recorder.canPauseMic)
             Button("标记重点") {
                 model.addBookmark(at: model.recorder.elapsed, meetingId: model.recorder.meetingId)
                 model.noticeMessage = String(localized: "已标记 \(TimeFormat.string(model.recorder.elapsed)) 为重点")
             }
             .keyboardShortcut("b")
             .disabled(!model.recorder.isRecording)
+            // 会议中的画面（R109.1、design §83.2）
+            Button("截屏") { model.captureScreen() }
+                .keyboardShortcut("s", modifiers: [.command, .shift])
+                .disabled(!model.recorder.isRecording)
+            // 定时停止（design §84、R110）
+            Menu("定时停止") { StopTimerMenuItems(model: model) }
+                .disabled(!model.recorder.isRecording)
             Divider()
             Button("导出…") { model.openMainWindow?(); model.openExportSheet() }
                 .keyboardShortcut("e")

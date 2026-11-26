@@ -80,6 +80,36 @@ extension TextFieldStyle where Self == SheetFieldStyle {
     static var sheetCompact: SheetFieldStyle { SheetFieldStyle(compact: true) }
 }
 
+/// 多行的输入框（模板的说明、指示，design §86）：Return 换行，同一种框（小一号），高度固定、超过的滚动；
+/// 没有字时左上角灰字的例子
+struct SheetTextEditor: View {
+    let placeholder: String
+    @Binding var text: String
+    var height: CGFloat = 72
+    @FocusState private var focused: Bool
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
+        TextEditor(text: $text)
+            .font(.body)
+            .scrollContentBackground(.hidden)
+            .focused($focused)
+            .focusEffectDisabled()
+            .opacity(isEnabled ? 1 : 0.55)
+            .overlay(alignment: .topLeading) {
+                if text.isEmpty {
+                    // TextEditor 的字左边有 5 点的行内距
+                    Text(placeholder).font(.body).foregroundStyle(.tertiary).padding(.leading, 5)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
+            .frame(height: height)
+            .sheetFieldBox(focused: focused, compact: true)
+            .accessibilityHint(Text(placeholder))
+    }
+}
+
 private struct FocusedFieldBox<Content: View>: View {
     let compact: Bool
     @ViewBuilder let content: Content

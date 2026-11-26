@@ -109,6 +109,23 @@
     "%@ %@": {
       "extractionState": "manual"
     },
+    "%@ 停止": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 停止"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stops at %@"
+          }
+        }
+      }
+    },
     "%@ 回传 HTTP %lld%@：%@": {
       "extractionState": "manual",
       "localizations": {
@@ -275,6 +292,91 @@
           "stringUnit": {
             "state": "translated",
             "value": "Bookmark at %@"
+          }
+        }
+      }
+    },
+    "%@ 的画面，整理时会一起参考": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 的画面，整理时会一起参考"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Screen at %@ will be used when summarizing"
+          }
+        }
+      }
+    },
+    "%@ 自动停止录音": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 自动停止录音"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recording stops at %@"
+          }
+        }
+      }
+    },
+    "%@ 自动停止录音（还有 %@），点一下可以改或取消": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 自动停止录音（还有 %@），点一下可以改或取消"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recording stops at %@ (%@ left). Click to change or cancel."
+          }
+        }
+      }
+    },
+    "%@ 自動停止錄音": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 自动停止录音"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recording stops at %@"
+          }
+        }
+      }
+    },
+    "%@ 自動停止錄音（還有 %@），點一下可以改或取消": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 自动停止录音（还有 %@），点一下可以改或取消"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recording stops at %@ (%@ left). Click to change or cancel."
           }
         }
       }
@@ -1040,6 +1142,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@（没有安装）"
+          }
+        }
+      }
+    },
+    "%@（目前）": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@（目前）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (current)"
           }
         }
       }
@@ -1925,6 +2044,74 @@
         }
       }
     },
+    "1 小时 30 分钟后": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 小时 30 分钟后"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In 1 Hour 30 Minutes"
+          }
+        }
+      }
+    },
+    "1 小时后": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 小时后"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In 1 Hour"
+          }
+        }
+      }
+    },
+    "1 小時 30 分鐘後": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 小时 30 分钟后"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In 1 Hour 30 Minutes"
+          }
+        }
+      }
+    },
+    "1 小時後": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 小时后"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In 1 Hour"
+          }
+        }
+      }
+    },
     "100%（标准）": {
       "extractionState": "manual",
       "localizations": {
@@ -1955,6 +2142,108 @@
           "stringUnit": {
             "state": "translated",
             "value": "100%（标准）"
+          }
+        }
+      }
+    },
+    "2 小时后": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "2 小时后"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In 2 Hours"
+          }
+        }
+      }
+    },
+    "2 小時後": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "2 小时后"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In 2 Hours"
+          }
+        }
+      }
+    },
+    "3 小时后": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3 小时后"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In 3 Hours"
+          }
+        }
+      }
+    },
+    "3 小時後": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3 小时后"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In 3 Hours"
+          }
+        }
+      }
+    },
+    "30 分鐘後": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "30 分钟后"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In 30 Minutes"
+          }
+        }
+      }
+    },
+    "30 分钟后": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "30 分钟后"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In 30 Minutes"
           }
         }
       }
@@ -3272,6 +3561,23 @@
         }
       }
     },
+    "Word 档加图片失败（%@ 结束代码 %d）": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Word 档加图片失败（%@ 结束代码 %d）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t add images to the Word file (%@ exit code %d)"
+          }
+        }
+      }
+    },
     "Word（docx）": {
       "extractionState": "manual",
       "localizations": {
@@ -4311,6 +4617,57 @@
         }
       }
     },
+    "上一个": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上一个"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Previous"
+          }
+        }
+      }
+    },
+    "上一个（⇧Return）": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上一个（⇧Return）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Previous (⇧Return)"
+          }
+        }
+      }
+    },
+    "上一個": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上一个"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Previous"
+          }
+        }
+      }
+    },
     "上一步": {
       "extractionState": "manual",
       "localizations": {
@@ -4460,6 +4817,57 @@
           "stringUnit": {
             "state": "translated",
             "value": "The last attempt to create the clean version failed: %@"
+          }
+        }
+      }
+    },
+    "下一个": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下一个"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next"
+          }
+        }
+      }
+    },
+    "下一个（Return）": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下一个（Return）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next (Return)"
+          }
+        }
+      }
+    },
+    "下一個": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下一个"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next"
           }
         }
       }
@@ -5773,6 +6181,40 @@
         }
       }
     },
+    "今天 %@ 自动停止录音并转录（%@后）。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今天 %@ 自动停止录音并转录（%@后）。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recording will stop and be transcribed today at %@ (in %@)."
+          }
+        }
+      }
+    },
+    "今天 %@ 自動停止錄音並轉錄（%@後）。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今天 %@ 自动停止录音并转录（%@后）。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recording will stop and be transcribed today at %@ (in %@)."
+          }
+        }
+      }
+    },
     "从 %@ 分成两场：%@ 和 %@，后面那场叫「%@（2）」。": {
       "extractionState": "manual",
       "localizations": {
@@ -5837,6 +6279,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "从左边选一场会议"
+          }
+        }
+      }
+    },
+    "从文件导入…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从文件导入…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import from File…"
           }
         }
       }
@@ -6619,6 +7078,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "会议中一起讨论的文档（演示文稿、规格书、报价单、白板照片）可以加进会议：会议标题下回纹针图标的菜单（还没有文档时写「加入文档」）选「加入文档…」，或把 PDF、Word、PowerPoint、图片拖进窗口。纯文字、Markdown 要从「加入文档…」选（拖进来的 txt 会当成逐字稿、md 会当成笔记）。"
+          }
+        }
+      }
+    },
+    "会议中的画面": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "会议中的画面"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Screens"
           }
         }
       }
@@ -7560,6 +8036,40 @@
         }
       }
     },
+    "例如：列出討論中提到的風險、負責人和期限。可以分行，用 - 條列。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "例如：列出讨论中提到的风险、负责人和期限。可以分行，用 - 条列。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For example: list the risks raised, with owners and deadlines. You can use several lines and - for bullets."
+          }
+        }
+      }
+    },
+    "例如：列出讨论中提到的风险、负责人和期限。可以分行，用 - 条列。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "例如：列出讨论中提到的风险、负责人和期限。可以分行，用 - 条列。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For example: list the risks raised, with owners and deadlines. You can use several lines and - for bullets."
+          }
+        }
+      }
+    },
     "例如：周会、sync（任一个词）": {
       "extractionState": "manual",
       "localizations": {
@@ -7573,6 +8083,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "e.g. weekly, sync (any of the words)"
+          }
+        }
+      }
+    },
+    "例如：周会、项目会议用": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "例如：周会、项目会议用"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For example: weekly and project meetings"
           }
         }
       }
@@ -7607,6 +8134,57 @@
           "stringUnit": {
             "state": "translated",
             "value": "e.g. weekly, sync (any of the words)"
+          }
+        }
+      }
+    },
+    "例如：週會、專案會議用": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "例如：周会、项目会议用"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For example: weekly and project meetings"
+          }
+        }
+      }
+    },
+    "例如：風險": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "例如：风险"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For example: Risks"
+          }
+        }
+      }
+    },
+    "例如：风险": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "例如：风险"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For example: Risks"
           }
         }
       }
@@ -8145,6 +8723,40 @@
         }
       }
     },
+    "停止的时间": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "停止的时间"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop at"
+          }
+        }
+      }
+    },
+    "停止的時間": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "停止的时间"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop at"
+          }
+        }
+      }
+    },
     "停止錄音": {
       "extractionState": "manual",
       "localizations": {
@@ -8451,19 +9063,19 @@
         }
       }
     },
-    "內建範本不能修改，可以按「複製」做一份自己的。": {
+    "內建範本不能修改。按「複製一份來改」，就能改段落、加自訂段落。": {
       "extractionState": "manual",
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Built-in templates can't be changed. Click “Duplicate” to make your own copy."
-          }
-        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "内建模板不能修改，可以按“复制”做一份自己的。"
+            "value": "内建模板不能修改。按“复制一份来改”，就能改段落、加自定义段落。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Built-in templates can't be changed. Click Duplicate to Edit to change the sections or add custom ones."
           }
         }
       }
@@ -9230,6 +9842,40 @@
         }
       }
     },
+    "关掉「议题详细」时，记录里没有议题：播放条上没有议题带，心智图改用摘要。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关掉「议题详细」时，记录里没有议题：播放条上没有议题带，心智图改用摘要。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "With Topics off, the notes have no topics: the player has no topic band and the mind map uses the summary instead."
+          }
+        }
+      }
+    },
+    "关掉时只送画面上识别出的文字。模型不能看图时拾音会自动改成只送文字。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关掉时只送画面上识别出的文字。模型不能看图时拾音会自动改成只送文字。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When off, only the text recognized on screens is sent. If the model can’t read images, Shiyin automatically sends text only."
+          }
+        }
+      }
+    },
     "关闭": {
       "extractionState": "manual",
       "localizations": {
@@ -9400,19 +10046,19 @@
         }
       }
     },
-    "内置模板不能修改，可以按「复制」做一份自己的。": {
+    "内置模板不能修改。按「复制一份来改」，就能改段落、加自订段落。": {
       "extractionState": "manual",
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Built-in templates can't be changed. Click “Duplicate” to make your own copy."
-          }
-        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "内置模板不能修改，可以按「复制」做一份自己的。"
+            "value": "内置模板不能修改。按「复制一份来改」，就能改段落、加自订段落。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Built-in templates can't be changed. Click Duplicate to Edit to change the sections or add custom ones."
           }
         }
       }
@@ -9430,6 +10076,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "Keep reading a little longer: Shiyin needs at least 10 seconds of speech."
+          }
+        }
+      }
+    },
+    "再找不确定的地方": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再找不确定的地方"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Find More to Confirm"
+          }
+        }
+      }
+    },
+    "再找不確定的地方": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再找不确定的地方"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Find More to Confirm"
           }
         }
       }
@@ -10080,6 +10760,23 @@
         }
       }
     },
+    "刚允许的权限要重新打开拾音才会生效，录完这场再重新打开。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "刚允许的权限要重新打开拾音才会生效，录完这场再重新打开。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A newly granted permission takes effect after Shiyin reopens. Reopen it after this recording."
+          }
+        }
+      }
+    },
     "创建系统声音截取": {
       "extractionState": "manual",
       "localizations": {
@@ -10337,6 +11034,23 @@
         }
       }
     },
+    "删除 %@ 的画面？": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除 %@ 的画面？"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete the screen at %@?"
+          }
+        }
+      }
+    },
     "删除 key": {
       "extractionState": "manual",
       "localizations": {
@@ -10350,6 +11064,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "删除 key"
+          }
+        }
+      }
+    },
+    "删除…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete…"
           }
         }
       }
@@ -11703,6 +12434,40 @@
         }
       }
     },
+    "加进文字档里的词（.txt、.csv），已经有的跳过，原本的词不会被删掉": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "加进文字档里的词（.txt、.csv），已经有的跳过，原本的词不会被删掉"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adds the terms in a text file (.txt, .csv). Terms you already have are skipped, and none of your existing terms are removed"
+          }
+        }
+      }
+    },
+    "加進文字檔裡的詞（.txt、.csv），已經有的跳過，原本的詞不會被刪掉": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "加进文本文件里的词（.txt、.csv），已经有的跳过，原本的词不会被删掉"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adds the terms in a text file (.txt, .csv). Terms you already have are skipped, and none of your existing terms are removed"
+          }
+        }
+      }
+    },
     "包含录音、逐字稿、说话者、会议记录、笔记和重点标记。传给同事后，对方双击就能导入拾音。": {
       "extractionState": "manual",
       "localizations": {
@@ -12517,6 +13282,74 @@
           "stringUnit": {
             "state": "translated",
             "value": "Undo Merge"
+          }
+        }
+      }
+    },
+    "取消定时停止": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取消定时停止"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancel Stop Timer"
+          }
+        }
+      }
+    },
+    "取消定时停止，照常录下去": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取消定时停止，照常录下去"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancel the stop timer and keep recording"
+          }
+        }
+      }
+    },
+    "取消定時停止": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取消定时停止"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancel Stop Timer"
+          }
+        }
+      }
+    },
+    "取消定時停止，照常錄下去": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取消定时停止，照常录下去"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancel the stop timer and keep recording"
           }
         }
       }
@@ -13660,6 +14493,23 @@
         }
       }
     },
+    "回到目前的版本": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回到目前的版本"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back to Current"
+          }
+        }
+      }
+    },
     "回到符合宽度": {
       "extractionState": "manual",
       "localizations": {
@@ -13928,6 +14778,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "回答待确认、修改"
+          }
+        }
+      }
+    },
+    "图片和识别出的文字都会删掉。已经整理好的会议记录要刷新才会拿掉这张的内容。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "图片和识别出的文字都会删掉。已经整理好的会议记录要刷新才会拿掉这张的内容。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The image and its recognized text will be deleted. Notes already written keep its content until you regenerate them."
           }
         }
       }
@@ -14471,6 +15338,23 @@
         }
       }
     },
+    "复制一份来改": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "复制一份来改"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Duplicate to Edit"
+          }
+        }
+      }
+    },
     "复制会议记录或心智图": {
       "extractionState": "manual",
       "localizations": {
@@ -14569,6 +15453,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "复制会议记录：纯文字（贴到 Slack、消息）"
+          }
+        }
+      }
+    },
+    "复制图片": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "复制图片"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy Image"
           }
         }
       }
@@ -14705,6 +15606,64 @@
           "stringUnit": {
             "state": "translated",
             "value": "复原：%@"
+          }
+        }
+      }
+    },
+    "多找到 %lld 个不确定的地方": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "多找到 %lld 个不确定的地方"
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Found %lld more thing to confirm"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Found %lld more things to confirm"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "多找到 %lld 個不確定的地方": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "多找到 %lld 个不确定的地方"
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Found %lld more thing to confirm"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Found %lld more things to confirm"
+                }
+              }
+            }
           }
         }
       }
@@ -14998,6 +15957,40 @@
         }
       }
     },
+    "存成文字档，一行一个词": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "存成文字档，一行一个词"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save as a text file, one term per line"
+          }
+        }
+      }
+    },
+    "存成文字檔，一行一個詞": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "存成文本文件，一行一个词"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save as a text file, one term per line"
+          }
+        }
+      }
+    },
     "存档…": {
       "extractionState": "manual",
       "localizations": {
@@ -15113,6 +16106,74 @@
           "stringUnit": {
             "state": "translated",
             "value": "完成后可以关掉这个窗口。"
+          }
+        }
+      }
+    },
+    "定时停止": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "定时停止"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop Timer"
+          }
+        }
+      }
+    },
+    "定时停止录音": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "定时停止录音"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set a Stop Time"
+          }
+        }
+      }
+    },
+    "定時停止": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "定时停止"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop Timer"
+          }
+        }
+      }
+    },
+    "定時停止錄音": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "定时停止录音"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set a Stop Time"
           }
         }
       }
@@ -15707,6 +16768,40 @@
         }
       }
     },
+    "已从文件加入 %lld 个词汇": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已从文件加入 %lld 个词汇"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Added %lld terms from the file"
+          }
+        }
+      }
+    },
+    "已从文件加入 %lld 个词汇，%lld 个已经有了": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已从文件加入 %lld 个词汇，%lld 个已经有了"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Added %lld terms from the file; %lld were already in the glossary"
+          }
+        }
+      }
+    },
     "已保存刚才编辑的会议记录": {
       "extractionState": "manual",
       "localizations": {
@@ -15843,6 +16938,23 @@
         }
       }
     },
+    "已删除 %@ 的画面": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已删除 %@ 的画面"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deleted the screen at %@"
+          }
+        }
+      }
+    },
     "已删除一条记录，按「编辑」旁的「复原上一版」可以还原": {
       "extractionState": "manual",
       "localizations": {
@@ -15856,6 +16968,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Deleted the item. To bring it back, click Restore previous version next to Edit."
+          }
+        }
+      }
+    },
+    "已删除的模板": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已删除的模板"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deleted template"
           }
         }
       }
@@ -15894,6 +17023,23 @@
         }
       }
     },
+    "已刪除的範本": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已删除的模板"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deleted template"
+          }
+        }
+      }
+    },
     "已刪除這句。要復原的話，在逐字稿按右鍵選「復原」。": {
       "extractionState": "manual",
       "localizations": {
@@ -15907,6 +17053,149 @@
           "stringUnit": {
             "state": "translated",
             "value": "Line deleted. To undo, right-click in the transcript and choose Undo."
+          }
+        }
+      }
+    },
+    "已到設定的時間": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已到设置的时间"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It's the time you set"
+          }
+        }
+      }
+    },
+    "已到設定的時間，%lld 秒後停止錄音": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已到设置的时间，%lld 秒后停止录音"
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "It's the time you set. Recording stops in %lld second"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "It's the time you set. Recording stops in %lld seconds"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "已到設定的時間，自動停止錄音": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已到设置的时间，自动停止录音"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recording stopped at the time you set"
+          }
+        }
+      }
+    },
+    "已到设置的时间": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已到设置的时间"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It's the time you set"
+          }
+        }
+      }
+    },
+    "已到设置的时间，%lld 秒后停止录音": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已到设置的时间，%lld 秒后停止录音"
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "It's the time you set. Recording stops in %lld second"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "It's the time you set. Recording stops in %lld seconds"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "已到设置的时间，自动停止录音": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已到设置的时间，自动停止录音"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recording stopped at the time you set"
+          }
+        }
+      }
+    },
+    "已加入 %@ 的画面": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已加入 %@ 的画面"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Added a screen at %@"
           }
         }
       }
@@ -16057,6 +17346,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Added %1$lld terms; %2$lld were already in the glossary"
+          }
+        }
+      }
+    },
+    "已加入 %lld 张画面": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已加入 %lld 张画面"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Added %lld screens"
           }
         }
       }
@@ -16294,6 +17600,23 @@
         }
       }
     },
+    "已匯出 %lld 個詞彙": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已导出 %lld 个词汇"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exported %lld terms"
+          }
+        }
+      }
+    },
     "已取消": {
       "extractionState": "manual",
       "localizations": {
@@ -16464,6 +17787,23 @@
         }
       }
     },
+    "已复制 %@ 的画面": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已复制 %@ 的画面"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copied the screen at %@"
+          }
+        }
+      }
+    },
     "已复制会议记录": {
       "extractionState": "manual",
       "localizations": {
@@ -16617,6 +17957,23 @@
         }
       }
     },
+    "已导出 %lld 个词汇": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已导出 %lld 个词汇"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exported %lld terms"
+          }
+        }
+      }
+    },
     "已展开": {
       "extractionState": "manual",
       "localizations": {
@@ -16685,6 +18042,40 @@
         }
       }
     },
+    "已從檔案加入 %lld 個詞彙": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已从文件加入 %lld 个词汇"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Added %lld terms from the file"
+          }
+        }
+      }
+    },
+    "已從檔案加入 %lld 個詞彙，%lld 個已經有了": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已从文件加入 %lld 个词汇，%lld 个已经有了"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Added %lld terms from the file; %lld were already in the glossary"
+          }
+        }
+      }
+    },
     "已復原：%@": {
       "extractionState": "manual",
       "localizations": {
@@ -16715,6 +18106,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "已忽略"
+          }
+        }
+      }
+    },
+    "已截屏": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已截屏"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Captured"
           }
         }
       }
@@ -17036,6 +18444,23 @@
         }
       }
     },
+    "已改到 %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已改到 %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moved to %@"
+          }
+        }
+      }
+    },
     "已改成「%@」（原本是「%@」）": {
       "extractionState": "manual",
       "localizations": {
@@ -17100,6 +18525,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "已改用系统默认的麦克风（%@），之后的录音也用系统默认"
+          }
+        }
+      }
+    },
+    "已改用这一版，原本的版本留在版本记录里": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已改用这一版，原本的版本留在版本记录里"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switched to this version. The previous one is kept in Version History."
+          }
+        }
+      }
+    },
+    "已改用這一版，原本的版本留在版本紀錄裡": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已改用这一版，原本的版本留在版本记录里"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switched to this version. The previous one is kept in Version History."
           }
         }
       }
@@ -18563,6 +20022,23 @@
         }
       }
     },
+    "录一场不会一直守着的在线分享、讲座时，按录音画面计时旁边的「定时停止」，选 1 小时后、2 小时后或「指定时间…」（例如 16:00），时间到拾音会自己停止并转录，暂停也照算。菜单列的拾音图标、「文件」菜单也可以设置或取消。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "录一场不会一直守着的在线分享、讲座时，按录音画面计时旁边的「定时停止」，选 1 小时后、2 小时后或「指定时间…」（例如 16:00），时间到拾音会自己停止并转录，暂停也照算。菜单列的拾音图标、「文件」菜单也可以设置或取消。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When you record an online talk or lecture you won't be watching the whole time, click Stop Timer next to the clock on the recording screen and choose In 1 Hour, In 2 Hours, or At a Specific Time… (for example 16:00). Shiyin stops and transcribes the recording at that time, even while paused. You can also set or cancel it from the Shiyin icon in the menu bar or the File menu."
+          }
+        }
+      }
+    },
     "录一段你自己的声音，第一场会议就认得你。": {
       "extractionState": "manual",
       "localizations": {
@@ -18920,6 +20396,23 @@
         }
       }
     },
+    "录音中按 %@ 截屏（在其他 app 里也能用）": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "录音中按 %@ 截屏（在其他 app 里也能用）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Press %@ while recording to take a screenshot (works in other apps)"
+          }
+        }
+      }
+    },
     "录音中按 %@ 标记重点（在其他 app 里也能用）": {
       "extractionState": "manual",
       "localizations": {
@@ -19137,6 +20630,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "录音按钮旁的箭头、录音画面也可以换麦克风。蓝牙耳机连着时，系统默认可能会自动变成耳机的麦克风，现场会议请选这台 Mac 的麦克风。"
+          }
+        }
+      }
+    },
+    "录音时间": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "录音时间"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recording time"
           }
         }
       }
@@ -19408,6 +20918,23 @@
         }
       }
     },
+    "待确认都处理完了": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "待确认都处理完了"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All questions handled"
+          }
+        }
+      }
+    },
     "待確認": {
       "extractionState": "manual",
       "localizations": {
@@ -19450,6 +20977,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "待确认 %lld 题"
+          }
+        }
+      }
+    },
+    "待確認都處理完了": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "待确认都处理完了"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All questions handled"
           }
         }
       }
@@ -19586,6 +21130,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "从左边选一场会议"
+          }
+        }
+      }
+    },
+    "從檔案匯入…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从文件导入…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import from File…"
           }
         }
       }
@@ -20212,6 +21773,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "我的角色和关注点（可选）"
+          }
+        }
+      }
+    },
+    "截下光标所在的屏幕（⇧⌘S；在其他 app 里按 %@），整理时会一起参考": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "截下光标所在的屏幕（⇧⌘S；在其他 app 里按 %@），整理时会一起参考"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Capture the screen under the pointer (⇧⌘S; %@ in other apps) to use when summarizing"
+          }
+        }
+      }
+    },
+    "截屏": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "截屏"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Screenshot"
           }
         }
       }
@@ -20942,6 +22537,23 @@
         }
       }
     },
+    "找不到这张画面的文件": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "找不到这张画面的文件"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can’t find the file for this screen"
+          }
+        }
+      }
+    },
     "找不到這場會議，可能已經刪掉了": {
       "extractionState": "manual",
       "localizations": {
@@ -20989,6 +22601,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "找不到音频资料区段"
+          }
+        }
+      }
+    },
+    "找不确定的地方": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "找不确定的地方"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finding things to confirm"
+          }
+        }
+      }
+    },
+    "找不確定的地方": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "找不确定的地方"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finding things to confirm"
           }
         }
       }
@@ -22272,6 +23918,23 @@
         }
       }
     },
+    "拾音词汇表.txt": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拾音词汇表.txt"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shiyin Glossary.txt"
+          }
+        }
+      }
+    },
     "拾音读不了 .%@ 档。请先导出成 PDF 再加入。": {
       "extractionState": "manual",
       "localizations": {
@@ -22438,6 +24101,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "Remove Split Point"
+          }
+        }
+      }
+    },
+    "指定时间…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "指定时间…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "At a Specific Time…"
+          }
+        }
+      }
+    },
+    "指定時間…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "指定时间…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "At a Specific Time…"
           }
         }
       }
@@ -23311,6 +25008,23 @@
         }
       }
     },
+    "搜索逐字稿时跳到下一个、上一个（也可以按 Return、⇧Return）": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "搜索逐字稿时跳到下一个、上一个（也可以按 Return、⇧Return）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next or previous match when searching the transcript (Return and ⇧Return also work)"
+          }
+        }
+      }
+    },
     "搜索逐字稿（在「逐字稿」）": {
       "extractionState": "manual",
       "localizations": {
@@ -23634,6 +25348,23 @@
         }
       }
     },
+    "改时间…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "改时间…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change Time…"
+          }
+        }
+      }
+    },
     "改用 %@": {
       "extractionState": "manual",
       "localizations": {
@@ -23647,6 +25378,74 @@
           "stringUnit": {
             "state": "translated",
             "value": "改用 %@"
+          }
+        }
+      }
+    },
+    "改用以前的版本": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "改用以前的版本"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switched to an earlier version"
+          }
+        }
+      }
+    },
+    "改用这一版": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "改用这一版"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use This Version"
+          }
+        }
+      }
+    },
+    "改用這一版": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "改用这一版"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use This Version"
+          }
+        }
+      }
+    },
+    "改这张画面的时间": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "改这张画面的时间"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change the Time of This Screen"
           }
         }
       }
@@ -23715,6 +25514,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zoom in (you can also pinch on the timeline)"
+          }
+        }
+      }
+    },
+    "放开就加到 %@ 的画面": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "放开就加到 %@ 的画面"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drop to add as the screen at %@"
           }
         }
       }
@@ -24858,6 +26674,23 @@
         }
       }
     },
+    "整理时附上会议中的画面（模型要能看图）": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "整理时附上会议中的画面（模型要能看图）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Include meeting screens when summarizing (the model must support images)"
+          }
+        }
+      }
+    },
     "整理時有 %lld 題不確定的地方，點了就能回答": {
       "extractionState": "manual",
       "localizations": {
@@ -24943,6 +26776,40 @@
         }
       }
     },
+    "文件和画面有变动，会议记录还没用上。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件和画面有变动，会议记录还没用上。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Documents and screens changed; the notes don’t include them yet."
+          }
+        }
+      }
+    },
+    "文件太大：词汇表的文字档通常只有几 KB": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件太大：词汇表的文字档通常只有几 KB"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file is too large. A glossary text file is usually only a few KB"
+          }
+        }
+      }
+    },
     "文件夹": {
       "extractionState": "manual",
       "localizations": {
@@ -24994,6 +26861,23 @@
         }
       }
     },
+    "文件有变动，会议记录还没用上。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Documents changed. The notes don't use them yet."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件有变动，会议记录还没用上。"
+          }
+        }
+      }
+    },
     "文件有變動，會議紀錄還沒用上。": {
       "extractionState": "manual",
       "localizations": {
@@ -25011,19 +26895,36 @@
         }
       }
     },
-    "文档有变动，会议记录还没用上。": {
+    "文件里没有词汇": {
       "extractionState": "manual",
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Documents changed. The notes don't use them yet."
-          }
-        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "文档有变动，会议记录还没用上。"
+            "value": "文件里没有词汇"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file has no terms"
+          }
+        }
+      }
+    },
+    "文件里的 %lld 个词汇都已经在词汇表里了": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件里的 %lld 个词汇都已经在词汇表里了"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All %lld terms in the file are already in the glossary"
           }
         }
       }
@@ -25606,6 +27507,23 @@
         }
       }
     },
+    "时间到自动停止录音并转录": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "时间到自动停止录音并转录"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop and transcribe the recording automatically at a set time"
+          }
+        }
+      }
+    },
     "时间轴的缩放": {
       "extractionState": "manual",
       "localizations": {
@@ -25619,6 +27537,57 @@
           "stringUnit": {
             "state": "translated",
             "value": "Timeline zoom"
+          }
+        }
+      }
+    },
+    "明天 %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "明天 %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tomorrow %@"
+          }
+        }
+      }
+    },
+    "明天 %@ 自动停止录音并转录（%@后）。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "明天 %@ 自动停止录音并转录（%@后）。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recording will stop and be transcribed tomorrow at %@ (in %@)."
+          }
+        }
+      }
+    },
+    "明天 %@ 自動停止錄音並轉錄（%@後）。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "明天 %@ 自动停止录音并转录（%@后）。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recording will stop and be transcribed tomorrow at %@ (in %@)."
           }
         }
       }
@@ -25822,6 +27791,23 @@
         }
       }
     },
+    "時間到自動停止錄音並轉錄": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "时间到自动停止录音并转录"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop and transcribe the recording automatically at a set time"
+          }
+        }
+      }
+    },
     "時間軸的縮放": {
       "extractionState": "manual",
       "localizations": {
@@ -25907,6 +27893,74 @@
         }
       }
     },
+    "暂停麦克风": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂停麦克风"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pause Microphone"
+          }
+        }
+      }
+    },
+    "暂停麦克风（只录电脑声音）": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂停麦克风（只录电脑声音）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pause Microphone (Record Computer Audio Only)"
+          }
+        }
+      }
+    },
+    "暂停麦克风：只录电脑声音。用喇叭开会时避免录到回音，同一个房间的人说话也不会录到": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂停麦克风：只录电脑声音。用喇叭开会时避免录到回音，同一个房间的人说话也不会录到"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pause the microphone and record only computer audio. Avoids recording echo when the meeting plays through speakers; people talking in the same room won't be recorded either"
+          }
+        }
+      }
+    },
+    "暂停麦克风：只录电脑声音（⇧⌘M）。用喇叭开会时避免录到回音，同一个房间的人说话也不会录到": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂停麦克风：只录电脑声音（⇧⌘M）。用喇叭开会时避免录到回音，同一个房间的人说话也不会录到"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pause the microphone and record only computer audio (⇧⌘M). Avoids recording echo when the meeting plays through speakers; people talking in the same room won't be recorded either"
+          }
+        }
+      }
+    },
     "暂停（空白键）": {
       "extractionState": "manual",
       "localizations": {
@@ -25954,6 +28008,57 @@
           "stringUnit": {
             "state": "translated",
             "value": "暂停或继续录音"
+          }
+        }
+      }
+    },
+    "暫停麥克風": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂停麦克风"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pause Microphone"
+          }
+        }
+      }
+    },
+    "暫停麥克風（只錄電腦聲音）": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂停麦克风（只录电脑声音）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pause Microphone (Record Computer Audio Only)"
+          }
+        }
+      }
+    },
+    "暫停麥克風：只錄電腦聲音。用喇叭開會時避免錄到回音，同一個房間的人說話也不會錄到": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂停麦克风：只录电脑声音。用扬声器开会时避免录到回音，同一个房间的人说话也不会录到"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pause the microphone and record only computer audio. Avoids recording echo when the meeting plays through speakers; people talking in the same room won't be recorded either"
           }
         }
       }
@@ -28136,6 +30241,23 @@
         }
       }
     },
+    "模板名称": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模板名称"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Template name"
+          }
+        }
+      }
+    },
     "模板和会议语言。换了之后，从「更多 → 重新处理」重新转录或刷新会议记录": {
       "extractionState": "manual",
       "localizations": {
@@ -28183,6 +30305,57 @@
           "stringUnit": {
             "state": "translated",
             "value": "template: %@"
+          }
+        }
+      }
+    },
+    "檔案太大：詞彙表的文字檔通常只有幾 KB": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件太大：词汇表的文本文件通常只有几 KB"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file is too large. A glossary text file is usually only a few KB"
+          }
+        }
+      }
+    },
+    "檔案裡沒有詞彙": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件里没有词汇"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file has no terms"
+          }
+        }
+      }
+    },
+    "檔案裡的 %lld 個詞彙都已經在詞彙表裡了": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件里的 %lld 个词汇都已经在词汇表里了"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All %lld terms in the file are already in the glossary"
           }
         }
       }
@@ -29163,6 +31336,23 @@
         }
       }
     },
+    "正在看以前的版本：%@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在看以前的版本：%@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Viewing an earlier version: %@"
+          }
+        }
+      }
+    },
     "正在算声音特征…第一次要先下载说话者识别的模型": {
       "extractionState": "manual",
       "localizations": {
@@ -29363,6 +31553,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在读取文档…"
+          }
+        }
+      }
+    },
+    "正在读取画面上的字…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在读取画面上的字…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reading text on the screen…"
           }
         }
       }
@@ -29792,6 +31999,23 @@
         }
       }
     },
+    "每个自订段落是会议记录里的一节，整理工具照「要写什么」写成条列；负责人、期限这类待办，请打开上面的「待办」。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每个自订段落是会议记录里的一节，整理工具照「要写什么」写成条列；负责人、期限这类待办，请打开上面的「待办」。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Each custom section becomes a section of the notes, written as a list following What to write. For action items with owners and due dates, turn on Action items above."
+          }
+        }
+      }
+    },
     "每個人的重點": {
       "extractionState": "manual",
       "localizations": {
@@ -29805,6 +32029,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Key points by person"
+          }
+        }
+      }
+    },
+    "每個自訂段落是會議紀錄裡的一節，整理工具照「要寫什麼」寫成條列；負責人、期限這類待辦，請打開上面的「待辦」。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每个自定义段落是会议记录里的一节，整理工具照“要写什么”写成条列；负责人、期限这类待办，请打开上面的“待办”。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Each custom section becomes a section of the notes, written as a list following What to write. For action items with owners and due dates, turn on Action items above."
           }
         }
       }
@@ -30299,6 +32540,23 @@
         }
       }
     },
+    "沒有找到其他不確定的地方": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有找到其他不确定的地方"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Found nothing else to confirm"
+          }
+        }
+      }
+    },
     "沒有找到相關的會議": {
       "extractionState": "manual",
       "localizations": {
@@ -30533,6 +32791,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Couldn't add to Reminders: %@"
+          }
+        }
+      }
+    },
+    "没办法存这张画面：%@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没办法存这张画面：%@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t save this screen: %@"
           }
         }
       }
@@ -30873,6 +33148,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "没有找到「%@」。"
+          }
+        }
+      }
+    },
+    "没有找到其他不确定的地方": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有找到其他不确定的地方"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Found nothing else to confirm"
           }
         }
       }
@@ -31319,6 +33611,23 @@
         }
       }
     },
+    "点一下从这里播放": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点一下从这里播放"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Click to play from here"
+          }
+        }
+      }
+    },
     "点一下可以换麦克风": {
       "extractionState": "manual",
       "localizations": {
@@ -31434,6 +33743,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "The meetings are joined in the order they started. The other meeting moves to the Trash and can be restored within 30 days."
+          }
+        }
+      }
+    },
+    "版本紀錄": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "版本记录"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Version History"
+          }
+        }
+      }
+    },
+    "版本记录": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "版本记录"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Version History"
           }
         }
       }
@@ -31911,6 +34254,23 @@
         }
       }
     },
+    "用目前播放的位置": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用目前播放的位置"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use Playback Position"
+          }
+        }
+      }
+    },
     "用詞修正": {
       "extractionState": "manual",
       "localizations": {
@@ -32081,6 +34441,23 @@
         }
       }
     },
+    "用预览程序打开": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用预览程序打开"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open in Preview"
+          }
+        }
+      }
+    },
     "由 %@ 整理．%@": {
       "extractionState": "manual",
       "localizations": {
@@ -32196,6 +34573,91 @@
           "stringUnit": {
             "state": "translated",
             "value": "电脑播放的声音（在线会议的对方）"
+          }
+        }
+      }
+    },
+    "画面": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "画面"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Screen"
+          }
+        }
+      }
+    },
+    "画面 %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "画面 %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Screen %@"
+          }
+        }
+      }
+    },
+    "画面上没有识别出文字": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "画面上没有识别出文字"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No text recognized"
+          }
+        }
+      }
+    },
+    "画面会移到这个时间，整理会议记录时照新的时间对上逐字稿。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "画面会移到这个时间，整理会议记录时照新的时间对上逐字稿。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The screen moves to this time and is matched to the transcript at the new time when summarizing."
+          }
+        }
+      }
+    },
+    "画面有变动，会议记录还没用上。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "画面有变动，会议记录还没用上。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Screens changed; the notes don’t include them yet."
           }
         }
       }
@@ -32836,6 +35298,40 @@
         }
       }
     },
+    "看以前的版本、改用某一版（换模板整理前的记录都在这里）": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "看以前的版本、改用某一版（换模板整理前的记录都在这里）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View earlier versions or switch to one (notes from before you changed templates are kept here)"
+          }
+        }
+      }
+    },
+    "看以前的版本、改用某一版（換範本整理前的紀錄都在這裡）": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "看以前的版本、改用某一版（换模板整理前的记录都在这里）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View earlier versions or switch to one (notes from before you changed templates are kept here)"
+          }
+        }
+      }
+    },
     "看会议记录": {
       "extractionState": "manual",
       "localizations": {
@@ -33302,6 +35798,23 @@
         }
       }
     },
+    "移除这个段落": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除这个段落"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove This Section"
+          }
+        }
+      }
+    },
     "移除這個人…": {
       "extractionState": "manual",
       "localizations": {
@@ -33315,6 +35828,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Remove This Person…"
+          }
+        }
+      }
+    },
+    "移除這個段落": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除这个段落"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove This Section"
           }
         }
       }
@@ -33502,6 +36032,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "第一次录音时会询问；被拒绝的话到「系统设置 → 隐私与安全性 → 麦克风」打开拾音"
+          }
+        }
+      }
+    },
+    "第一版": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "第一版"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "First version"
           }
         }
       }
@@ -33774,6 +36321,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Template, meeting language and about how many people. When there are many people, it's noisy, or the phone is on the table, tell Shiyin about how many people there are so speakers are separated better"
+          }
+        }
+      }
+    },
+    "範本名稱": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模板名称"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Template name"
           }
         }
       }
@@ -34288,6 +36852,23 @@
         }
       }
     },
+    "給整理工具的其他要求，例如：金額、數字照原文寫。可以分行。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "给整理工具的其他要求，例如：金额、数字照原文写。可以分行。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anything else for the summarizer, for example: keep amounts and numbers as spoken. You can use several lines."
+          }
+        }
+      }
+    },
     "網址": {
       "extractionState": "manual",
       "localizations": {
@@ -34696,6 +37277,23 @@
         }
       }
     },
+    "繼續錄麥克風": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "继续录麦克风"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resume Microphone"
+          }
+        }
+      }
+    },
     "约 1.7 GB 给模型（转录 1.66 GB、说话者识别 21 MB；开%@会议另外 574 MB、自动检测语言 60 MB），另外加上录音：转录完会压缩成 m4a，每小时约 10～30 MB": {
       "extractionState": "manual",
       "localizations": {
@@ -34815,6 +37413,23 @@
         }
       }
     },
+    "给整理工具的其他要求，例如：金额、数字照原文写。可以分行。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "给整理工具的其他要求，例如：金额、数字照原文写。可以分行。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anything else for the summarizer, for example: keep amounts and numbers as spoken. You can use several lines."
+          }
+        }
+      }
+    },
     "继续": {
       "extractionState": "manual",
       "localizations": {
@@ -34896,6 +37511,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "继续录音（⇧⌘P）"
+          }
+        }
+      }
+    },
+    "继续录麦克风": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "继续录麦克风"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resume Microphone"
+          }
+        }
+      }
+    },
+    "继续录麦克风（⇧⌘M）": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "继续录麦克风（⇧⌘M）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resume microphone (⇧⌘M)"
           }
         }
       }
@@ -35983,6 +38632,23 @@
         }
       }
     },
+    "複製一份來改": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "复制一份来改"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Duplicate to Edit"
+          }
+        }
+      }
+    },
     "複製心智圖（圖片）": {
       "extractionState": "manual",
       "localizations": {
@@ -36183,6 +38849,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "要停止录音吗？再 15 分钟没人说话会自动停止。"
+          }
+        }
+      }
+    },
+    "要允许拾音「录制屏幕」才能截屏。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要允许拾音「录制屏幕」才能截屏。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow Shiyin to record the screen to take screenshots."
+          }
+        }
+      }
+    },
+    "要允许拾音「录制屏幕」才能截屏。粘贴、拖进来的图片不需要这个权限。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要允许拾音「录制屏幕」才能截屏。粘贴、拖进来的图片不需要这个权限。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow Shiyin to record the screen to take screenshots. Pasted or dropped images don’t need this permission."
           }
         }
       }
@@ -36794,6 +39494,40 @@
         }
       }
     },
+    "說話者：%@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "说话者：%@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Speakers: %@"
+          }
+        }
+      }
+    },
+    "請輸入像 15:30 的時間。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请输入像 15:30 的时间。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter a time like 15:30."
+          }
+        }
+      }
+    },
     "議題": {
       "extractionState": "manual",
       "localizations": {
@@ -36841,6 +39575,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "读不到这个录音文件，可能文件已损坏或不是支持的格式（%@）"
+          }
+        }
+      }
+    },
+    "讀不懂這個檔案的文字編碼，請另存成 UTF-8 的文字檔再匯入": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "读不懂这个文件的文字编码，请另存成 UTF-8 的文本文件再导入"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t read this file’s text encoding. Save it as a UTF-8 text file and import it again"
           }
         }
       }
@@ -37588,6 +40339,23 @@
         }
       }
     },
+    "说话者：%@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "说话者：%@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Speakers: %@"
+          }
+        }
+      }
+    },
     "请先停止录音，再修改会前准备": {
       "extractionState": "manual",
       "localizations": {
@@ -37724,6 +40492,40 @@
         }
       }
     },
+    "请输入像 12:34 或 1:02:03 的时间。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请输入像 12:34 或 1:02:03 的时间。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter a time like 12:34 or 1:02:03."
+          }
+        }
+      }
+    },
+    "请输入像 15:30 的时间。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请输入像 15:30 的时间。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter a time like 15:30."
+          }
+        }
+      }
+    },
     "读不到「%@」": {
       "extractionState": "manual",
       "localizations": {
@@ -37805,6 +40607,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "读不到这个录音档，可能文件已损坏或不是支持的格式（%@）"
+          }
+        }
+      }
+    },
+    "读不懂这个文件的文字编码，请另存成 UTF-8 的文字档再导入": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "读不懂这个文件的文字编码，请另存成 UTF-8 的文字档再导入"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t read this file’s text encoding. Save it as a UTF-8 text file and import it again"
           }
         }
       }
@@ -38132,6 +40951,23 @@
         }
       }
     },
+    "超过会议的长度（%@）。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "超过会议的长度（%@）。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Longer than the meeting (%@)."
+          }
+        }
+      }
+    },
     "超高": {
       "extractionState": "manual",
       "localizations": {
@@ -38213,6 +41049,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Go Here"
+          }
+        }
+      }
+    },
+    "輸入幾點幾分，到時間自動停止錄音並轉錄。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输入几点几分，到时间自动停止录音并转录。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter a time. Recording will stop and be transcribed then."
           }
         }
       }
@@ -38863,6 +41716,23 @@
         }
       }
     },
+    "输入几点几分，到时间自动停止录音并转录。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输入几点几分，到时间自动停止录音并转录。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter a time. Recording will stop and be transcribed then."
+          }
+        }
+      }
+    },
     "输入要找的字": {
       "extractionState": "manual",
       "localizations": {
@@ -39055,6 +41925,35 @@
                 "stringUnit": {
                   "state": "translated",
                   "value": "%lld days left"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "还有 %lld 条，在「记录」标签页的这个议题里": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还有 %lld 条，在「记录」标签页的这个议题里"
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld more in this topic on the Notes tab"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld more in this topic on the Notes tab"
                 }
               }
             }
@@ -39261,6 +42160,23 @@
         }
       }
     },
+    "还没有会议记录，整理完才能再找不确定的地方": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还没有会议记录，整理完才能再找不确定的地方"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There are no notes yet. Once the notes are summarized, you can look for more to confirm."
+          }
+        }
+      }
+    },
     "还没有填 %@ 的 API key，请到设置 → 整理工具填写": {
       "extractionState": "manual",
       "localizations": {
@@ -39397,6 +42313,23 @@
         }
       }
     },
+    "还没有自订段落。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还没有自订段落。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No custom sections yet."
+          }
+        }
+      }
+    },
     "还没有认识的人": {
       "extractionState": "manual",
       "localizations": {
@@ -39461,6 +42394,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "还没有词汇。用词修正时勾选「加进词汇表」也会加到这里。"
+          }
+        }
+      }
+    },
+    "还没有词汇可以导出": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还没有词汇可以导出"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There are no terms to export yet"
           }
         }
       }
@@ -39686,6 +42636,23 @@
         }
       }
     },
+    "这一版变成目前的会议记录，原本的留在版本记录里，可以再换回来": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这一版变成目前的会议记录，原本的留在版本记录里，可以再换回来"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Make this the current notes. The current notes are kept in Version History, so you can switch back."
+          }
+        }
+      }
+    },
     "这不是有效的拾音封包：%@": {
       "extractionState": "manual",
       "localizations": {
@@ -39856,19 +42823,19 @@
         }
       }
     },
-    "这句和之后的逐字稿、录音、标记重点变成新的一场，前面的留在这场；我的笔记、参考文件、提问留在这场。两场都要刷新会议记录。30 天内可以从「更多」还原。": {
+    "这句和之后的逐字稿、录音、标记重点、画面变成新的一场，前面的留在这场；我的笔记、参考文件、提问留在这场。两场都要刷新会议记录。30 天内可以从「更多」还原。": {
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "这句和之后的逐字稿、录音、标记重点变成新的一场，前面的留在这场；我的笔记、参考文件、提问留在这场。两场都要刷新会议记录。30 天内可以从「更多」还原。"
+            "value": "这句和之后的逐字稿、录音、标记重点、画面变成新的一场，前面的留在这场；我的笔记、参考文件、提问留在这场。两场都要刷新会议记录。30 天内可以从「更多」还原。"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This line and everything after it in the transcript, recording and bookmarks becomes a new meeting; everything before stays here, along with My Notes, documents and questions. Both meetings need their notes rewritten. You can restore it from More within 30 days."
+            "value": "This line and everything after it in the transcript, recording, bookmarks and screens becomes a new meeting; everything before stays here, along with My Notes, documents and questions. Both meetings need their notes rewritten. You can restore it from More within 30 days."
           }
         }
       }
@@ -40553,6 +43520,23 @@
         }
       }
     },
+    "这张画面已经加过了": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这张画面已经加过了"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This screen was already added"
+          }
+        }
+      }
+    },
     "这是 %@ 附的 codex，也可以另外安装 Codex CLI（npm install -g @openai/codex）再试。": {
       "extractionState": "manual",
       "localizations": {
@@ -40612,6 +43596,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "这段连续的话是谁说的（%lld 句）"
+          }
+        }
+      }
+    },
+    "这组按键被别的 app 占用了，可以用录音岛或录音画面上的「截屏」。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这组按键被别的 app 占用了，可以用录音岛或录音画面上的「截屏」。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another app is using this shortcut. Use Screenshot on the recording island or the recording view."
           }
         }
       }
@@ -41094,6 +44095,23 @@
         }
       }
     },
+    "這一版變成目前的會議紀錄，原本的留在版本紀錄裡，可以再換回來": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这一版变成目前的会议记录，原本的留在版本记录里，可以再换回来"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Make this the current notes. The current notes are kept in Version History, so you can switch back."
+          }
+        }
+      }
+    },
     "這不是有效的拾音封包：%@": {
       "extractionState": "manual",
       "localizations": {
@@ -41226,23 +44244,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "这个网址不是拾音的企业服务器"
-          }
-        }
-      }
-    },
-    "這句和之後的逐字稿、錄音、標記重點變成新的一場，前面的留在這場；我的筆記、參考文件、提問留在這場。兩場都要重新整理會議紀錄。30 天內可以從「更多」還原。": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "这句和之后的逐字稿、录音、标记重点变成新的一场，前面的留在这场；我的笔记、参考文档、提问留在这场。两场都要重新整理会议记录。30 天内可以从“更多”还原。"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "This line and everything after it in the transcript, recording and bookmarks becomes a new meeting; everything before stays here, along with My Notes, documents and questions. Both meetings need their notes rewritten. You can restore it from More within 30 days."
           }
         }
       }
@@ -42053,6 +45054,35 @@
         }
       }
     },
+    "還有 %lld 條，在「紀錄」分頁的這個議題裡": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还有 %lld 条，在“记录”标签页的这个议题里"
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld more in this topic on the Notes tab"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld more in this topic on the Notes tab"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "還有 %lld 題待確認": {
       "extractionState": "manual",
       "localizations": {
@@ -42320,6 +45350,23 @@
         }
       }
     },
+    "還沒有會議紀錄，整理完才能再找不確定的地方": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还没有会议记录，整理完才能再找不确定的地方"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There are no notes yet. Once the notes are summarized, you can look for more to confirm."
+          }
+        }
+      }
+    },
     "還沒有正式逐字稿，轉錄完成後再試一次": {
       "extractionState": "manual",
       "localizations": {
@@ -42337,6 +45384,23 @@
         }
       }
     },
+    "還沒有自訂段落。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还没有自定义段落。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No custom sections yet."
+          }
+        }
+      }
+    },
     "還沒有詞彙。用詞修正時勾選「加進詞彙表」也會加到這裡。": {
       "extractionState": "manual",
       "localizations": {
@@ -42350,6 +45414,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "还没有词汇。用词修正时勾选“加进词汇表”也会加到这里。"
+          }
+        }
+      }
+    },
+    "還沒有詞彙可以匯出": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还没有词汇可以导出"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There are no terms to export yet"
           }
         }
       }
@@ -44219,6 +47300,23 @@
         }
       }
     },
+    "關掉「議題詳細」時，紀錄裡沒有議題：播放條上沒有議題帶，心智圖改用摘要。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关掉“议题详细”时，记录里没有议题：播放条上没有议题带，心智图改用摘要。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "With Topics off, the notes have no topics: the player has no topic band and the mind map uses the summary instead."
+          }
+        }
+      }
+    },
     "關閉": {
       "extractionState": "manual",
       "localizations": {
@@ -44724,6 +47822,23 @@
         }
       }
     },
+    "麥克風已暫停": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "麦克风已暂停"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Microphone paused"
+          }
+        }
+      }
+    },
     "麥克風權限設定": {
       "extractionState": "manual",
       "localizations": {
@@ -44911,6 +48026,23 @@
         }
       }
     },
+    "麦克风已暂停": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "麦克风已暂停"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Microphone paused"
+          }
+        }
+      }
+    },
     "麦克风权限": {
       "extractionState": "manual",
       "localizations": {
@@ -45030,6 +48162,23 @@
         }
       }
     },
+    "麦克风被 Mac 上的通话（iPhone 转接的电话、FaceTime）占住，拾音收不到你的声音。请让通话用 AirPods 或其他耳机的麦克风，或在 iPhone 上接听。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "麦克风被 Mac 上的通话（iPhone 转接的电话、FaceTime）占住，拾音收不到你的声音。请让通话用 AirPods 或其他耳机的麦克风，或在 iPhone 上接听。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A call on this Mac (an iPhone call or FaceTime) is using the microphone, so Shiyin can’t hear you. Use AirPods or another headset’s microphone for the call, or answer it on your iPhone."
+          }
+        }
+      }
+    },
     "麦克风音量": {
       "extractionState": "manual",
       "localizations": {
@@ -45145,6 +48294,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "点一下帮这位说话者改名"
+          }
+        }
+      }
+    },
+    "點一下從這裡播放": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点一下从这里播放"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Click to play from here"
           }
         }
       }

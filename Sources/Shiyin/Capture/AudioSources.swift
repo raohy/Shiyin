@@ -286,6 +286,8 @@ final class FileSource: MicrophoneInput {
     /// recordflap（design §50.4）：接下来几次开始收音后 0.5 秒送出「设备变了」；在背景重新开始时要花几秒（模拟蓝牙）
     private var flapsLeft = 0
     private var slowStart: Double = 0
+    /// recordzero：麦克风那一声道照常送资料、但全是 0，直到下一次 start()（模拟设备那头断了、重新连接才好）
+    private var zeroMic = false
 
     init(url: URL, speed: Double) {
         self.url = url
@@ -299,6 +301,7 @@ final class FileSource: MicrophoneInput {
         current = Thread.isMainThread ? MainActor.assumeIsolated { MicrophoneMonitor.shared.resolve(uid) } : MicrophoneMonitor.resolveSnapshot(uid)
         let (flap, slow) = lock.withLock { () -> (Bool, Double) in
             defer { flapsLeft = max(0, flapsLeft - 1) }
+            zeroMic = false
             return (flapsLeft > 0, slowStart)
         }
         if slow > 0 && !Thread.isMainThread { Thread.sleep(forTimeInterval: slow) }
@@ -314,9 +317,9 @@ final class FileSource: MicrophoneInput {
             self.lock.withLock { self.samples = samples }
             let chunk = Int(CaptureFormat.sampleRate / 10)    // 0.1 秒一段
             while !Task.isCancelled {
-                let (start, stalled) = self.lock.withLock { () -> (Int, Set<Int>) in
+                let (start, stalled, zeroMic) = self.lock.withLock { () -> (Int, Set<Int>, Bool) in
                     let now = ProcessInfo.processInfo.systemUptime
-                    return (self.position, Set(self.stalledUntil.filter { $0.value > now }.keys))
+                    return (self.position, Set(self.stalledUntil.filter { $0.value > now }.keys), self.zeroMic)
                 }
                 guard start < samples.count else {
                     self.onEnded?()
@@ -327,7 +330,7 @@ final class FileSource: MicrophoneInput {
                 // 先记下位置再送：restart() 时新的 task 不会重送同一段
                 self.lock.withLock { self.position = end }
                 // 停住的声道照样往前走（时间在过），只是没有送出资料，跟真的设备停了一样
-                if !stalled.contains(0) { self.onSamples?(chunk) }
+                if !stalled.contains(0) { self.onSamples?(zeroMic ? [Float](repeating: 0, count: chunk.count) : chunk) }
                 if !stalled.contains(1), let mirror = self.mirror {
                     // 电脑声音那一声道全是 0：模拟「录制系统音频」被拒绝（design §51.1）
                     mirror.onSamples?(mirror.silent ? [Float](repeating: 0, count: chunk.count) : chunk)
@@ -345,6 +348,11 @@ final class FileSource: MicrophoneInput {
     /// recordstall：这个声道停止送资料几秒（nil 是马上恢复）。restart() 不会提早恢复，模拟设备真的停了（design §20.2）
     func stall(channel: Int, seconds: Double?) {
         lock.withLock { stalledUntil[channel] = seconds.map { ProcessInfo.processInfo.systemUptime + $0 } }
+    }
+
+    /// recordzero：麦克风那一声道从现在起全是 0，下一次 start()（重新连接）才恢复
+    func sendZeros() {
+        lock.withLock { zeroMic = true }
     }
 
     /// recordflap：接下来 times 次开始收音后都送出「设备变了」，每次在背景重新开始花 seconds 秒；马上先送一次（design §50.4）

@@ -9,6 +9,8 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     var onMeetingAction: ((String, String) -> Void)?
     /// 忘了停止录音的通知按钮（design §35.2）：stop、continue
     var onIdleAction: ((String) -> Void)?
+    /// 定时停止倒数的通知按钮（design §84）：stop、continue
+    var onStopTimerAction: ((String) -> Void)?
     #if DEBUG
     /// 验证用：最近要发的通知内容（没有通知权限时也记录）
     private(set) var recent: [[String: Any]] = []
@@ -28,7 +30,11 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
             UNNotificationAction(identifier: "stop", title: String(localized: "停止录音"), options: []),
             UNNotificationAction(identifier: "continue", title: String(localized: "继续录"), options: []),
         ], intentIdentifiers: [])
-        UNUserNotificationCenter.current().setNotificationCategories([start, stop, idle])
+        let stopTimer = UNNotificationCategory(identifier: "STOP_TIMER", actions: [
+            UNNotificationAction(identifier: "stop", title: String(localized: "停止并转录"), options: []),
+            UNNotificationAction(identifier: "continue", title: String(localized: "继续录"), options: []),
+        ], intentIdentifiers: [])
+        UNUserNotificationCenter.current().setNotificationCategories([start, stop, idle, stopTimer])
     }
 
     func isAuthorized() async -> Bool {
@@ -111,6 +117,33 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         post(content)
     }
 
+    /// 定时停止的时间到了、开始倒数（R110.3、design §84）：按钮「停止并转录」「继续录」，点通知本身打开录音中的会议
+    func stopTimerPrompt(meetingId: Int64, seconds: Int) {
+        let content = UNMutableNotificationContent()
+        content.title = String(localized: "已到设置的时间")
+        content.body = String(localized: "\(seconds) 秒后自动停止录音并转录")
+        content.categoryIdentifier = "STOP_TIMER"
+        content.sound = .default
+        content.userInfo = ["meetingId": NSNumber(value: meetingId), "stopTimer": true]
+        #if DEBUG
+        recent = Array(([["title": content.title, "body": content.body, "meetingId": meetingId, "timer": "countdown"]] + recent).prefix(10))
+        #endif
+        post(content)
+    }
+
+    /// 倒数完、自动停止了（R110.4、design §84）
+    func timerStopped(meetingId: Int64, title: String) {
+        let content = UNMutableNotificationContent()
+        content.title = String(localized: "已到设置的时间，自动停止录音")
+        content.body = title
+        content.sound = .default
+        content.userInfo = ["meetingId": NSNumber(value: meetingId)]
+        #if DEBUG
+        recent = Array(([["title": content.title, "body": content.body, "meetingId": meetingId, "timer": "stopped"]] + recent).prefix(10))
+        #endif
+        post(content)
+    }
+
     /// 企业服务器连不上太久，自动改在这台电脑转录（R93、design §67）
     func serverFallback(meeting: Meeting) {
         let content = UNMutableNotificationContent()
@@ -171,6 +204,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         let id = (response.notification.request.content.userInfo["meetingId"] as? NSNumber)?.int64Value
         let bundle = response.notification.request.content.userInfo["bundle"] as? String
         let idle = response.notification.request.content.userInfo["idle"] as? Bool ?? false
+        let stopTimer = response.notification.request.content.userInfo["stopTimer"] as? Bool ?? false
         let action = response.actionIdentifier
         Task { @MainActor in
             let button = action != UNNotificationDefaultActionIdentifier && action != UNNotificationDismissActionIdentifier
@@ -178,6 +212,8 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
                 self.onMeetingAction?(action, bundle)
             } else if idle, button {
                 self.onIdleAction?(action)
+            } else if stopTimer, button {
+                self.onStopTimerAction?(action)
             } else if let id, id > 0 { self.onOpen?(id) }
             completionHandler()
         }

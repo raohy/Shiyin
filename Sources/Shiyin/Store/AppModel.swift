@@ -79,6 +79,8 @@ struct MeetingDetail: Equatable {
     /// 会议的参考文档（design §39.1）和照长度分配后每一份用了多少（§39.3，菜单显示「太长，只用前 N 页」）
     var documents: [MeetingDocument] = []
     var documentUse: [Int64: DocumentPrompt.Allocated] = [:]
+    /// 会议中的画面（design §83.1），照时间排
+    var screens: [MeetingDocument] = []
     /// 逐字稿标签页用的索引，加载时算一次，不要每次画面更新都重算（design §21.12）：
     /// 每段的校正（不含已忽略的）、依开始时间排好的段落
     var correctionsBySegment: [Int64: [Correction]] = [:]
@@ -104,6 +106,15 @@ struct MeetingDetail: Equatable {
         guard !trimmed.isEmpty else { return nil }
         return speakers.first { $0.value.caseInsensitiveCompare(trimmed) == .orderedSame }?.key
     }
+    /// 看以前的某一版会议记录时，画面用的副本（R115.2、design §89）：记录换成那一版，不带待确认的标记、说话者的建议
+    func showingNotesVersion(_ notes: MeetingNotes) -> MeetingDetail {
+        var copy = self
+        copy.notes = notes
+        copy.reviewLinks = [:]
+        copy.speakerSuggestions = [:]
+        return copy
+    }
+
     /// 待确认的题数：会议记录的待确认＋说话者的建议（R33.3）
     var reviewCount: Int { (notes?.reviewItems.count ?? 0) + speakerSuggestions.count }
     /// 可以复原的说话者调整（合并、改句子）的说明，没有就是 nil；显示在改名小窗口和逐字稿右键菜单（R44.4）
@@ -214,6 +225,8 @@ final class AppModel {
             if oldValue != selection {
                 reviewExpanded = false
                 userNotesExpanded = false
+                reviewFinished = []
+                viewingNotes = nil
                 reloadDetailAfterMouseUp()
             }
         }
@@ -222,6 +235,8 @@ final class AppModel {
     #if DEBUG
     /// 验证用：当成左键按着（`mousehold on|off`）
     @ObservationIgnored var debugMouseHeld = false
+    /// 验证用：当成滑过议题带的第几段（`topichover <第几段|off>`，design §87）
+    var debugTopicHover: Int?
     #endif
 
     /// 侧栏的列按下去就选中，接着可能是拖动：按着鼠标时先不换右边的会议页，放开才加载（design §77）。
@@ -273,10 +288,30 @@ final class AppModel {
     /// 记录顶部「还有 N 题待确认」、逐字稿顶部「我的笔记」展开了没（design §33.1）：只记这次选中期间，换会议就收起
     var reviewExpanded = false
     var userNotesExpanded = false
-    /// 正在读取的参考文档：会议 id → 文件名（design §39.4）
+    /// 这次选中期间送出过待确认的会议（R114.5、design §88）：题目都处理完时记录顶部显示「再找不确定的地方」，换会议就清掉
+    var reviewFinished: Set<Int64> = []
+    /// 正在看以前的哪一版会议记录（R115.2、design §89）：nil 是目前的；换会议、记录变了就回到目前的
+    var viewingNotes: NotesHistoryEntry?
+    /// 正在读取的参考文件：会议 id → 文件名（design §39.4）
     var readingDocuments: [Int64: [String]] = [:]
     /// 已经有会议记录、之后才加入或移除文档的会议（R61.8）：记录标签页顶部提示刷新。只记在内存
     var documentsChanged: Set<Int64> = []
+    /// 会议中的画面（design §83）：同上，画面加入、删除、改时间后
+    var screensChanged: Set<Int64> = []
+    /// 正在文字识别的画面（文件 id）
+    var readingScreens: Set<Int64> = []
+    /// 用快捷键截屏后，菜单列图标换成相机 1 秒
+    var screenFlash = false
+    /// 截屏失败的原因（没有权限、要重新打开拾音）：录音画面的提示列、录音岛显示；下次截成功就清掉
+    var screenshotProblem: ScreenShot.Failure?
+    /// 搜索结果点到的画面：逐字稿卷过去、亮一下
+    var highlightScreen: Int64?
+    /// 要删除的画面（确认弹窗）、要改时间的画面（弹窗）
+    var confirmDeleteScreen: Int64?
+    var movingScreen: Int64?
+    /// 放大（Quick Look）：目前这张、可以 ← → 的全部
+    var screenPreview: URL?
+    var screenPreviewItems: [URL] = []
     var filter = ""
     /// 列表的排序、分组（R97、design §71）：记住；筛选只记这次，换筛选时取消多选
     var meetingSort = MeetingSort(rawValue: UserDefaults.standard.string(forKey: AppSettings.meetingSortKey) ?? "") ?? .dateDesc {
@@ -298,19 +333,19 @@ final class AppModel {
         didSet { if oldValue != sidebarOrder { UserDefaults.standard.set(sidebarOrder, forKey: AppSettings.sidebarOrderKey) } }
     }
     /// 从 Finder 拖到文件夹上的文件要导入到哪个文件夹（R103.3）：逐字稿、封包当下就用，录音等导入的对话框按下去才用
-    var importFolderOverride: String?
-    var pendingImportFolder: String?
+    var importFolderOverride: Int64?
+    var pendingImportFolder: Int64?
     /// 每场会议连到哪些人物（「有谁参加」筛选），跟人物总览一起读
     var meetingPeople: [Int64: Set<Int64>] = [:]
-    /// 侧栏目前只看的文件夹；nil 是所有会议（R9.2）
-    var folderFilter: String? {
+    /// 侧栏目前只看的文件夹（id，R118）；nil 是所有会议（R9.2）
+    var folderFilter: Int64? {
         didSet { if oldValue != folderFilter { selectedMeetings = [] } }
     }
     /// 文件夹的自动加入条件（R98、design §72）；正在编辑哪个文件夹的条件
     var folderRules: [FolderRule] = []
-    /// 文件夹表里的名字（R104：空的文件夹也在）
-    var folderNames: [String] = []
-    var editingFolderRule: String?
+    /// 所有文件夹（R104：空的也在；R118：其他地方都记 id，名字问 folderName）
+    var folderList: [Folder] = []
+    var editingFolderRule: Int64?
     /// 重命名的弹窗（R102、design §76）：会议、文件夹、新文件夹、人物、标记都用这一个
     var renameTarget: RenameTarget?
     var glossary: [GlossaryTerm] = []
@@ -390,7 +425,7 @@ final class AppModel {
         coach.onChange = { [weak self] id in self?.reloadAssistance(id) }
         runner.onChange = { [weak self] in self?.reload() }
         runner.onFinished = { [weak self] job, error in self?.jobFinished(job, error: error) }
-        runner.onOrganized = { [weak self] id, folder in self?.organized(id, folder: folder) }
+        runner.onOrganized = { [weak self] id, folder in self?.organized(id, folderId: folder) }
         runner.canStartTranscription = { [weak self] in
             guard let self else { return true }
             return self.recorder.finishingLiveCount == 0 && !self.recorder.isUsingQwenLive
@@ -406,6 +441,15 @@ final class AppModel {
                 self.noticeMessage = String(localized: "已重新识别说话者：分出 \(count) 位。名字请再确认一下；会议记录要更新的话，请刷新会议记录。")
             case .failure(let error):
                 if !(error is CancellationError) { self.errorMessage = String(localized: "重新识别说话者失败：\(error.localizedDescription)") }
+            }
+        }
+        runner.onMoreReview = { [weak self] id, count in
+            guard let self, self.selection == id else { return }
+            if count > 0 {
+                self.noticeMessage = String(localized: "多找到 \(count) 个不确定的地方")
+                self.reviewExpanded = true
+            } else {
+                self.noticeMessage = String(localized: "没有找到其他不确定的地方")
             }
         }
         runner.onEditedDraftReplaced = { [weak self] id in
@@ -448,6 +492,11 @@ final class AppModel {
             guard let self else { return }
             if action == "stop" { self.recorder.stop() } else if action == "continue" { self.recorder.continueAfterIdle() }
         }
+        // 定时停止倒数的通知按钮（R110.3）
+        notifier.onStopTimerAction = { [weak self] action in
+            guard let self else { return }
+            if action == "stop" { self.recorder.stop() } else if action == "continue" { self.continueAfterStopTimer() }
+        }
         meetingDetector.start()
         BuiltinTemplates.seed(db)
         // 本地 MCP 的启动档指到目前这份拾音（design §44.3）：搬家、更新后 AI 工具的设置不用动
@@ -481,9 +530,11 @@ final class AppModel {
         if AppSettings.autoDetectLanguage { models.autoStart(.languageDetection) }
         GlobalHotKey.shared.onPress = { [weak self] in self?.toggleRecording() }
         GlobalHotKey.shared.onBookmark = { [weak self] in self?.bookmarkFromHotKey() }
+        GlobalHotKey.shared.onScreenshot = { [weak self] in self?.captureScreen() }
         recorder.onStarted = { [weak self] in
             GlobalHotKey.shared.setBookmarkEnabled(AppSettings.bookmarkHotKey)
             if let self, let id = self.recorder.meetingId { self.coach.begin(id) }
+            GlobalHotKey.shared.setScreenshotEnabled(AppSettings.screenshotHotKey)
         }
         recorder.onLevelHint = { [weak self] hint in self?.levelHintAppeared(hint) }
         recorder.microphoneUser = { [weak self] in self?.meetingDetector.microphoneUser() }
@@ -493,6 +544,8 @@ final class AppModel {
             guard let self, let id = self.recorder.meetingId, !RecordingIsland.isEnabled else { return }
             self.notifier.idlePrompt(meetingId: id)
         }
+        // 定时停止的时间到了，开始倒数（R110.3）
+        recorder.onStopTimerDue = { [weak self] in self?.showStopTimerPrompt() }
         GlobalHotKey.shared.setEnabled(AppSettings.globalHotKey)
         updater.scheduleAutomaticChecks()
         UsageStats.shared.touch()
@@ -517,7 +570,7 @@ final class AppModel {
             templates = try db.templates()
             meetingPeople = try db.meetingPeople()
             folderRules = try db.folderRules()
-            folderNames = try db.folderNames()
+            folderList = try db.folders()
             queuedCount = try db.activeJobs().filter { $0.status == .queued }.count
         } catch {
             errorMessage = error.localizedDescription
@@ -525,10 +578,8 @@ final class AppModel {
         if let selection, !meetings.contains(where: { $0.id == selection }), !trash.contains(where: { $0.id == selection }) {
             self.selection = nil
         }
-        // 文件夹里最后一场会议移走后，文件夹就不存在了，回到所有会议
-        // 有自动加入条件的文件夹没有会议也留着（design §72）
-        if let folderFilter, !meetings.contains(where: { $0.meeting.folder == folderFilter }),
-           !folderRules.contains(where: { $0.folder == folderFilter }) { self.folderFilter = nil }
+        // 看的文件夹被删掉、合并掉了：回到所有会议
+        if let folderFilter, !folderList.contains(where: { $0.id == folderFilter }) { self.folderFilter = nil }
         reloadDetail()
     }
 
@@ -555,32 +606,48 @@ final class AppModel {
 
     // MARK: 文件夹（R9.2）
 
-    /// 现有的文件夹和各自的场数（不含垃圾桶），依名称排序
-    var folders: [(name: String, count: Int)] {
-        var counts = Dictionary(grouping: meetings.filter { !$0.meeting.folder.isEmpty }, by: \.meeting.folder).mapValues(\.count)
-        // 有自动加入条件的文件夹、文件夹表里的（R104：自己建的空文件夹）没有会议也列出来（design §72、§78）
-        for rule in folderRules where counts[rule.folder] == nil { counts[rule.folder] = 0 }
-        for name in folderNames where counts[name] == nil { counts[name] = 0 }
-        return counts.map { (name: $0.key, count: $0.value) }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    /// 现有的文件夹（文件夹表里的每一个，R104 的空文件夹也在）和各自的场数（不含垃圾桶），依名称排序
+    var folders: [(id: Int64, name: String, count: Int)] {
+        let counts = Dictionary(grouping: meetings.compactMap(\.meeting.folderId), by: { $0 }).mapValues(\.count)
+        return folderList.compactMap { f in f.id.map { (id: $0, name: f.name, count: counts[$0] ?? 0) } }
+            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    /// 文件夹的名字（R118：只用来显示）；nil、找不到是空字符串
+    func folderName(_ id: Int64?) -> String {
+        guard let id else { return "" }
+        return folderList.first { $0.id == id }?.name ?? ""
     }
 
     /// 新会议要放进的文件夹：正在看某个文件夹时就放那里
-    var currentFolder: String { importFolderOverride ?? (showTrash ? "" : folderFilter ?? "") }
+    var currentFolder: Int64? { importFolderOverride ?? (showTrash ? nil : folderFilter) }
 
-    func moveToFolder(_ id: Int64, folder: String) { moveToFolder([id], folder: folder) }
+    func moveToFolder(_ id: Int64, folderId: Int64?) { moveToFolder([id], folderId: folderId) }
 
-    /// 建一个空的文件夹（R104，「文件夹」标题的「+」、⇧⌘N）
-    func createFolder(_ name: String) {
+    /// 建一个空的文件夹（R104，「文件夹」标题的「+」、⇧⌘N）；回传新文件夹的 id
+    @discardableResult
+    func createFolder(_ name: String) -> Int64? {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty, !folders.contains(where: { $0.name == name }) else { return }
-        perform { try db.createFolder(name) }
+        guard !name.isEmpty, !folders.contains(where: { $0.name == name }) else { return nil }
+        var id: Int64?
+        perform { id = try db.createFolder(name) }
         noticeMessage = String(localized: "已建立文件夹「\(name)」")
+        return id
     }
 
-    /// 移到文件夹（R9.2）；多选时一起移（R88），已经在那里的跳过
-    func moveToFolder(_ ids: [Int64], folder: String) {
-        let name = folder.trimmingCharacters(in: .whitespacesAndNewlines)
-        let targets = ids.filter { (try? db.meeting($0))?.folder != name }
+    /// 「新文件夹…」建好后把会议移进去（R102）
+    func moveToNewFolder(_ ids: [Int64], name: String) {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return }
+        var id: Int64?
+        perform { id = try db.createFolder(name) }
+        if let id { moveToFolder(ids, folderId: id) }
+    }
+
+    /// 移到文件夹（R9.2）；folderId 是 nil 时移出文件夹。多选时一起移（R88），已经在那里的跳过
+    func moveToFolder(_ ids: [Int64], folderId: Int64?) {
+        let name = folderName(folderId)
+        let targets = ids.filter { (try? db.meeting($0))?.folderId != folderId }
         if targets.isEmpty {
             if ids.count == 1 {
                 noticeMessage = name.isEmpty ? String(localized: "这场会议没有在任何文件夹里") : String(localized: "这场会议已经在「\(name)」")
@@ -589,7 +656,7 @@ final class AppModel {
             }
             return
         }
-        perform { try db.setFolder(targets, folder: name) }
+        perform { try db.setFolder(targets, folderId: folderId) }
         if targets.count == 1 {
             noticeMessage = name.isEmpty ? String(localized: "已移出文件夹") : String(localized: "已移到「\(name)」")
         } else {
@@ -597,34 +664,32 @@ final class AppModel {
         }
     }
 
-    /// 这几场会议都在同一个文件夹时是那个文件夹（空字符串是不在文件夹里），不一样时是 nil
-    func commonFolder(_ ids: [Int64]) -> String? {
-        let folders = Set((showTrash ? trash : meetings).filter { ids.contains($0.id) }.map(\.meeting.folder))
-        return folders.count == 1 ? folders.first : nil
+    /// 这几场会议所在的文件夹：都一样时是 `.same(文件夹 id，nil 是都不在文件夹)`，不一样时是 `.mixed`
+    func commonFolder(_ ids: [Int64]) -> CommonFolder {
+        let folders = Set((showTrash ? trash : meetings).filter { ids.contains($0.id) }.map(\.meeting.folderId))
+        return folders.count == 1 ? .same(folders.first!) : .mixed
     }
 
-    func renameFolder(_ old: String, to newName: String) {
+    /// 重命名（R118：只改文件夹那一笔）；改成已经有的名字时合并进那一个（design §92.2）
+    func renameFolder(_ id: Int64, to newName: String) {
         let name = newName.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty, name != old else { return }
-        // 先切换筛选，reload 时才不会因为旧名称不存在而跳回所有会议
-        if folderFilter == old { folderFilter = name }
-        if sidebarExpanded.contains(Self.folderKey(old)) {
-            sidebarExpanded.remove(Self.folderKey(old))
-            sidebarExpanded.insert(Self.folderKey(name))
-        }
-        if let i = sidebarOrder.firstIndex(of: Self.folderKey(old)) {
-            // 改成已经有的文件夹（合并）时留原本那个的位置
-            if sidebarOrder.contains(Self.folderKey(name)) { sidebarOrder.remove(at: i) } else { sidebarOrder[i] = Self.folderKey(name) }
-        }
-        perform { try db.renameFolder(old, to: name) }
+        guard !name.isEmpty, name != folderName(id) else { return }
+        let wasFiltering = folderFilter == id
+        var kept = id
+        perform { kept = try db.renameFolder(id, to: name) }
+        guard kept != id else { return }
+        // 合并：看的是原本那个时换成留下的那个；侧栏拿掉原本那个（留下的那个照旧的位置）
+        if wasFiltering { folderFilter = kept }
+        setRow(Self.folderKey(id), expanded: false)
+        sidebarOrder.removeAll { $0 == Self.folderKey(id) }
     }
 
-    /// 删除文件夹：会议留着，移回「不在文件夹」
-    func deleteFolder(_ name: String) {
-        perform { try db.renameFolder(name, to: "") }
-        if folderFilter == name { folderFilter = nil }
-        setRow(Self.folderKey(name), expanded: false)
-        sidebarOrder.removeAll { $0 == Self.folderKey(name) }
+    /// 删除文件夹：会议留着，移回「不在文件夹」，条件一起删
+    func deleteFolder(_ id: Int64) {
+        perform { try db.deleteFolder(id) }
+        if folderFilter == id { folderFilter = nil }
+        setRow(Self.folderKey(id), expanded: false)
+        sidebarOrder.removeAll { $0 == Self.folderKey(id) }
     }
 
     func reloadDetail(forceAudio: Bool = false) {
@@ -650,6 +715,7 @@ final class AppModel {
             bookmarks: (try? db.bookmarks(id)) ?? [], corrections: (try? db.corrections(id)) ?? [])
         loaded.loadSpeakers(speakerRows)
         loaded.loadDocuments((try? db.documents(id)) ?? [])
+        loaded.screens = (try? db.screens(id)) ?? []
         loaded.speakerCandidates = (try? db.voiceprintCandidates(id)) ?? [:]
         loaded.cleanLines = (try? db.cleanLines(id)) ?? [:]
         loaded.cleanFailure = ((try? db.lastJob(id, kind: .clean)) ?? nil).flatMap { $0.status == .failed ? ($0.error ?? "") : nil }
@@ -661,6 +727,8 @@ final class AppModel {
         }
         loaded.buildIndexes()
         loaded.linkReviewItems()
+        // 记录变了（整理完、改用某一版、编辑）：回到目前的版本（R115.6）
+        if viewingNotes != nil, previous?.id != meeting.id || detail?.notes != loaded.notes { viewingNotes = nil }
         detail = loaded
         syncReviewDraft()
         if previous?.id != meeting.id { refreshReminderStatus() }
@@ -672,8 +740,8 @@ final class AppModel {
     /// 列表上的会议：文件夹、筛选（垃圾桶不筛选）、排序（R97、design §71）
     var filteredMeetings: [MeetingRow] {
         var source = showTrash ? trash : meetings
-        if listShowsOthersOnly { source = source.filter { $0.meeting.folder.isEmpty } }
-        if !showTrash, let folderFilter { source = source.filter { $0.meeting.folder == folderFilter } }
+        if listShowsOthersOnly { source = source.filter { $0.meeting.folderId == nil } }
+        if !showTrash, let folderFilter { source = source.filter { $0.meeting.folderId == folderFilter } }
         if !showTrash, meetingFilter.isActive { source = source.filter { matches($0, meetingFilter) } }
         let keyword = filter.trimmingCharacters(in: .whitespaces)
         if !keyword.isEmpty { source = source.filter { $0.meeting.displayTitle.localizedCaseInsensitiveContains(keyword) } }
@@ -724,6 +792,7 @@ final class AppModel {
 
     var menuBarSymbol: String {
         if bookmarkFlash { return "star.circle.fill" }
+        if screenFlash { return "camera.circle.fill" }
         // 收音提醒还在时换成警示的样子（R42.2），按「知道了」或提示消失就换回来。
         // 图标同提示列（mic.badge.exclamationmark 不是系统有的 SF Symbol，4.1～4.8.1 菜单列在这时是空白的）
         if recorder.isRecording {
@@ -799,10 +868,10 @@ final class AppModel {
         pendingImport = []
         showImportSheet = false
         var options = options
-        if let folder = pendingImportFolder, options.folder.isEmpty { options.folder = folder }
+        if let folder = pendingImportFolder, options.folderId == nil { options.folderId = folder }
         pendingImportFolder = nil
         importFiles(urls, options: urls.count == 1 ? options : ImportOptions(participants: options.participants, templateId: options.templateId,
-                                                                              folder: options.folder, language: options.language))
+                                                                              folderId: options.folderId, language: options.language))
     }
 
     /// 从 Dock 或 Finder 导入：不跳对话框，直接用默认值
@@ -820,7 +889,7 @@ final class AppModel {
     private func importFiles(_ urls: [URL], options: ImportOptions) {
         guard !urls.isEmpty else { return }
         var options = options
-        if options.folder.isEmpty { options.folder = currentFolder }
+        if options.folderId == nil { options.folderId = currentFolder }
         let db = db
         importingCount += urls.count
         Task {
@@ -880,7 +949,7 @@ final class AppModel {
                 meeting = try db.insertMeeting(Meeting(
                     meetingDate: DateText.string(now), sourceFilename: String(localized: "录音 \(formatter.string(from: now))"),
                     templateId: AppSettings.defaultTemplate, source: "recording", channels: AppSettings.recordSource,
-                    folder: currentFolder, language: AppSettings.defaultMeetingLanguage.rawValue),
+                    folderId: currentFolder, language: AppSettings.defaultMeetingLanguage.rawValue),
                     audioExtension: nil)
             }
             recorder.start(meetingId: meeting.id!, language: meeting.meetingLanguage)
@@ -891,6 +960,58 @@ final class AppModel {
         } catch {
             errorMessage = String(localized: "没办法开始录音：\(error.localizedDescription)")
         }
+    }
+
+    /// 定时停止（design §84、R110）：从现在起几分钟后
+    func setStopTimer(minutes: Int) {
+        setStopTimer(Date().addingTimeInterval(TimeInterval(minutes * 60)))
+    }
+
+    /// 设置、取消（nil）定时停止；倒数中改了时间也收起倒数的提醒
+    func setStopTimer(_ date: Date?) {
+        recorder.setStopTimer(date)
+        closeStopTimerPrompt()
+    }
+
+    /// 倒数中的「继续录」（R110.3）：取消定时，照常录下去
+    func continueAfterStopTimer() { setStopTimer(nil) }
+
+    /// 时间到了、开始倒数（R110.3、design §84）：分流同 showMeetingPrompt。录音岛打开时由岛倒数；
+    /// 岛关掉时有通知权限用通知（带按钮），没有用右上角的小窗口（不倒数）
+    private func showStopTimerPrompt() {
+        guard let deadline = recorder.stopCountdown, let meetingId = recorder.meetingId else { return }
+        let actions: [(id: String, title: String, action: () -> Void)] = [
+            ("continue", String(localized: "继续录"), { [weak self] in self?.continueAfterStopTimer() }),
+            ("stop", String(localized: "停止并转录"), { [weak self] in self?.recorder.stop() }),
+        ]
+        let countdown: (Int) -> String = { String(localized: "已到设置的时间，\($0) 秒后停止录音") }
+        let seconds = Int(Recorder.stopCountdownSeconds)
+        if RecordingIsland.isEnabled {
+            RecordingIsland.shared.showPrompt(nil, actions: actions, message: countdown(seconds), deadline: deadline, countdown: countdown)
+            return
+        }
+        Task {
+            if await notifier.isAuthorized() {
+                notifier.stopTimerPrompt(meetingId: meetingId, seconds: seconds)
+            } else if recorder.stopCountdown != nil {
+                MeetingPromptPanel.shared.show(nil, actions: actions, message: countdown(seconds))
+            }
+        }
+    }
+
+    /// 收起岛上、小窗口里定时停止的提醒（会议 app 的提醒不动）
+    private func closeStopTimerPrompt() {
+        if let prompt = RecordingIsland.shared.state.prompt, prompt.prompt == nil { RecordingIsland.shared.closePrompt() }
+        if MeetingPromptPanel.shared.showsStopTimer { MeetingPromptPanel.shared.close() }
+    }
+
+    /// 「指定时间…」的弹窗（design §84）：从菜单列、「文件」菜单打开时先打开主窗口
+    var showStopTimerSheet = false
+
+    func openStopTimerSheet() {
+        guard recorder.isRecording else { return }
+        openMainWindow?()
+        showStopTimerSheet = true
     }
 
     #if DEBUG
@@ -907,7 +1028,7 @@ final class AppModel {
             } else {
                 meeting = try db.insertMeeting(Meeting(
                     meetingDate: DateText.string(Date()), sourceFilename: String(localized: "模拟录音"), source: "recording",
-                    channels: both ? "both" : "mic", folder: currentFolder, language: AppSettings.defaultMeetingLanguage.rawValue),
+                    channels: both ? "both" : "mic", folderId: currentFolder, language: AppSettings.defaultMeetingLanguage.rawValue),
                     audioExtension: nil)
             }
         } catch { errorMessage = error.localizedDescription; return }
@@ -921,7 +1042,9 @@ final class AppModel {
     private func recordingFinished(_ result: Recorder.Result) {
         coach.stop()
         MeetingPromptPanel.shared.close()   // 还开着的「要停止录音吗？」不用了
-        GlobalHotKey.shared.setBookmarkEnabled(false)   // 不录音时不占用 ⌃⌥⌘B
+        closeStopTimerPrompt()   // 定时停止的倒数（按了停止、倒数完）
+        GlobalHotKey.shared.setBookmarkEnabled(false)   // 不录音时不占用 ⌃⌥⌘B、⌃⌥⌘S
+        GlobalHotKey.shared.setScreenshotEnabled(false)
         do {
             if let error = result.error {
                 errorMessage = error
@@ -950,6 +1073,7 @@ final class AppModel {
                 let payload = until.flatMap { try? JSONEncoder().encode(TranscribePayload(until: $0)) }.map { String(decoding: $0, as: UTF8.self) }
                 try db.enqueue(result.meetingId, kind: .transcribe, payload: payload)
                 if result.idleSince != nil { notifier.idleStopped(meetingId: result.meetingId, title: meeting.displayTitle) }
+                if result.scheduled { notifier.timerStopped(meetingId: result.meetingId, title: meeting.displayTitle) }
                 UsageStats.shared.recorded(seconds: result.duration)
             } catch {
                 // 数据库写不进去（磁盘满时常一起发生）：搬回 recording/，下次打开由复原流程接回（design §20.3）。
@@ -1356,6 +1480,7 @@ final class AppModel {
         // 没登录、没有 key…：不排，说原因（R45.4、design §34.2）
         if let problem = AppSettings.summarizerProblem { errorMessage = problem.message; return }
         documentsChanged.remove(id)
+        screensChanged.remove(id)
         perform { try db.enqueue(id, kind: .summarize) }
         runner.wake()
     }
@@ -1395,6 +1520,62 @@ final class AppModel {
         let payload = String(decoding: (try? JSONEncoder().encode(SummarizePayload(people: true))) ?? Data(), as: UTF8.self)
         perform { try db.enqueue(id, kind: .summarize, payload: payload) }
         runner.wake()
+    }
+
+    /// 「再找不确定的地方」（R114、design §88）：整理工具再找一次要确认的地方，只加待确认，其他段落不动
+    func findMoreReview() {
+        guard let id = selection, readyForAction(id) else { return }
+        guard detail?.notes != nil else {
+            noticeMessage = String(localized: "还没有会议记录，整理完才能再找不确定的地方")
+            return
+        }
+        guard AppSettings.provider != .none else {
+            errorMessage = AppSettings.needsProviderSetup
+                ? String(localized: "还没设置整理工具，请先到设置选择 Claude、Codex 或 API")
+                : String(localized: "整理工具设置为「不整理」，请先到设置改成 Claude、Codex 或 API")
+            return
+        }
+        if let problem = AppSettings.summarizerProblem { errorMessage = problem.message; return }
+        reviewFinished.remove(id)
+        let payload = String(decoding: (try? JSONEncoder().encode(SummarizePayload(review: true))) ?? Data(), as: UTF8.self)
+        perform { try db.enqueue(id, kind: .summarize, payload: payload) }
+        runner.wake()
+    }
+
+    // MARK: 版本记录（R115、design §89）
+
+    /// 「版本记录」菜单：目前的在最上面，再来由新到旧；正在看的那一版打勾
+    func notesVersionMenu() -> [MenuEntry] {
+        guard let id = selection else { return [] }
+        return ((try? db.notesHistory(id)) ?? []).map { entry in
+            let shown = viewingNotes.map { $0.versionId == entry.versionId } ?? entry.isCurrent
+            let label = entry.isCurrent ? String(localized: "\(notesVersionLabel(entry))（目前）") : notesVersionLabel(entry)
+            return MenuEntry.action(label, icon: shown ? "checkmark" : nil, shortcut: notesVersionTime(entry)) { [weak self] in
+                self?.viewingNotes = entry.isCurrent ? nil : entry
+            }
+        }
+    }
+
+    /// 一版的說明：用的範本（知道的話）・怎麼來的（最舊的一版寫「第一版」）。
+    /// 怎么来的是存档当时的文字（数据库里的原因）：简体界面转成简体（design §48.2）
+    func notesVersionLabel(_ entry: NotesHistoryEntry) -> String {
+        let template = entry.templateId.map { id in templates.first { $0.id == id }?.displayName ?? String(localized: "已删除的模板") }
+        let origin = entry.origin.map { MeetingLanguage.simplifiedInterface ? ChineseScript.toSimplifiedUI($0) : $0 } ?? String(localized: "第一版")
+        return [template, origin].compactMap { $0 }.joined(separator: "・")
+    }
+
+    /// 一版是什么时候的：「11月24日 下午3:30」这类（系统的格式），最旧的一版不知道
+    func notesVersionTime(_ entry: NotesHistoryEntry) -> String? {
+        entry.time.flatMap { try? Date($0, strategy: .iso8601) }?.formatted(.dateTime.month().day().hour().minute())
+    }
+
+    /// 「改用这一版」（R115.3）：那一版变成目前的记录，原本的留成一版
+    func useViewedNotesVersion() {
+        guard let id = selection, let versionId = viewingNotes?.versionId, readyForAction(id) else { return }
+        viewingNotes = nil
+        perform {
+            if try db.useNotesVersion(id, versionId: versionId) { noticeMessage = String(localized: "已改用这一版，原本的版本留在版本记录里") }
+        }
     }
 
     func undoNotes() {
@@ -1463,6 +1644,8 @@ final class AppModel {
             }
         }
         runner.wake()
+        // 题目都处理完时记录顶部可以接着再找（R114.5）；还有题目、校稿还没好时画面不显示
+        reviewFinished.insert(id)
         // 匿名统计（R41.7）：只记题数
         UsageStats.shared.reviewed(answered: answered.count, confirmed: confirmed.count,
                                    skipped: dismissed.filter { notes.reviewItems.indices.contains($0) }.count)
@@ -1763,7 +1946,7 @@ final class AppModel {
     /// 移除一个人的确认（R85.7、design §60.2）
     var confirmRemovePerson: Int64?
     /// 每一种东西都能直接改、删（R100、design §74）：删除文件夹的确认、正在就地改的那一条记录
-    var confirmDeleteFolder: String?
+    var confirmDeleteFolder: Int64?
     var editingNoteItem: NoteItemRef?
 
     func reloadPeople() {
@@ -1839,6 +2022,47 @@ final class AppModel {
         }
     }
 
+    /// 词汇表导出成文字档（R117.1、design §91）：只有自己的词，顺序同画面
+    func exportGlossary(to url: URL) {
+        let terms = glossary.map(\.term)
+        do {
+            try GlossaryFile.export(terms).write(to: url, atomically: true, encoding: .utf8)
+            noticeMessage = String(localized: "已导出 \(terms.count) 个词汇")
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    /// 从文字档导入词汇（R117.2、R117.3）：一律合并，已经有的跳过，不删原本的
+    func importGlossary(from url: URL) {
+        let data: Data
+        do {
+            let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+            guard size <= GlossaryFile.maxBytes else {
+                errorMessage = String(localized: "文件太大：词汇表的文字档通常只有几 KB")
+                return
+            }
+            data = try Data(contentsOf: url)
+        } catch {
+            errorMessage = error.localizedDescription
+            return
+        }
+        guard let text = GlossaryFile.decode(data) else {
+            errorMessage = String(localized: "读不懂这个文件的文字编码，请另存成 UTF-8 的文字档再导入")
+            return
+        }
+        let terms = GlossaryFile.terms(fromFile: text)
+        guard !terms.isEmpty else {
+            errorMessage = String(localized: "文件里没有词汇")
+            return
+        }
+        var added = 0
+        perform { added = try db.addTerms(terms) }
+        noticeMessage = added == 0 ? String(localized: "文件里的 \(terms.count) 个词汇都已经在词汇表里了")
+            : added == terms.count ? String(localized: "已从文件加入 \(added) 个词汇")
+            : String(localized: "已从文件加入 \(added) 个词汇，\(terms.count - added) 个已经有了")
+    }
+
     func deleteTerms(_ ids: [Int64]) { perform { try db.deleteTerms(ids) } }
 
     func saveTemplate(_ template: TemplateRecord) { perform { try db.saveTemplate(template) } }
@@ -1882,7 +2106,7 @@ final class AppModel {
             let meeting = try db.insertMeeting(Meeting(
                 meetingDate: Importer.inferDate(filename: url.lastPathComponent, modified: Importer.modificationDate(url)),
                 sourceFilename: url.lastPathComponent, templateId: AppSettings.defaultTemplate, source: "transcript",
-                folder: currentFolder, language: AppSettings.defaultMeetingLanguage.rawValue),
+                folderId: currentFolder, language: AppSettings.defaultMeetingLanguage.rawValue),
                 audioExtension: nil)
             let id = meeting.id!
             try db.saveTranscript(id, segments: parsed.segments.enumerated().map { i, s in
@@ -1911,7 +2135,7 @@ final class AppModel {
                 userNotesExpanded = true
             } else if let meeting = try? db.insertMeeting(Meeting(
                 meetingDate: DateText.string(Date()), sourceFilename: url.lastPathComponent, userNotes: text, source: "transcript",
-                folder: currentFolder, language: AppSettings.defaultMeetingLanguage.rawValue),
+                folderId: currentFolder, language: AppSettings.defaultMeetingLanguage.rawValue),
                 audioExtension: nil) {
                 perform { try db.updateUserNotes(meeting.id!, text) }
                 selection = meeting.id
@@ -1933,13 +2157,14 @@ final class AppModel {
         guard let meeting = try db.meeting(meetingId) else { throw ExportError.meetingGone }
         return ExportBundle(meeting: meeting, segments: try db.segments(meetingId),
                             speakers: Dictionary(uniqueKeysWithValues: try db.speakers(meetingId).map { ($0.idx, $0.name) }),
-                            bookmarks: try db.bookmarks(meetingId), notes: meeting.decodedNotes, documents: try db.documents(meetingId))
+                            bookmarks: try db.bookmarks(meetingId), notes: meeting.decodedNotes, documents: try db.documents(meetingId),
+                            screens: try db.screens(meetingId), folderName: folderName(meeting.folderId))
     }
 
     func exportBundle() -> ExportBundle? {
         guard let d = detail else { return nil }
         return ExportBundle(meeting: d.meeting, segments: d.segments, speakers: d.speakers, bookmarks: d.bookmarks, notes: d.notes,
-                            documents: d.documents)
+                            documents: d.documents, screens: d.screens, folderName: folderName(d.meeting.folderId))
     }
 
     /// 写出文件
@@ -1947,10 +2172,14 @@ final class AppModel {
         let b = try exportBundle(meetingId: meetingId)
         switch item {
         case .notes:
+            // 会议中的画面（design §83.6）：最后一节；没有画面时跟以前一字不差
             switch format {
-            case "pdf": try await HTML.pdf(ExportScript.html(NotesExporter.html(b), b), to: url)
-            case "docx": try await HTML.docx(ExportScript.html(NotesExporter.html(b), b)).write(to: url)
-            default: try ExportScript.text(NotesExporter.markdown(b), b).write(to: url, atomically: true, encoding: .utf8)
+            case "pdf": try await HTML.pdf(ScreenExport.inlineImages(ExportScript.html(NotesExporter.html(b, screens: true), b), b.screens), to: url)
+            case "docx": try await Self.docxWithScreens(ExportScript.html(NotesExporter.html(b, screens: true), b), b.screens).write(to: url)
+            default:
+                let folder = ScreenExport.folderName(for: url, language: b.meeting.meetingLanguage)
+                try ExportScript.text(NotesExporter.markdown(b, screenFolder: folder), b).write(to: url, atomically: true, encoding: .utf8)
+                try ScreenExport.writeFolder(b.screens, next: url, language: b.meeting.meetingLanguage)
             }
         case .mindMap:
             // 心智图（design §42.4）：段落名称跟着会议语言，同其他导出
@@ -1964,12 +2193,17 @@ final class AppModel {
                 try data.write(to: url)
             }
         case .transcript:
-            if format == "docx" { try await HTML.docx(ExportScript.html(TranscriptExporter.html(b, times: times, speakers: speakers), b)).write(to: url) }
-            else {
-                // 文字格式、封包在背景写，长会议不卡住画面（design §21.13）；Word、PDF 用异步的 HTML 转换
+            if format == "docx" {
+                try await Self.docxWithScreens(ExportScript.html(TranscriptExporter.html(b, times: times, speakers: speakers, screens: true), b), b.screens)
+                    .write(to: url)
+            } else {
+                // 文字格式、封包在背景写，长会议不卡住画面（design §21.13）；Word、PDF 用异步的 HTML 转换。
+                // md 在时间点插画面、图片放旁边的文件夹（design §83.6）；txt、srt、vtt 不放
+                let folder = format == "md" ? ScreenExport.folderName(for: url, language: b.meeting.meetingLanguage) : nil
                 try await Task.detached(priority: .userInitiated) {
-                    try ExportScript.text(TranscriptExporter.text(b, format: format, times: times, speakers: speakers), b)
+                    try ExportScript.text(TranscriptExporter.text(b, format: format, times: times, speakers: speakers, screenFolder: folder), b)
                         .write(to: url, atomically: true, encoding: .utf8)
+                    if folder != nil { try ScreenExport.writeFolder(b.screens, next: url, language: b.meeting.meetingLanguage) }
                 }.value
             }
         case .audio:
@@ -1977,6 +2211,16 @@ final class AppModel {
         case .package:
             try await Task.detached(priority: .userInitiated) { try MeetingPackage.export(b, to: url) }.value
         }
+    }
+
+    /// Word：照常转，有画面时再把位置标记换成图片（DocxImages，design §83.6）
+    private static func docxWithScreens(_ html: String, _ screens: [MeetingDocument]) async throws -> Data {
+        let data = try await HTML.docx(html)
+        guard !screens.isEmpty else { return data }
+        let markers = screens.indices.map(ScreenExport.marker)
+        return try await Task.detached(priority: .userInitiated) {
+            try DocxImages.embed(data, markers: markers, images: screens.map { (try? Data(contentsOf: $0.fileURL)) ?? Data() })
+        }.value
     }
 
     func suggestedFilename(_ item: ExportItem, format: String, meeting: Meeting?) -> String {
@@ -2049,6 +2293,11 @@ final class AppModel {
             if let segment = detail?.segments.first(where: { $0.id == hit.ref }) { player.seek(to: segment.start, play: false) }
         case .notes, .title: tab = .summary
         case .userNotes: tab = .transcript; userNotesExpanded = true
+        case .screen:
+            // 会议中的画面（design §83.1）：逐字稿卷到那张、跳到那个时间
+            tab = .transcript
+            flashScreen(hit.ref)
+            if let screen = detail?.screens.first(where: { $0.id == hit.ref }), let at = screen.at { player.seek(to: at, play: false) }
         }
     }
 
@@ -2126,7 +2375,10 @@ final class AppModel {
             updated.cleanLines = (try? db.cleanLines(id)) ?? [:]
         }
         if parts.contains(.corrections) { updated.corrections = (try? db.corrections(id)) ?? [] }
-        if parts.contains(.documents) { updated.loadDocuments((try? db.documents(id)) ?? []) }
+        if parts.contains(.documents) {
+            updated.loadDocuments((try? db.documents(id)) ?? [])
+            updated.screens = (try? db.screens(id)) ?? []
+        }
         if parts.contains(.meeting), let meeting = try? db.meeting(id) {
             updated.meeting = meeting
             updated.notes = meeting.decodedNotes

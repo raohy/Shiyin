@@ -56,6 +56,10 @@ struct EditSnapshot: Codable {
     var documentIds: [Int64]
     /// 可选以兼容没有助手依据的旧格式快照。
     var coachEvidence: [CoachEvidence]? = nil
+    /// 会议中的画面的时间（design §83.7）：还原时放回这场、改回原本的时间；没有画面时不写（快照跟以前一样）
+    var screens: [ScreenTime]? = nil
+
+    struct ScreenTime: Codable { var id: Int64; var at: Double }
 }
 
 extension AppDatabase {
@@ -156,6 +160,10 @@ extension AppDatabase {
                     _ = try Bookmark.deleteOne(db, key: bookmark.id!)
                 }
             }
+            // 会议中的画面（design §83.7、D190）：同我的笔记，落在删掉那段里的移到切口，不删
+            for screen in try MeetingDocument.filter(Column("meeting_id") == id && Column("at") != nil).fetchAll(db) {
+                try db.execute(sql: "UPDATE documents SET at = ? WHERE id = ?", arguments: [plan.snap(id, screen.at!), screen.id])
+            }
 
             // 合并：另一场的说话者对起来，句子、标记、参考文件复制过来（§81.4）
             var documentCopies: [(from: String, to: String)] = []
@@ -198,9 +206,12 @@ extension AppDatabase {
                     copy.id = nil
                     copy.meetingId = id
                     copy.createdAt = now
+                    // 会议中的画面：时间照合并后的位置（design §83.7）
+                    if let at = document.at { copy.at = plan.snap(other, at) }
                     try copy.insert(db)
                     copy.file = "\(copy.id!)/\(document.name)"
                     try copy.update(db)
+                    if copy.isScreen { try AppDatabase.indexScreen(db, copy) }
                     documentCopies.append((document.file, copy.file))
                 }
                 notesParts.append((order(other), plan.remapUserNotes(source.userNotes, meetingId: other)))
@@ -239,7 +250,7 @@ extension AppDatabase {
 
             // 会议记录：旧的存成版本，时间点先移到切口（刷新之前议题时间轴大致对得上）
             if !plan.keepsWhole(id), let notes = meeting.decodedNotes, let old = meeting.notes {
-                var version = NotesVersion(meetingId: id, notes: old, reason: String(localized: "编辑会议前"))
+                var version = NotesVersion(meetingId: id, notes: old, reason: String(localized: "编辑会议前"), templateId: meeting.notesTemplate)
                 try version.insert(db)
                 let mapped = notes.mappingTimes { plan.snap(id, $0) }
                 meeting.notes = mapped.jsonString()
@@ -327,14 +338,20 @@ extension AppDatabase {
                 }
                 try speaker.insert(db)
             }
+            // 会议中的画面（design §83.7）：分到另一场的搬回来、时间改回原本的（被删掉的就算了）
+            for screen in snapshot.screens ?? [] {
+                try db.execute(sql: "UPDATE documents SET meeting_id = ?, at = ? WHERE id = ? AND at IS NOT NULL", arguments: [id, screen.at, screen.id])
+                try db.execute(sql: "UPDATE search SET meeting_id = ? WHERE rowid = ?", arguments: [id, AppDatabase.screenRowidBase + screen.id])
+            }
             var removedDocuments: [String] = []
             for document in try MeetingDocument.filter(Column("meeting_id") == id).fetchAll(db) where !snapshot.documentIds.contains(document.id!) {
                 _ = try MeetingDocument.deleteOne(db, key: document.id!)
+                if document.isScreen { try db.execute(sql: "DELETE FROM search WHERE rowid = ?", arguments: [AppDatabase.screenRowidBase + document.id!]) }
                 removedDocuments.append(document.file)
             }
 
             if let notes = meeting.notes, notes != snapshot.notes {
-                var version = NotesVersion(meetingId: id, notes: notes, reason: String(localized: "还原编辑前"))
+                var version = NotesVersion(meetingId: id, notes: notes, reason: String(localized: "还原编辑前"), templateId: meeting.notesTemplate)
                 try version.insert(db)
             }
             meeting.notes = snapshot.notes
@@ -384,7 +401,7 @@ extension AppDatabase {
                               clean: try String.fetchOne(db, sql: "SELECT text FROM clean_lines WHERE segment_id = ?", arguments: [segment.id]),
                               corrections: try Correction.filter(Column("segment_id") == segment.id).order(Column("id")).fetchAll(db))
         }
-        let snapshot = EditSnapshot(
+        var snapshot = EditSnapshot(
             audioFile: meeting.audioFile, durationSeconds: meeting.durationSeconds, userNotes: meeting.userNotes, notes: meeting.notes,
             notesBy: meeting.notesBy, notesDraft: meeting.notesDraft, createdAt: meeting.createdAt, meetingDate: meeting.meetingDate,
             participants: meeting.participants, lines: lines,
@@ -392,6 +409,8 @@ extension AppDatabase {
             speakers: try SpeakerName.filter(Column("meeting_id") == id).order(Column("idx")).fetchAll(db),
             documentIds: try Int64.fetchAll(db, sql: "SELECT id FROM documents WHERE meeting_id = ? ORDER BY id", arguments: [id]),
             coachEvidence: try Self.assistance(db, id)?.questions.map { EditSnapshot.CoachEvidence(id: $0.id, time: $0.time) })
+        let screens = try MeetingDocument.filter(Column("meeting_id") == id && Column("at") != nil).order(Column("id")).fetchAll(db)
+        snapshot.screens = screens.isEmpty ? nil : screens.map { EditSnapshot.ScreenTime(id: $0.id!, at: $0.at!) }
         return String(decoding: try JSONEncoder().encode(snapshot), as: UTF8.self)
     }
 

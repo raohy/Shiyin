@@ -87,6 +87,29 @@ final class AgyCLITests: XCTestCase {
     }
 
     @MainActor
+    func testImagesAndThinkingEffortCanBeSentTogether() throws {
+        let format = LLMClient.OutputFormat(schema: #"{"type":"object"}"#, toolName: "save", toolDescription: "Save")
+        let images = [LLMImage(label: "00:10", jpeg: Data([0x01, 0x02]))]
+        let openAI = try OpenAIAPI.requestBody(model: "gpt-5", system: "sys", prompt: "hi", format: format,
+                                               thinkingEffort: .high, images: images)
+        XCTAssertEqual(openAI["reasoning"] as? [String: String], ["effort": "high"])
+        let messages = try XCTUnwrap(openAI["input"] as? [[String: Any]])
+        let content = try XCTUnwrap(messages.first?["content"] as? [[String: Any]])
+        XCTAssertEqual(content.last?["type"] as? String, "input_image")
+
+        let gemini = try GeminiAPI.requestBody(model: "gemini", system: "sys", prompt: "hi", format: format,
+                                               thinkingEffort: .medium, images: images)
+        XCTAssertEqual(gemini["generation_config"] as? [String: String], ["thinking_level": "medium"])
+        let parts = try XCTUnwrap(gemini["input"] as? [[String: Any]])
+        XCTAssertEqual(parts.last?["type"] as? String, "image")
+
+        let args = ClaudeCLI.buildArguments(system: "sys", schema: "{}", model: "", thinkingEffort: .high, streaming: true)
+        XCTAssertTrue(args.contains("stream-json"))
+        XCTAssertTrue(args.contains("--effort"))
+        XCTAssertFalse(LLMProvider.agy.sendsScreenImages)
+    }
+
+    @MainActor
     func testParseJSONOutputHandlesSuccessFallbackAndErrors() throws {
         let okResult = SubprocessResult(status: 0, reason: .exit, stdout: Data(), stderr: "")
         let structuredStdout = Data(#"{"status":"SUCCESS","structured_output":{"title":"例会","ok":true}}"#.utf8)

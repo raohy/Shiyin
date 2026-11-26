@@ -8,12 +8,12 @@ struct OpenAIAPI: LLMBackend {
     private var base: String { LLMClient.apiBase(.openai, "https://api.openai.com") }
 
     static func requestBody(model: String, system: String, prompt: String, format: LLMClient.OutputFormat,
-                            thinkingEffort: ThinkingEffort) throws -> [String: Any] {
+                            thinkingEffort: ThinkingEffort, images: [LLMImage] = []) throws -> [String: Any] {
         let schemaObject = try JSONSerialization.jsonObject(with: Data(format.schema.utf8))
         var body: [String: Any] = [
             "model": model,
             "instructions": system,
-            "input": prompt,
+            "input": images.isEmpty ? prompt as Any : Self.input(prompt, images: images),
             "text": ["format": ["type": "json_schema", "name": format.toolName, "schema": schemaObject, "strict": true]],
         ]
         if thinkingEffort != .auto {
@@ -22,11 +22,11 @@ struct OpenAIAPI: LLMBackend {
         return body
     }
 
-    func generateJSON(system: String, prompt: String, format: LLMClient.OutputFormat,
+    func generateJSON(system: String, prompt: String, format: LLMClient.OutputFormat, images: [LLMImage],
                       onStart: (Subprocess) -> Void) async throws -> Data {
         guard let key = try Keychain.read("openai"), !key.isEmpty else { throw LLMError.missingKey("OpenAI") }
         let body = try Self.requestBody(model: model, system: system, prompt: prompt, format: format,
-                                        thinkingEffort: thinkingEffort)
+                                        thinkingEffort: thinkingEffort, images: images)
         var request = URLRequest(url: URL(string: base + "/v1/responses")!, timeoutInterval: LLMClient.timeout)
         request.httpMethod = "POST"
         request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
@@ -49,5 +49,15 @@ struct OpenAIAPI: LLMBackend {
               let list = object["data"] as? [[String: Any]] else { return [] }
         let ids = list.compactMap { $0["id"] as? String }
         return ids.filter { $0.hasPrefix("gpt-") || $0.hasPrefix("o") }.sorted(by: >)
+    }
+
+    /// 提示词，再来每张画面的说明和图片（design §83.5）
+    static func input(_ prompt: String, images: [LLMImage]) -> [[String: Any]] {
+        var content: [[String: Any]] = [["type": "input_text", "text": prompt]]
+        for image in images {
+            content.append(["type": "input_text", "text": image.label])
+            content.append(["type": "input_image", "image_url": "data:image/jpeg;base64," + image.jpeg.base64EncodedString()])
+        }
+        return [["role": "user", "content": content]]
     }
 }

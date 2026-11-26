@@ -7,6 +7,7 @@ struct IslandRoot: View {
     @Environment(AppModel.self) private var model
     let state: IslandState
     @State private var bookmarked = false
+    @State private var captured = false
     @State private var leaveTask: Task<Void, Never>?
 
     /// 浏海两侧各放多宽（红点、时间）
@@ -29,6 +30,8 @@ struct IslandRoot: View {
             expanded(header: promptHeader) { promptBody(prompt) }
         } else if state.hover && recorder.isRecording {
             expanded(header: recordingHeader) { controls }
+        } else if let flash = state.flash, recorder.isRecording {
+            expanded(header: recordingHeader) { flashBody(flash) }
         } else if state.hintExpanded, let hint = currentHint {
             expanded(header: recordingHeader) { hintBody(hint) }
         } else {
@@ -80,16 +83,18 @@ struct IslandRoot: View {
     @ViewBuilder
     private var promptHeader: some View {
         let notch = state.notch
+        // 定时停止的倒数（R110.3）用计时器的图标，会议 app 的提醒用声波
+        let symbol = state.prompt.map { $0.prompt == nil } == true ? "timer" : "waveform"
         if notch.hasNotch {
             HStack(spacing: 0) {
-                Image(systemName: "waveform").foregroundStyle(Color.celadon).frame(width: Self.wing)
+                Image(systemName: symbol).foregroundStyle(Color.celadon).frame(width: Self.wing)
                 Color.clear.frame(width: notch.width)
                 Color.clear.frame(width: Self.wing)
             }
             .frame(height: notch.height)
         } else {
             HStack {
-                Image(systemName: "waveform").foregroundStyle(Color.celadon)
+                Image(systemName: symbol).foregroundStyle(Color.celadon)
                 Spacer(minLength: 0)
             }
             .frame(height: 30)
@@ -140,10 +145,7 @@ struct IslandRoot: View {
         let recorder = model.recorder
         return VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 14) {
-                HStack(spacing: 6) {
-                    Image(systemName: "mic.fill").foregroundStyle(.secondary)
-                    LevelMeter(segments: 12) { [recorder] in recorder.micLevel }
-                }
+                micStatus(recorder)
                 if recorder.hasSystem {
                     HStack(spacing: 6) {
                         Image(systemName: "speaker.wave.2.fill").foregroundStyle(.secondary)
@@ -155,30 +157,91 @@ struct IslandRoot: View {
             if let line = latestLine {
                 Text(line).foregroundStyle(.secondary).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
             }
+            if let stopAt = recorder.stopAt {
+                // 定时停止（design §84、R110.2）
+                Label("\(StopTimer.label(stopAt)) 自动停止录音", systemImage: "timer").foregroundStyle(.secondary)
+            }
             if let hint = currentHint {
                 Label(hint.text, systemImage: hint.symbol).foregroundStyle(Color.signal).lineLimit(3)
                     .fixedSize(horizontal: false, vertical: true)
                 // 提醒的按钮也放这里：展开的提醒一滑过去就换成这个画面，不放的话「知道了」「继续录」永远按不到
                 hintButtons(hint)
             }
-            HStack(spacing: 8) {
-                IslandButton(title: recorder.isPaused ? String(localized: "继续") : String(localized: "暂停"),
-                             symbol: recorder.isPaused ? "play.fill" : "pause.fill") {
-                    recorder.isPaused ? recorder.resume() : recorder.pause()
-                }
-                IslandButton(title: bookmarked ? String(localized: "已标记") : String(localized: "标记重点"),
-                             symbol: bookmarked ? "star.fill" : "star") {
-                    model.addBookmark(at: recorder.elapsed, meetingId: recorder.meetingId)
-                    bookmarked = true
-                    Task { try? await Task.sleep(for: .seconds(1.5)); bookmarked = false }
-                }
-                IslandButton(title: String(localized: "打开拾音"), symbol: "macwindow") {
-                    if let id = recorder.meetingId { model.reveal(id) }
-                    NSApp.activate()
-                }
-                Spacer(minLength: 0)
-                IslandButton(title: String(localized: "停止并转录"), symbol: "stop.fill", role: .destructive) { recorder.stop() }
+            // 按钮放不下时（加了「截屏」、英文比较长）：先让「暂停」「打开拾音」只留图标，再不够就只有「停止并转录」留字
+            ViewThatFits(in: .horizontal) {
+                controlButtons(iconOnly: [])
+                controlButtons(iconOnly: [.pause, .open])
+                controlButtons(iconOnly: [.pause, .bookmark, .screenshot, .open])
             }
+        }
+    }
+
+    /// 麦克风的音量；麦克风＋电脑声音时整块是按钮，单独暂停、继续录麦克风（design §90、R116）
+    @ViewBuilder
+    private func micStatus(_ recorder: Recorder) -> some View {
+        let status = HStack(spacing: 6) {
+            Image(systemName: recorder.micPaused ? "mic.slash.fill" : "mic.fill").foregroundStyle(.secondary)
+            if recorder.micPaused {
+                Text("麦克风已暂停").foregroundStyle(.secondary)
+            } else {
+                LevelMeter(segments: 12) { [recorder] in recorder.micLevel }.allowsHitTesting(false)
+            }
+        }
+        if recorder.canPauseMic {
+            Button { recorder.setMicPaused(!recorder.micPaused) } label: { status.contentShape(Rectangle()) }
+                .buttonStyle(.plain)
+                .help(recorder.micPaused ? "继续录麦克风" : "暂停麦克风：只录电脑声音。用喇叭开会时避免录到回音，同一个房间的人说话也不会录到")
+                .accessibilityLabel(recorder.micPaused ? "继续录麦克风" : "暂停麦克风")
+        } else {
+            status
+        }
+    }
+
+    /// 截好的画面：缩略图和时间（design §83.2）
+    private func flashBody(_ flash: IslandState.Flash) -> some View {
+        HStack(spacing: 12) {
+            Image(nsImage: flash.image)
+                .resizable()
+                .aspectRatio(contentMode: .fit)
+                .frame(maxWidth: 120, maxHeight: 68)
+                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(.white.opacity(0.15)))
+            VStack(alignment: .leading, spacing: 3) {
+                Label("已截屏", systemImage: "camera.viewfinder").font(.system(size: 13, weight: .semibold))
+                Text("\(TimeFormat.string(flash.at)) 的画面，整理时会一起参考").foregroundStyle(.white.opacity(0.65))
+            }
+            Spacer(minLength: 0)
+        }
+    }
+
+    private enum ControlButton { case pause, bookmark, screenshot, open }
+
+    private func controlButtons(iconOnly: Set<ControlButton>) -> some View {
+        let recorder = model.recorder
+        return HStack(spacing: 8) {
+            IslandButton(title: recorder.isPaused ? String(localized: "继续") : String(localized: "暂停"),
+                         symbol: recorder.isPaused ? "play.fill" : "pause.fill", iconOnly: iconOnly.contains(.pause)) {
+                recorder.isPaused ? recorder.resume() : recorder.pause()
+            }
+            IslandButton(title: bookmarked ? String(localized: "已标记") : String(localized: "标记重点"),
+                         symbol: bookmarked ? "star.fill" : "star", iconOnly: iconOnly.contains(.bookmark)) {
+                model.addBookmark(at: recorder.elapsed, meetingId: recorder.meetingId)
+                bookmarked = true
+                Task { try? await Task.sleep(for: .seconds(1.5)); bookmarked = false }
+            }
+            // 会议中的画面（R109.1）：岛本身不会被截进去
+            IslandButton(title: captured ? String(localized: "已截屏") : String(localized: "截屏"),
+                         symbol: captured ? "checkmark" : "camera.viewfinder", iconOnly: iconOnly.contains(.screenshot)) {
+                model.captureScreen()
+                captured = true
+                Task { try? await Task.sleep(for: .seconds(1.5)); captured = false }
+            }
+            IslandButton(title: String(localized: "打开拾音"), symbol: "macwindow", iconOnly: iconOnly.contains(.open)) {
+                if let id = recorder.meetingId { model.reveal(id) }
+                NSApp.activate()
+            }
+            Spacer(minLength: 0)
+            IslandButton(title: String(localized: "停止并转录"), symbol: "stop.fill", role: .destructive) { recorder.stop() }
         }
     }
 
@@ -242,6 +305,20 @@ struct IslandRoot: View {
                 .init(title: String(localized: "停止录音"), primary: true) { recorder.stop() },
             ])
         }
+        if let problem = model.screenshotProblem {
+            // 截不到图（design §83.2）
+            switch problem {
+            case .denied:
+                // 按钮的顺序同收音提醒（打开系统设置、知道了）
+                return IslandHint(text: String(localized: "要允许拾音「录制屏幕」才能截屏。"), symbol: "camera.viewfinder", buttons: [
+                    .init(title: String(localized: "打开系统设置"), primary: true) { Recorder.openPrivacySettings("Privacy_ScreenCapture") },
+                    .init(title: String(localized: "知道了"), primary: false) { model.screenshotProblem = nil },
+                ])
+            case .needsRelaunch:
+                return IslandHint(text: String(localized: "刚允许的权限要重新打开拾音才会生效，录完这场再重新打开。"), symbol: "camera.viewfinder",
+                                  buttons: [.init(title: String(localized: "知道了"), primary: false) { model.screenshotProblem = nil }])
+            }
+        }
         if let hint = recorder.micHint {
             var buttons: [IslandHint.Button] = []
             if let builtIn = hint.builtIn {
@@ -297,22 +374,26 @@ private struct IslandButton: View {
     let title: String
     var symbol: String?
     var role: Role = .normal
+    /// 放不下时只留图标（滑过提示和 VoiceOver 照样是完整的字）
+    var iconOnly = false
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 5) {
                 if let symbol { Image(systemName: symbol).font(.system(size: 11)) }
-                Text(title).lineLimit(1)
+                if !iconOnly || symbol == nil { Text(title).lineLimit(1) }
             }
             .font(.system(size: 12, weight: .medium))
             .foregroundStyle(.white)
-            .padding(.horizontal, 11)
+            .padding(.horizontal, iconOnly ? 9 : 11)
             .padding(.vertical, 6)
             .background(Capsule().fill(background))
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
+        .help(iconOnly ? title : "")
+        .accessibilityLabel(Text(title))
     }
 
     private var background: Color {

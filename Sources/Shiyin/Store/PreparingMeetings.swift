@@ -29,7 +29,7 @@ extension AppModel {
             } else if id == nil {
                 let meeting = try db.insertMeeting(Meeting(title: title, titleLocked: !title.isEmpty,
                     meetingDate: DateText.string(Date()), sourceFilename: String(localized: "准备会议"),
-                    templateId: AppSettings.defaultTemplate, source: "prepared", folder: currentFolder,
+                    templateId: AppSettings.defaultTemplate, source: "prepared", folderId: currentFolder,
                     language: AppSettings.defaultMeetingLanguage.rawValue), audioExtension: nil)
                 mid = meeting.id!
                 created = mid

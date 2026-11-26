@@ -22,6 +22,8 @@ public sealed class Meeting
     public int? DurationSeconds { get; set; }
     public string? Notes { get; set; }
     public string? NotesBy { get; set; }
+    /// <summary>目前的會議紀錄是用哪個範本整理的（v17、M§89）：整理、草稿時記下，舊的紀錄是 null</summary>
+    public string? NotesTemplate { get; set; }
     public string CreatedAt { get; set; } = Clock.Now();
     public string UpdatedAt { get; set; } = Clock.Now();
     public string TemplateId { get; set; } = "general";
@@ -31,7 +33,8 @@ public sealed class Meeting
     /// <summary>mic / system / both</summary>
     public string Channels { get; set; } = "mic";
     public string? DeletedAt { get; set; }
-    public string Folder { get; set; } = "";
+    /// <summary>在哪個資料夾（v18、R118、M§92）：null 是不在資料夾；名字問資料夾表（MainState.FolderName、AppDatabase.FolderName）</summary>
+    public long? FolderId { get; set; }
     public string Language { get; set; } = "zh";
     /// <summary>1 是用即時逐字稿整理的草稿，2 是使用者改過的草稿</summary>
     public int NotesDraft { get; set; }
@@ -55,6 +58,9 @@ public sealed class Meeting
 
     public Meeting Clone() => (Meeting)MemberwiseClone();
 }
+
+/// <summary>資料夾（資料表 folders，v18、R118、M§92）：會議、自動加入條件、側欄都記 id，名字只用來顯示（不能重複，區分大小寫）</summary>
+public sealed record Folder(long Id, string Name, string CreatedAt);
 
 public sealed class Segment
 {
@@ -130,8 +136,17 @@ public sealed class NotesVersion
     public long? Id { get; set; }
     public long MeetingId { get; set; }
     public string Notes { get; set; } = "";
+    /// <summary>換掉這一版的那次存檔是什麼（重新整理、校稿、手動編輯…）</summary>
     public string Reason { get; set; } = "";
     public string CreatedAt { get; set; } = Clock.Now();
+    /// <summary>這一版是用哪個範本整理的（v17、M§89）；不知道是 null</summary>
+    public string? TemplateId { get; set; }
+}
+
+/// <summary>版本紀錄的一版（R115、M§89）：VersionId 是 null 的是目前的紀錄；Origin、Time 是這一版怎麼來的、什麼時候（最舊的一版不知道）</summary>
+public sealed record NotesHistoryEntry(long? VersionId, MeetingNotes Notes, string? TemplateId, string? Origin, string? Time)
+{
+    public bool IsCurrent => VersionId is null;
 }
 
 public enum JobKind { Transcribe, Summarize, Revise, Compress, Correct, NameSpeakers, Rediarize, Clean }
@@ -268,6 +283,8 @@ public sealed class MeetingDocument
     public string Pages { get; set; } = "[]";
     public bool Ocr { get; set; }
     public string CreatedAt { get; set; } = Clock.Now();
+    /// <summary>會議中的畫面（M§83.1、R109）：錄音時間（秒）；null 是一般的參考文件</summary>
+    public double? At { get; set; }
 
     public DocumentKind DocumentKind => DocumentKinds.Parse(Kind) ?? DocumentKind.Text;
 

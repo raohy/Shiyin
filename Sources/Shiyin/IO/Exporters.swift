@@ -12,6 +12,10 @@ struct ExportBundle {
     var notes: MeetingNotes?
     /// 参考文档（design §39.5）：只有 .shiyin 封包用到
     var documents: [MeetingDocument] = []
+    /// 会议中的画面（design §83.6）：导出的会议记录最后一节、逐字稿插在时间点、封包
+    var screens: [MeetingDocument] = []
+    /// 会议所在文件夹的名字（R118：封包对外照旧写名字）；不在文件夹是空字符串
+    var folderName: String = ""
 
     func speakerName(_ idx: Int?) -> String? { idx.map { speakers[$0] ?? text.speaker($0) } }
 
@@ -32,6 +36,7 @@ struct ExportText {
     var noNotes: String { language.text(zh: "（尚未整理成会议记录）", en: "(No meeting notes yet)", ja: "（議事録はまだありません）") }
     var details: String { language.text(zh: "详细", en: "Details", ja: "詳細") }
     var review: String { language.text(zh: "待确认", en: "To confirm", ja: "要確認") }
+    var screens: String { language.text(zh: "会议中的画面", en: "Screens shown during the meeting", ja: "会議中の画面") }
     /// 本地 MCP 的会议记录接在后面的「我的笔记」（design §44.2）
     var userNotes: String { language.text(zh: "我的笔记", en: "My notes", ja: "メモ") }
     var owner: String { language.text(zh: "负责人", en: "Owner", ja: "担当") }
@@ -84,7 +89,8 @@ enum ExportError: LocalizedError {
 // MARK: - 逐字稿（R7.2）
 
 enum TranscriptExporter {
-    static func text(_ b: ExportBundle, format: String, times: Bool, speakers: Bool) -> String {
+    /// screenFolder：md 旁边放画面的文件夹（design §83.6）；nil 时不放画面（跟以前一字不差）
+    static func text(_ b: ExportBundle, format: String, times: Bool, speakers: Bool, screenFolder: String? = nil) -> String {
         switch format {
         case "srt":
             return b.segments.enumerated().map { i, s in
@@ -96,8 +102,14 @@ enum TranscriptExporter {
             }.joined(separator: "\n")
         case "md":
             let x = b.text
+            var blocks = b.segments.map { line(b, $0, times: times, speakers: speakers, markdown: true) }
+            if let screenFolder, !b.screens.isEmpty {
+                blocks = interleave(blocks, starts: b.segments.map(\.start), b.screens) { index, screen in
+                    "![\(TimeFormat.string(screen.at ?? 0))](\(markdownPath(screenFolder, ScreenExport.fileNames(b.screens)[index])))"
+                }
+            }
             return "# \(b.meeting.displayTitle)\(x.transcriptSuffix)\n\n- \(x.date)\(x.colon)\(x.dateLine(b.meeting.meetingDate))\n\n"
-                + b.segments.map { line(b, $0, times: times, speakers: speakers, markdown: true) }.joined(separator: "\n\n") + "\n"
+                + blocks.joined(separator: "\n\n") + "\n"
         default:
             return b.segments.map { line(b, $0, times: times, speakers: speakers) }.joined(separator: "\n") + "\n"
         }
@@ -110,13 +122,20 @@ enum TranscriptExporter {
         return prefix + s.text
     }
 
-    static func html(_ b: ExportBundle, times: Bool, speakers: Bool) -> String {
-        let body = b.segments.map { s -> String in
+    /// screens：画面在时间点放一段位置标记（design §83.6），简繁转换之后才换成图片
+    static func html(_ b: ExportBundle, times: Bool, speakers: Bool, screens: Bool = false) -> String {
+        var paragraphs = b.segments.map { s -> String in
             var prefix = ""
             if times { prefix += "<span class=\"time\">\(TimeFormat.string(s.start))</span> " }
             if speakers, let name = b.speakerName(s.speaker) { prefix += "<b>\(HTML.escape(name))</b>\(b.text.colon)" }
             return "<p>\(prefix)\(HTML.escape(s.text))</p>"
-        }.joined(separator: "\n")
+        }
+        if screens && !b.screens.isEmpty {
+            paragraphs = interleave(paragraphs, starts: b.segments.map(\.start), b.screens) { index, screen in
+                "<p><span class=\"time\">\(TimeFormat.string(screen.at ?? 0))</span></p>\n<p class=\"screen\">\(ScreenExport.marker(index))</p>"
+            }
+        }
+        let body = paragraphs.joined(separator: "\n")
         let x = b.text
         return HTML.document(title: b.meeting.displayTitle + x.transcriptSuffix,
                              body: "<h1>\(HTML.escape(b.meeting.displayTitle + x.transcriptSuffix))</h1>\n<p class=\"meta\">\(b.meeting.meetingDate)</p>\n" + body,
@@ -124,13 +143,46 @@ enum TranscriptExporter {
     }
 }
 
+extension TranscriptExporter {
+    /// 画面放在第一个「开始时间不早于它」的段落前面，比最后一段晚的放最后（同画面上的逐字稿，design §83.4）
+    static func interleave(_ blocks: [String], starts: [Double], _ screens: [MeetingDocument],
+                           render: (Int, MeetingDocument) -> String) -> [String] {
+        var out: [String] = []
+        var next = 0
+        for (i, block) in blocks.enumerated() {
+            while next < screens.count, (screens[next].at ?? 0) <= starts[i] {
+                out.append(render(next, screens[next]))
+                next += 1
+            }
+            out.append(block)
+        }
+        while next < screens.count {
+            out.append(render(next, screens[next]))
+            next += 1
+        }
+        return out
+    }
+
+    /// md 的图片路径：文件夹名称有空白，用 <…> 包起来
+    static func markdownPath(_ folder: String, _ name: String) -> String { "<\(folder)/\(name)>" }
+}
+
 // MARK: - 会议记录（R7.3）
 
 enum NotesExporter {
-    static func markdown(_ b: ExportBundle) -> String {
+    /// screenFolder：md 旁边放画面的文件夹（design §83.6），最后加一节；nil 时不放（跟以前一字不差）
+    static func markdown(_ b: ExportBundle, screenFolder: String? = nil) -> String {
         let m = b.meeting
         let x = b.text
         var out = ["# \(m.displayTitle)", ""]
+        func screens() {
+            guard let screenFolder, !b.screens.isEmpty else { return }
+            out += ["", "## \(x.screens)"]
+            for (screen, name) in zip(b.screens, ScreenExport.fileNames(b.screens)) {
+                let time = TimeFormat.string(screen.at ?? 0)
+                out += ["", "### \(time)", "", "![\(time)](\(TranscriptExporter.markdownPath(screenFolder, name)))"]
+            }
+        }
         out.append("- \(x.date)\(x.colon)\(x.dateLine(m.meetingDate))")
         if !m.participantList.isEmpty { out.append("- \(x.participants)\(x.colon)\(m.participantList.joined(separator: x.listSeparator))") }
         let speakerNames = b.speakers.sorted { $0.key < $1.key }.map(\.value)
@@ -138,6 +190,7 @@ enum NotesExporter {
         if m.durationSeconds != nil { out.append("- \(x.duration)\(x.colon)\(TimeFormat.duration(m.durationSeconds, language: x.language))") }
         guard let notes = b.notes, !notes.isEmpty else {
             out += ["", x.noNotes]
+            screens()
             return out.joined(separator: "\n") + "\n"
         }
         func t(_ time: String) -> String { time.isEmpty ? "" : x.paren(time) }
@@ -162,6 +215,7 @@ enum NotesExporter {
             }
         }
         if !notes.reviewItems.isEmpty { out += ["", "## \(x.review)"] + notes.reviewItems.map { "- [\($0.time)] \($0.question)" } }
+        screens()
         return out.joined(separator: "\n") + "\n"
     }
 
@@ -170,16 +224,24 @@ enum NotesExporter {
         markdown(b).replacingOccurrences(of: "## ", with: "").replacingOccurrences(of: "### ", with: "").replacingOccurrences(of: "# ", with: "")
     }
 
-    static func html(_ b: ExportBundle) -> String {
+    /// screens：最后一节放画面的位置标记（design §83.6），简繁转换之后才换成图片
+    static func html(_ b: ExportBundle, screens: Bool = false) -> String {
         let m = b.meeting
         let x = b.text
+        func screenSection() -> String {
+            guard screens, !b.screens.isEmpty else { return "" }
+            return "<h2>\(x.screens)</h2>\n" + b.screens.enumerated().map { index, screen in
+                "<h3><span class=\"time\">\(TimeFormat.string(screen.at ?? 0))</span></h3>\n<p class=\"screen\">\(ScreenExport.marker(index))</p>\n"
+            }.joined()
+        }
         var body = "<h1>\(HTML.escape(m.displayTitle))</h1>\n<p class=\"meta\">\(x.dateLine(m.meetingDate))"
         if !m.participantList.isEmpty {
             body += x.language.text(zh: "　", en: " · ", ja: "　") + "\(x.participants)\(x.colon)\(HTML.escape(m.participantList.joined(separator: x.listSeparator)))"
         }
         body += "</p>\n"
         guard let notes = b.notes, !notes.isEmpty else {
-            return HTML.document(title: m.displayTitle, body: body + "<p>\(x.noNotes)</p>", language: x.language)
+            let section = screenSection()
+            return HTML.document(title: m.displayTitle, body: body + "<p>\(x.noNotes)</p>" + (section.isEmpty ? "" : "\n" + section), language: x.language)
         }
         func t(_ time: String) -> String { time.isEmpty ? "" : " <span class=\"time\">\(time)</span>" }
         func list(_ title: String, _ items: [MeetingNotes.Item]) {
@@ -205,7 +267,7 @@ enum NotesExporter {
         if !notes.reviewItems.isEmpty {
             body += "<h2>\(x.review)</h2>\n<ul>" + notes.reviewItems.map { "<li><span class=\"time\">\($0.time)</span> \(HTML.escape($0.question))</li>" }.joined() + "</ul>\n"
         }
-        return HTML.document(title: m.displayTitle, body: body, language: x.language)
+        return HTML.document(title: m.displayTitle, body: body + screenSection(), language: x.language)
     }
 
     private static func cell(_ text: String) -> String {
@@ -347,7 +409,8 @@ enum HTML {
         info.dictionary()[NSPrintInfo.AttributeKey.jobSavingURL] = url
         let width = info.paperSize.width - info.leftMargin - info.rightMargin
         let view = NSTextView(frame: NSRect(x: 0, y: 0, width: width, height: 100))
-        view.textStorage?.setAttributedString(string)
+        // 会议中的画面（design §83.6）：HTML 读进来的图片是原本的像素大小，缩到版面宽度、不超过半页高
+        view.textStorage?.setAttributedString(fitImages(string, width: width, height: (info.paperSize.height - info.topMargin - info.bottomMargin) / 2))
         view.isVerticallyResizable = true
         view.sizeToFit()
         view.layoutManager?.ensureLayout(for: view.textContainer!)
@@ -357,6 +420,22 @@ enum HTML {
         operation.showsPrintPanel = false
         operation.showsProgressPanel = false
         guard operation.run() else { throw ExportError.failed(String(localized: "PDF 产生失败")) }
+    }
+
+    /// 图片缩到 width × height 以内（等比例），换成新的附件（HTML 读进来的附件不一定照 bounds 画）
+    static func fitImages(_ string: NSAttributedString, width: CGFloat, height: CGFloat) -> NSAttributedString {
+        let out = NSMutableAttributedString(attributedString: string)
+        out.enumerateAttribute(.attachment, in: NSRange(location: 0, length: out.length)) { value, range, _ in
+            guard let attachment = value as? NSTextAttachment,
+                  let image = attachment.image ?? attachment.fileWrapper?.regularFileContents.flatMap(NSImage.init(data:)),
+                  let rep = image.representations.first, rep.pixelsWide > 0, rep.pixelsHigh > 0 else { return }
+            let ratio = min(width / CGFloat(rep.pixelsWide), height / CGFloat(rep.pixelsHigh), 1)
+            let fitted = NSTextAttachment()
+            fitted.image = image
+            fitted.bounds = CGRect(x: 0, y: 0, width: (CGFloat(rep.pixelsWide) * ratio).rounded(), height: (CGFloat(rep.pixelsHigh) * ratio).rounded())
+            out.addAttribute(.attachment, value: fitted, range: range)
+        }
+        return out
     }
 
     /// 同时放纯文字、HTML、RTF，贴到哪里都有合适的格式（R7.3）

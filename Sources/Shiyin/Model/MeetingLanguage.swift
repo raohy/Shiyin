@@ -202,10 +202,13 @@ struct MeetingLanguage: RawRepresentable, Hashable, Codable, Identifiable, CaseI
     static var detectable: [MeetingLanguage] { allCases.filter { $0.profile.detect != nil } }
 
     /// 界面上列出几种语言：「中文、英文、日文和韩文」「Chinese, English, Japanese, and Korean」
-    static func uiNames(_ languages: [MeetingLanguage]) -> String {
+    static func uiNames(_ languages: [MeetingLanguage]) -> String { uiList(languages.map(\.uiName)) }
+
+    /// 界面语言的清单：「王小明、陈家豪和林美玲」「A, B, and C」（议题带的卡片列说话者，design §87）
+    static func uiList(_ items: [String]) -> String {
         let formatter = ListFormatter()
         formatter.locale = Locale(identifier: interface == .en ? "en" : "zh-Hans")  // l10n-skip
-        return formatter.string(from: languages.map(\.uiName)) ?? ""
+        return formatter.string(from: items) ?? ""
     }
 
     /// 同一个中文词在英文要用不同说法的少数地方（例如「录音」：按钮是 Record、标签页是 Recording），

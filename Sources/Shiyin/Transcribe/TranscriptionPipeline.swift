@@ -27,6 +27,8 @@ struct TranscriptionOptions: Codable {
     var chunkSeconds: Double = 600
     /// 说话者识别至少分出几个人（design §23.2），nil 自动判断
     var minSpeakers: Int?
+    /// 内置识别的段落在换人、停顿的地方切细（design-ios §8.1、D88）：iPhone 打开，Mac 照旧
+    var splitSegments = false
     /// 评估用：whisper 解码参数和提示词的写法（design §17.1）；nil 用 app 的默认值。正式转录不设
     var tuning: DecoderTuning?
 
@@ -84,6 +86,7 @@ struct TranscriptionOptions: Codable {
         // 只有录音时选了「麦克风＋电脑声音」的会议才分声道；导入的双声道文件（音乐、视频）照旧混成一轨
         options.splitChannels = AppSettings.splitChannels && channels == "both"
         options.audioSource = channels == "both" ? "mix" : channels
+        options.splitSegments = SystemTranscriber.phoneStyle
         return options
     }
 
@@ -100,6 +103,7 @@ struct TranscriptionOptions: Codable {
         audioSource = try c.decodeIfPresent(String.self, forKey: .audioSource) ?? "mix"
         chunkSeconds = try c.decodeIfPresent(Double.self, forKey: .chunkSeconds) ?? 600
         minSpeakers = try c.decodeIfPresent(Int.self, forKey: .minSpeakers)
+        splitSegments = try c.decodeIfPresent(Bool.self, forKey: .splitSegments) ?? false
         tuning = try c.decodeIfPresent(DecoderTuning.self, forKey: .tuning)
     }
 }
@@ -177,13 +181,18 @@ struct TranscriptionPipeline {
         let share = diarize ? 0.85 : 1.0
         let report = progress
         progress(0)
-        guard let (transcribed, seams) = try await transcribe(samples, from: 0, span: share) else { return nil }
+        guard var (transcribed, seams) = try await transcribe(samples, from: 0, span: share) else { return nil }
         var speakers: [Int?] = transcribed.map { _ in nil }
         var voices: [Int: SpeakerVoice] = [:]
         var quality: Diarizer.Quality?
         if diarize {
             stage(String(localized: "识别说话者"))
-            (speakers, voices, quality) = await self.speakers(of: transcribed, in: samples, source: options.audioSource) { report(share + $0 * (1 - share)) }
+            (transcribed, speakers, voices, quality) = await self.speakers(of: transcribed, in: samples, source: options.audioSource) {
+                report(share + $0 * (1 - share))
+            }
+        } else {
+            transcribed = refine(transcribed, samples: samples, turns: [])
+            speakers = transcribed.map { _ in nil }
         }
         guard shouldContinue() else { return nil }
         return TranscriptionResult(segments: transcribed, speakers: speakers, channels: transcribed.map { _ in nil }, duration: duration,
@@ -262,7 +271,7 @@ struct TranscriptionPipeline {
             stage(String(localized: "识别说话者"))
             let samples = try await AudioDecoder.decode(audio)
             guard shouldContinue() else { return nil }
-            (speakers, voices, quality) = await self.speakers(of: result.segments, in: samples, source: options.audioSource) {
+            (_, speakers, voices, quality) = await self.speakers(of: result.segments, in: samples, source: options.audioSource) {
                 report(share + $0 * (1 - share))
             }
         }
@@ -349,14 +358,17 @@ struct TranscriptionPipeline {
         for (index, (channel, samples)) in inputs.enumerated() {
             let base = Double(index) / Double(inputs.count), width = 1 / Double(inputs.count)
             let share = diarize ? 0.85 : 1.0
-            guard let (segments, _) = try await transcribe(samples, from: base, span: width * share) else { return nil }
+            guard var (segments, _) = try await transcribe(samples, from: base, span: width * share) else { return nil }
             var speakers: [Int?] = segments.map { _ in nil }
             var voices: [Int: SpeakerVoice] = [:]
             if diarize && !segments.isEmpty {
                 stage(String(localized: "识别说话者"))
-                (speakers, voices, _) = await self.speakers(of: segments, in: samples, source: channel == 0 ? "mic" : "system") {
+                (segments, speakers, voices, _) = await self.speakers(of: segments, in: samples, source: channel == 0 ? "mic" : "system") {
                     report(base + width * (share + $0 * (1 - share)))
                 }
+            } else {
+                segments = refine(segments, samples: samples, turns: [])
+                speakers = segments.map { _ in nil }
             }
             guard shouldContinue() else { return nil }
             parts.append((channel, segments, speakers, voices))
@@ -474,11 +486,13 @@ struct TranscriptionPipeline {
     }
 
     /// 说话者识别；失败不影响逐字稿，回传全部没有说话者
-    /// 每段的说话者，以及每位说话者的声纹（换成逐字稿上的编号）
+    /// 段落（iPhone 在换人、停顿的地方切细过）、每段的说话者，以及每位说话者的声纹（换成逐字稿上的编号）
     private func speakers(of segments: [TranscribedSegment], in samples: [Float], source: String,
-                          onProgress: @escaping @Sendable (Double) -> Void) async -> ([Int?], [Int: SpeakerVoice], Diarizer.Quality?) {
+                          onProgress: @escaping @Sendable (Double) -> Void) async
+        -> ([TranscribedSegment], [Int?], [Int: SpeakerVoice], Diarizer.Quality?) {
         do {
             let output = try await Diarizer.diarize(samples: samples, minSpeakers: options.minSpeakers, onProgress: onProgress)
+            let segments = refine(segments, samples: samples, turns: output.turns)
             var (speakers, numbering) = Diarizer.assignNumbering(output.turns, to: segments)
             // 短句再跟每位说话者比一次（R34、design §6.3.2）；模型下载不了或算不出来就照说话者识别的结果
             do {
@@ -492,10 +506,18 @@ struct TranscriptionPipeline {
                     voices[number] = SpeakerVoice(embedding: embedding, seconds: output.speechSeconds[raw] ?? 0, source: source)
                 }
             }
-            return (speakers, voices, output.quality)
+            return (segments, speakers, voices, output.quality)
         } catch {
             log.error("diarization failed: \(error.localizedDescription, privacy: .public)")
-            return (segments.map { _ in nil }, [:], nil)
+            let segments = refine(segments, samples: samples, turns: [])
+            return (segments, segments.map { _ in nil }, [:], nil)
         }
+    }
+
+    /// 内置识别的段落切细（design-ios §8.1、D88）：先在换人的地方（有说话者识别的结果时），再把太长的在最安静的地方切开。
+    /// 其他引擎的段落没有每个字的时间，不切；Mac 没打开（splitSegments）
+    private func refine(_ segments: [TranscribedSegment], samples: [Float], turns: [Diarizer.Turn]) -> [TranscribedSegment] {
+        guard options.splitSegments, segments.contains(where: { !$0.words.isEmpty }) else { return segments }
+        return Segmenting.splitLong(Segmenting.splitAtTurns(segments, turns: turns), loudness: Segmenting.Loudness(samples: samples))
     }
 }

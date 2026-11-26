@@ -46,6 +46,12 @@ enum MindMap {
         notes.topics.filter { !clean($0.title).isEmpty || $0.points.contains { !clean($0.text).isEmpty } }
     }
 
+    /// 议题带的一段（`TopicRange.branch`）是哪个议题：滑过的卡片列它的重点（design §87）
+    static func shownTopic(_ notes: MeetingNotes, branch: Int) -> MeetingNotes.Topic? {
+        let topics = shownTopics(notes)
+        return topics.indices.contains(branch) ? topics[branch] : nil
+    }
+
     static func tree(notes: MeetingNotes, title: String, labels: Labels) -> Node {
         func leaves(_ items: [MeetingNotes.Item]) -> [Node] {
             items.map { Node(text: clean($0.text), time: clean($0.time)) }.filter { !$0.text.isEmpty }

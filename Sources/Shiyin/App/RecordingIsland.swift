@@ -38,8 +38,9 @@ final class RecordingIsland {
 
     // MARK: 检测会议的提醒（R81.3）
 
-    /// deadline、countdown：会议结束的倒数（R95）：消息每秒换成剩下的秒数，倒数完才收起来（不是 30 秒）
-    func showPrompt(_ prompt: MeetingDetector.Prompt, actions: [(id: String, title: String, action: () -> Void)], message: String,
+    /// deadline、countdown：会议结束的倒数（R95）：消息每秒换成剩下的秒数，倒数完才收起来（不是 30 秒）。
+    /// prompt 是 nil：定时停止的倒数（R110.3）
+    func showPrompt(_ prompt: MeetingDetector.Prompt?, actions: [(id: String, title: String, action: () -> Void)], message: String,
                     deadline: Date? = nil, countdown: ((Int) -> String)? = nil) {
         state.prompt = IslandState.Prompt(prompt: prompt, message: message, actions: actions.map { item in
             IslandState.Action(id: item.id, title: item.title, run: { [weak self] in
@@ -52,6 +53,17 @@ final class RecordingIsland {
 
     func perform(_ id: String) { state.prompt?.actions.first { $0.id == id }?.run() }
 
+    // MARK: 截屏（design §83.2）
+
+    /// 截好了：展开 1.5 秒显示缩略图和「已截屏 12:34」
+    func flashScreen(_ image: NSImage, at: Double) {
+        state.flash = IslandState.Flash(image: image, at: at, until: Date().addingTimeInterval(1.5))
+        update()
+    }
+
+    /// 截不到（没有权限、要重新打开拾音）：当成提醒展开 10 秒
+    func showScreenshotProblem() { update() }
+
     func closePrompt() {
         state.prompt = nil
         update()
@@ -61,7 +73,7 @@ final class RecordingIsland {
 
     func update() {
         guard let model else { return }
-        state.tick(model.recorder)
+        state.tick(model.recorder, screenshotProblem: model.screenshotProblem)
         let show = Self.isEnabled && (model.recorder.isRecording || state.prompt != nil)
         if show {
             let panel = ensurePanel(model)
@@ -149,7 +161,8 @@ final class IslandState {
     }
 
     struct Prompt {
-        var prompt: MeetingDetector.Prompt
+        /// 会议 app 的提醒；nil 是定时停止的倒数（R110.3）
+        var prompt: MeetingDetector.Prompt?
         var message: String
         var actions: [Action]
         var expires: Date
@@ -158,19 +171,28 @@ final class IslandState {
         var countdown: ((Int) -> String)? = nil
     }
 
+    struct Flash {
+        var image: NSImage
+        var at: Double
+        var until: Date
+    }
+
     var hover = false
     var prompt: Prompt?
+    /// 刚截好的画面（design §83.2）
+    var flash: Flash?
     /// 新的提醒出现后展开 10 秒（R81.2），之后收回成琥珀色的点
     private(set) var hintExpanded = false
     private(set) var hintKey: String?
     @ObservationIgnored private var expandedUntil = Date.distantPast
     var notch = IslandNotch.none
 
-    /// 每 0.5 秒：提醒换了就展开 10 秒；检测会议的提醒 30 秒没按就收起来
-    func tick(_ recorder: Recorder) {
+    /// 每 0.5 秒：提醒换了就展开 10 秒；检测会议的提醒 30 秒没按就收起来；截屏的缩略图 1.5 秒后收起来
+    func tick(_ recorder: Recorder, screenshotProblem: ScreenShot.Failure? = nil) {
         let now = Date()
         if let prompt, prompt.expires < now { self.prompt = nil }
-        let key = Self.hintKey(recorder)
+        if let flash, flash.until < now { self.flash = nil }
+        let key = Self.hintKey(recorder, screenshotProblem: screenshotProblem)
         if key != hintKey {
             hintKey = key
             if key != nil { expandedUntil = now.addingTimeInterval(10) }
@@ -179,10 +201,11 @@ final class IslandState {
         if expanded != hintExpanded { hintExpanded = expanded }
     }
 
-    /// 目前的提醒是哪一个（顺序同录音画面的提示列）：没人说话 → 蓝牙 → 收音 → 重新连接
-    static func hintKey(_ recorder: Recorder) -> String? {
+    /// 目前的提醒是哪一个（顺序同录音画面的提示列）：没人说话 → 截不到图 → 蓝牙 → 收音 → 重新连接
+    static func hintKey(_ recorder: Recorder, screenshotProblem: ScreenShot.Failure? = nil) -> String? {
         guard recorder.isRecording else { return nil }
         if recorder.idlePrompt { return "idle" }
+        if let screenshotProblem { return "screenshot:\(screenshotProblem)" }
         if let mic = recorder.micHint { return "mic:\(mic.name)" }
         if let hint = recorder.levelHint { return "level:\(hint.rawValue)" }
         if let warning = recorder.deviceWarning { return "device:\(warning)" }
@@ -194,6 +217,7 @@ final class IslandState {
         if prompt != nil { return "prompt" }
         guard recorder?.isRecording == true else { return "hidden" }
         if hover { return "hover" }
+        if flash != nil { return "flash" }
         if hintExpanded { return "hint" }
         return "collapsed"
     }

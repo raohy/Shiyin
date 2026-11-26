@@ -7,6 +7,8 @@ struct RecordingPanel: View {
     @Environment(\.textScale) private var scale
     let detail: MeetingDetail
     @State private var followLatest = true
+    @State private var liveFollow = LiveFollow()
+    @State private var screenDropTargeted = false
 
     var body: some View {
         #if DEBUG
@@ -35,6 +37,41 @@ struct RecordingPanel: View {
                     Spacer()
                     Button("继续录") { recorder.continueAfterIdle() }
                     Button("停止录音") { recorder.stop() }
+                }
+                .font(.callout)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+                .background(Color.signal.opacity(0.12))
+            }
+            if let countdown = recorder.stopCountdown {
+                // 定时停止的时间到了、倒数中（design §84、R110.3）
+                HStack(spacing: 12) {
+                    TimelineView(.periodic(from: .now, by: 1)) { context in
+                        Label(String(localized: "已到设置的时间，\(StopTimer.secondsLeft(countdown, now: context.date)) 秒后停止录音"),
+                              systemImage: "timer")
+                    }
+                    Spacer()
+                    Button("继续录") { model.continueAfterStopTimer() }
+                        .help("取消定时停止，照常录下去")
+                    Button("停止并转录") { recorder.stop() }
+                }
+                .font(.callout)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+                .background(Color.signal.opacity(0.12))
+            }
+            if let problem = model.screenshotProblem {
+                // 截不到图（design §83.2、R109.3）
+                HStack(spacing: 12) {
+                    Label(problem == .denied ? "要允许拾音「录制屏幕」才能截屏。粘贴、拖进来的图片不需要这个权限。"
+                                             : "刚允许的权限要重新打开拾音才会生效，录完这场再重新打开。",
+                          systemImage: "camera.viewfinder")
+                    Spacer()
+                    if problem == .denied {
+                        Button("打开系统设置") { Recorder.openPrivacySettings("Privacy_ScreenCapture") }
+                            .buttonStyle(.borderedProminent)
+                    }
+                    Button("知道了") { model.screenshotProblem = nil }
                 }
                 .font(.callout)
                 .padding(.horizontal, 16)
@@ -84,6 +121,29 @@ struct RecordingPanel: View {
             HStack(spacing: 0) {
                 Isolated { liveTranscript(recorder) }
                     .frame(minWidth: 300, maxWidth: .infinity)
+                    // 拖进来的图片是这个时间点的画面（design §83.3）；其他文件照主窗口的规则（参考文件、导入）
+                    .dropDestination(for: URL.self) { urls, _ in
+                        let images = urls.filter { DocumentReader.kind(of: $0) == .image }
+                        let others = urls.filter { DocumentReader.kind(of: $0) != .image }
+                        if !images.isEmpty { model.addScreensHere(images.compactMap(ScreenImages.load)) }
+                        if !others.isEmpty { model.requestImport(others) }
+                        return true
+                    } isTargeted: { screenDropTargeted = $0 }
+                    .overlay {
+                        if screenDropTargeted {
+                            RoundedRectangle(cornerRadius: 12)
+                                .strokeBorder(Color.celadon, style: StrokeStyle(lineWidth: 2, dash: [7, 5]))
+                                .overlay(alignment: .bottom) {
+                                    Label("放开就加到 \(TimeFormat.string(model.recorder.elapsed)) 的画面", systemImage: "photo.badge.plus")
+                                        .font(.callout)
+                                        .padding(.horizontal, 12).padding(.vertical, 6)
+                                        .background(.regularMaterial, in: Capsule())
+                                        .padding(16)
+                                }
+                                .padding(6)
+                                .allowsHitTesting(false)
+                        }
+                    }
                 Divider()
                 VStack(alignment: .leading, spacing: 8) {
                     ScrollView { MeetingAssistancePanel(meeting: detail.meeting, recording: true).padding(.bottom, 8) }
@@ -110,9 +170,11 @@ struct RecordingPanel: View {
                 RecorderClock(recorder: recorder).foregroundStyle(.secondary)
             }
             .font(.title3)
+            // 定时停止（design §84、R110）：跟麦克风菜单一起先缩（放不下时只留图标），按钮的字留到最后
+            StopTimerMenu()
+                .layoutPriority(-1)
             if recorder.hasMic {
-                Label { RecorderMeter(recorder: recorder, system: false) } icon: { Image(systemName: "mic") }
-                    .help("麦克风音量")
+                micStatus(recorder)
                 // 正在用哪一支麦克风，点一下可以换（design §38.3、R58.2）；窗口窄的时候先缩这个
                 MicrophoneMenu(recorder: recorder)
                     .frame(maxWidth: 180, alignment: .leading)
@@ -128,7 +190,7 @@ struct RecordingPanel: View {
             ViewThatFits(in: .horizontal) {
                 actionButtons(recorder).labelStyle(.titleAndIcon)
                 HStack(spacing: 14) {
-                    HStack(spacing: 14) { pauseButton(recorder); bookmarkButton(recorder) }.labelStyle(.iconOnly)
+                    HStack(spacing: 14) { pauseButton(recorder); bookmarkButton(recorder); screenshotButton }.labelStyle(.iconOnly)
                     stopButton(recorder).labelStyle(.titleAndIcon)
                 }
                 .fixedSize()
@@ -148,10 +210,34 @@ struct RecordingPanel: View {
         }
     }
 
+    /// 麦克风的音量；麦克风＋电脑声音时麦克风图标可以单独暂停、继续录麦克风（design §90、R116）
+    @ViewBuilder
+    private func micStatus(_ recorder: Recorder) -> some View {
+        if recorder.canPauseMic {
+            HStack(spacing: 6) {
+                Button { recorder.setMicPaused(!recorder.micPaused) } label: {
+                    Image(systemName: recorder.micPaused ? "mic.slash" : "mic").frame(minWidth: 20, minHeight: 20).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(recorder.micPaused ? "继续录麦克风（⇧⌘M）" : "暂停麦克风：只录电脑声音（⇧⌘M）。用喇叭开会时避免录到回音，同一个房间的人说话也不会录到")
+                .accessibilityLabel(recorder.micPaused ? "继续录麦克风" : "暂停麦克风")
+                if recorder.micPaused {
+                    Text("麦克风已暂停").foregroundStyle(.secondary).lineLimit(1)
+                } else {
+                    RecorderMeter(recorder: recorder, system: false).help("麦克风音量")
+                }
+            }
+        } else {
+            Label { RecorderMeter(recorder: recorder, system: false) } icon: { Image(systemName: "mic") }
+                .help("麦克风音量")
+        }
+    }
+
     private func actionButtons(_ recorder: Recorder) -> some View {
         HStack(spacing: 14) {
             pauseButton(recorder)
             bookmarkButton(recorder)
+            screenshotButton
             stopButton(recorder)
         }
         .fixedSize()
@@ -170,6 +256,12 @@ struct RecordingPanel: View {
             model.noticeMessage = String(localized: "已标记 \(TimeFormat.string(recorder.elapsed)) 为重点")
         }
         .help("标记这个时间点（⌘B），整理时会被当成重点")
+    }
+
+    /// 会议中的画面（R109.1）：截光标所在的屏幕，拾音自己的窗口不会进去
+    private var screenshotButton: some View {
+        Button("截屏", systemImage: "camera.viewfinder") { model.captureScreen() }
+            .help("截下光标所在的屏幕（⇧⌘S；在其他 app 里按 \(GlobalHotKey.screenshotDisplay)），整理时会一起参考")
     }
 
     private func stopButton(_ recorder: Recorder) -> some View {
@@ -194,6 +286,8 @@ struct RecordingPanel: View {
         #endif
         // 每个重点只标在一段上：开始时间不晚于它的最后一段
         let starred = Set(detail.bookmarks.compactMap { mark in recorder.liveLines.last(where: { $0.start <= mark.time })?.id })
+        // 截好的画面插在当下的位置（选了「插在实时逐字稿里」，design §83.4）
+        let placement = ScreenPlacement.place(detail.screens, starts: recorder.liveLines.map(\.start))
         return ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 8) {
@@ -201,10 +295,14 @@ struct RecordingPanel: View {
                         Text(AppSettings.liveTranscription ? "开始说话后，逐字稿会实时出现在这里。" : "实时逐字稿已在设置中关闭，录音结束后会正式转录。")
                             .foregroundStyle(.secondary)
                     }
-                    ForEach(recorder.liveLines) { line in
+                    ForEach(Array(recorder.liveLines.enumerated()), id: \.element.id) { index, line in
+                        if let screens = placement.before[index] {
+                            ForEach(screens) { ScreenRow(screen: $0, compact: true) }
+                        }
                         LiveTranscriptLineView(line: line, starred: starred.contains(line.id))
                         .id(line.id)
                     }
+                    ForEach(placement.trailing) { ScreenRow(screen: $0, compact: true) }
                     // 还没定稿的文字一直在变，只让这一行重算，不拖着整份实时逐字稿（design §21.12）
                     Isolated {
                         if !recorder.volatileText.isEmpty {
@@ -226,18 +324,26 @@ struct RecordingPanel: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             // 用户往回看时不要自动滚动（R2.2）：看滚动的位置。往上卷（内容没有变短）就不跟了，回到底部再跟。
-            // 不用「底部的标记出现／消失」改状态：那是在排版途中改，可能让排版一直重来（design §25）
-            .onScrollGeometryChange(for: LivePosition.self) { geometry in
-                LivePosition(offset: geometry.contentOffset.y, content: geometry.contentSize.height,
-                             bottom: geometry.visibleRect.maxY)
-            } action: { old, new in
-                if new.bottom >= new.content - 40 {
-                    if !followLatest { followLatest = true }
-                } else if new.offset < old.offset - 1 && new.content >= old.content {
-                    if followLatest { followLatest = false }
-                }
+            // 位置每一点变化都在排版途中算，只有「跟不跟」变了才触发动作，状态等这一轮排版结束再改：
+            // 每次都触发、当下改状态，长逐字稿的排版会一直重来，AppKit 丢例外整个 app 结束（design §25.4）
+            .onScrollGeometryChange(for: Bool.self) { geometry in
+                #if DEBUG
+                DebugMetrics.bump("liveScrollTransform")
+                #endif
+                return liveFollow.update(offset: geometry.contentOffset.y, content: geometry.contentSize.height,
+                                         bottom: geometry.visibleRect.maxY)
+            } action: { _, follow in
+                #if DEBUG
+                DebugMetrics.bump("liveScrollAction")
+                #endif
+                DispatchQueue.main.async { if followLatest != follow { followLatest = follow } }
             }
             .onChange(of: recorder.liveLines) { _, _ in
+                guard followLatest else { return }
+                if reduceMotion { proxy.scrollTo("bottom", anchor: .bottom) }
+                else { withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo("bottom", anchor: .bottom) } }
+            }
+            .onChange(of: detail.screens.count) { _, _ in
                 guard followLatest else { return }
                 if reduceMotion { proxy.scrollTo("bottom", anchor: .bottom) }
                 else { withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo("bottom", anchor: .bottom) } }
@@ -246,6 +352,7 @@ struct RecordingPanel: View {
                 if !followLatest {
                     Button("回到最新", systemImage: "arrow.down") {
                         proxy.scrollTo("bottom", anchor: .bottom)
+                        liveFollow.following = true
                         followLatest = true
                     }
                     .padding(12)
@@ -393,11 +500,22 @@ struct LiveTranscriptLineView: View {
     }
 }
 
-/// 实时逐字稿滚动的位置：卷了多少、内容多高、看得到的底部在哪
-struct LivePosition: Equatable {
-    var offset: CGFloat
-    var content: CGFloat
-    var bottom: CGFloat
+/// 实时逐字稿要不要跟着最新（R2.2、design §25）：滚动的位置一变就算一次，记着上一次的位置；
+/// 不是 @Observable，在排版途中改它不会让画面重算
+final class LiveFollow {
+    var following = true
+    private var last: (offset: CGFloat, content: CGFloat)?
+
+    /// offset 卷了多少、content 内容多高、bottom 看得到的底部在哪
+    func update(offset: CGFloat, content: CGFloat, bottom: CGFloat) -> Bool {
+        defer { last = (offset, content) }
+        if bottom >= content - 40 {
+            following = true
+        } else if let last, offset < last.offset - 1, content >= last.content {
+            following = false
+        }
+        return following
+    }
 }
 
 /// 录音的经过时间：在自己的 body 里读，整秒变了只重算这一个 Text（design §25）
@@ -439,6 +557,11 @@ struct MicrophoneMenu: View {
         let monitor = MicrophoneMonitor.shared
         let current = recorder.micDevice
         Menu {
+            // 单独暂停麦克风、电脑声音照录（design §90、R116）
+            if recorder.canPauseMic {
+                Button(recorder.micPaused ? "继续录麦克风" : "暂停麦克风（只录电脑声音）") { recorder.setMicPaused(!recorder.micPaused) }
+                Divider()
+            }
             Button {
                 model.switchMicrophone("")
             } label: {
@@ -458,5 +581,116 @@ struct MicrophoneMenu: View {
         .menuStyle(.borderlessButton)
         .help(current.map { String(localized: "正在用「\($0.name)」收音，点一下可以换") } ?? String(localized: "点一下可以换麦克风"))
         .accessibilityLabel(String(localized: "麦克风：\(current?.name ?? "")"))
+    }
+}
+
+// MARK: - 定时停止（design §84、R110）
+
+/// 定时停止的菜单内容：录音画面、「文件」菜单、菜单列的小窗口共用
+struct StopTimerMenuItems: View {
+    let model: AppModel
+    /// 「指定时间…」要先打开主窗口（从菜单列、「文件」菜单）；录音画面本来就在主窗口里，不用（也不抢前景）
+    var opensWindow = true
+
+    var body: some View {
+        let recorder = model.recorder
+        if let stopAt = recorder.stopAt {
+            Text("\(StopTimer.label(stopAt)) 自动停止录音")
+            Divider()
+        }
+        ForEach(StopTimer.presets, id: \.minutes) { preset in
+            Button(preset.title) { model.setStopTimer(minutes: preset.minutes) }
+        }
+        Button("指定时间…") {
+            if opensWindow { model.openStopTimerSheet() } else { model.showStopTimerSheet = true }
+        }
+        if recorder.stopAt != nil {
+            Divider()
+            Button("取消定时停止") { model.setStopTimer(nil) }
+        }
+    }
+}
+
+/// 录音画面计时旁边的菜单：没设置时写「定时停止」，设置了写「15:30 停止」；放不下时只留图标（说明在滑过提示）
+struct StopTimerMenu: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            menu.labelStyle(.titleAndIcon)
+            menu.labelStyle(.iconOnly)
+        }
+    }
+
+    private var menu: some View {
+        let stopAt = model.recorder.stopAt
+        return Menu {
+            StopTimerMenuItems(model: model, opensWindow: false)
+        } label: {
+            Label {
+                if let stopAt { Text("\(StopTimer.label(stopAt)) 停止") } else { Text("定时停止") }
+            } icon: {
+                Image(systemName: "timer")
+            }
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize()
+        .help(stopAt.map { String(localized: "\(StopTimer.label($0)) 自动停止录音（还有 \(StopTimer.remaining($0))），点一下可以改或取消") }
+              ?? String(localized: "时间到自动停止录音并转录"))
+        .accessibilityLabel(stopAt.map { String(localized: "\(StopTimer.label($0)) 自动停止录音") } ?? String(localized: "定时停止"))
+    }
+}
+
+/// 「指定时间…」：输入几点几分（共用的弹窗，design §80）
+struct StopTimerSheet: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    @State private var text = ""
+
+    var body: some View {
+        let time = StopTimer.parse(text)
+        VStack(alignment: .leading, spacing: 18) {
+            // 说明行写还有多久，跟着时间走
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                SheetHeader(title: String(localized: "定时停止录音"), subtitle: hint(time, now: context.date))
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                SheetFieldLabel(String(localized: "停止的时间"))
+                SheetTextField(placeholder: "15:30", text: $text, focusOnAppear: true) { if let time { save(time) } }
+            }
+            HStack(spacing: 10) {
+                Spacer()
+                Button("取消") { dismiss() }
+                    .buttonStyle(SheetPillButtonStyle(.secondary))
+                    .keyboardShortcut(.cancelAction)
+                // 「设置」在别处是名词（Settings），这里是动词
+                Button(MeetingLanguage.ui(zh: "设置", en: "Set")) { if let time { save(time) } }
+                    .buttonStyle(SheetPillButtonStyle(.primary))
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(time == nil)
+            }
+        }
+        .sheetChrome()
+        .onAppear { text = model.recorder.stopAt.map { StopTimer.clock($0) } ?? StopTimer.defaultTime() }
+        // 弹窗开着时录音停了（按了停止、时间到）：不用设了
+        .onChange(of: model.recorder.isRecording) { _, recording in if !recording { dismiss() } }
+    }
+
+    /// 说明行：几点停、还有多久；格式不对时说要怎么写
+    private func hint(_ time: (hour: Int, minute: Int)?, now: Date) -> String {
+        guard let time else {
+            return text.trimmingCharacters(in: .whitespaces).isEmpty
+                ? String(localized: "输入几点几分，到时间自动停止录音并转录。") : String(localized: "请输入像 15:30 的时间。")
+        }
+        let date = StopTimer.next(hour: time.hour, minute: time.minute, after: now)
+        let clock = StopTimer.clock(date), remaining = StopTimer.remaining(date, now: now)
+        return Calendar.current.isDate(date, inSameDayAs: now)
+            ? String(localized: "今天 \(clock) 自动停止录音并转录（\(remaining)后）。")
+            : String(localized: "明天 \(clock) 自动停止录音并转录（\(remaining)后）。")
+    }
+
+    private func save(_ time: (hour: Int, minute: Int)) {
+        model.setStopTimer(StopTimer.next(hour: time.hour, minute: time.minute, after: Date()))
+        dismiss()
     }
 }

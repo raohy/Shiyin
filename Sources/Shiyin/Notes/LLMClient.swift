@@ -25,6 +25,16 @@ enum LLMProvider: String, CaseIterable, Identifiable {
     case claude, codex, agy, anthropic, openai, gemini, openaiCompatible, enterprise, none
     var id: String { rawValue }
 
+    /// 整理时送会议中的画面的图片本身（design §83.5、D188）：OpenAI 兼容 API 看设置（很多本机模型不能看图），企业服务器先只送文字
+    @MainActor
+    var sendsScreenImages: Bool {
+        switch self {
+        case .claude, .codex, .anthropic, .openai, .gemini: true
+        case .openaiCompatible: AppSettings.compatibleSendsImages
+        case .agy, .enterprise, .none: false
+        }
+    }
+
     var label: String {
         switch self {
         case .claude: return String(localized: "Claude（claude CLI）")
@@ -300,8 +310,8 @@ extension Error {
 /// 一种整理工具的调用方式（design §19.1、D22）。每种整理工具一个实作，放在 Notes/Backends/
 @MainActor
 protocol LLMBackend {
-    /// 回传符合 format.schema 的 JSON
-    func generateJSON(system: String, prompt: String, format: LLMClient.OutputFormat,
+    /// 回传符合 format.schema 的 JSON；images 是会议中的画面（design §83.5），不支持看图的整理工具不会收到
+    func generateJSON(system: String, prompt: String, format: LLMClient.OutputFormat, images: [LLMImage],
                       onStart: (Subprocess) -> Void) async throws -> Data
     /// 可用的模型，给设置页选；不支持或失败回空数组
     func listModels() async -> [String]
@@ -357,21 +367,28 @@ enum LLMClient {
     }
 
     static func generate(provider: LLMProvider, model: String, thinkingEffort: ThinkingEffort = .auto,
-                         system: String, prompt: String, onStart: (Subprocess) -> Void) async throws -> MeetingNotes {
+                         system: String, prompt: String, images: [LLMImage] = [],
+                         onStart: (Subprocess) -> Void) async throws -> MeetingNotes {
         let data = try await generateJSON(provider: provider, model: model, thinkingEffort: thinkingEffort,
-                                          system: system, prompt: prompt, format: .meetingNotes, onStart: onStart)
+                                          system: system, prompt: prompt, format: .meetingNotes, images: images, onStart: onStart)
         do { return try JSONDecoder().decode(MeetingNotes.self, from: data) }
         catch { throw LLMError.badOutput(error.localizedDescription + provider.badOutputHint) }
     }
 
     /// 回传符合 format.schema 的 JSON
     static func generateJSON(provider: LLMProvider, model: String, thinkingEffort: ThinkingEffort = .auto,
-                             system: String, prompt: String, format: OutputFormat,
+                             system: String, prompt: String, format: OutputFormat, images: [LLMImage] = [],
                              onStart: (Subprocess) -> Void) async throws -> Data {
         guard let backend = provider.backend(model: model, thinkingEffort: thinkingEffort) else {
             throw LLMError.failed(String(localized: "整理工具设置为「不整理」"))
         }
-        return try await backend.generateJSON(system: system, prompt: prompt, format: format, onStart: onStart)
+        do {
+            return try await backend.generateJSON(system: system, prompt: prompt, format: format, images: images, onStart: onStart)
+        } catch let error as LLMError where !images.isEmpty && error.rejectsImages {
+            // 模型不能看图（design §83.5）：同一次整理改成只送文字，画面识别出的文字照样在提示词里
+            log.info("model rejected images, retrying with text only")
+            return try await backend.generateJSON(system: system, prompt: prompt, format: format, images: [], onStart: onStart)
+        }
     }
 
     /// 列出可用的模型，给设置页选（失败就回空数组）

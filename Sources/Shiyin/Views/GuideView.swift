@@ -85,6 +85,8 @@ struct GuideView: View {
                 // 录音岛（design §57、R81.10）
                 GuideBullet(String(localized: "录音中屏幕上方正中间会出现录音岛（有浏海的 Mac 接在浏海两侧），显示录了多久、音量和收音提醒；鼠标移上去可以暂停、标记重点、停止并转录，不用切回拾音。全屏幕开会、换桌面都看得到，分享画面时对方看不到。不想要的话到「设置 → 录音」关掉「在屏幕上方显示录音岛」。"))
                 GuideBullet(String(localized: "开 Zoom、Teams、Google Meet 等在线会议时，拾音会提醒你开始录音（打开录音岛时提醒出现在岛上）；会议好像结束时提醒停止。不想被某个 app 提醒，在提醒上按「不要再提醒」。"))
+                // 定时停止（design §84、R110）
+                GuideBullet(String(localized: "录一场不会一直守着的在线分享、讲座时，按录音画面计时旁边的「定时停止」，选 1 小时后、2 小时后或「指定时间…」（例如 16:00），时间到拾音会自己停止并转录，暂停也照算。菜单列的拾音图标、「文件」菜单也可以设置或取消。"))
                 GuideBullet(String(localized: "遇到问题，可以从「辅助说明」菜单选「反馈问题…」，会附上版本和环境（不含会议内容）。"))
             }
 
@@ -154,6 +156,7 @@ struct GuideView: View {
                     shortcut(String(localized: "⌘1～⌘3"), String(localized: "切换记录、逐字稿、提问"))
                     shortcut("⌘+ / ⌘−", String(localized: "放大、缩小会议内容的文字（⌘0 回到标准大小）"))
                     shortcut("⌘F", String(localized: "搜索逐字稿（在「逐字稿」）"))
+                    shortcut("⌘G / ⇧⌘G", String(localized: "搜索逐字稿时跳到下一个、上一个（也可以按 Return、⇧Return）"))
                     shortcut("⌘,", String(localized: "设置"))
                     shortcut("⌘?", String(localized: "打开这份说明"))
                 }

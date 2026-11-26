@@ -19,17 +19,17 @@ struct EnterpriseAPI: LLMBackend {
                                    name: String(localized: "公司的服务器"), plainServerErrors: true, session: EnterpriseServer.session)
     }
 
-    func generateJSON(system: String, prompt: String, format: LLMClient.OutputFormat,
+    func generateJSON(system: String, prompt: String, format: LLMClient.OutputFormat, images: [LLMImage],
                       onStart: (Subprocess) -> Void) async throws -> Data {
         guard EnterpriseServer.shared.hasAccount else { throw LLMError.notConfigured(SummarizerProblem.enterpriseSignedOut.message) }
         do {
             do {
-                return try await inner.generateJSON(system: system, prompt: prompt, format: format, onStart: onStart)
+                return try await inner.generateJSON(system: system, prompt: prompt, format: format, images: [], onStart: onStart)
             } catch LLMError.rejected {
                 // access token 被撤销或过期（401、403）：换一次 token 再送；换不到就是登录失效、账号被禁用（R49.4）
                 EnterpriseServer.shared.invalidateAccess()
                 _ = try await EnterpriseServer.shared.validAccessToken()
-                return try await inner.generateJSON(system: system, prompt: prompt, format: format, onStart: onStart)
+                return try await inner.generateJSON(system: system, prompt: prompt, format: format, images: [], onStart: onStart)
             }
         } catch let failure as EnterpriseServer.Failure {
             // 登录失效、账号被禁用：设置问题，暂停自动整理到重新登录（R51.3）

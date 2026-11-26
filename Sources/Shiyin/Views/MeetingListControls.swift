@@ -103,7 +103,7 @@ struct MeetingListHeader: View {
 
     private var title: String {
         // 下面只放文件夹以外的会议时叫「其他会议」（R101.6）
-        let scope = model.folderFilter
+        let scope = model.folderFilter.map { model.folderName($0) }
             ?? (model.listShowsOthersOnly ? String(localized: "其他会议") : String(localized: "所有会议"))
         let grouping = model.effectiveGrouping
         return grouping == .none ? scope : scope + "・" + grouping.label

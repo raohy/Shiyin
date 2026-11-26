@@ -3,7 +3,7 @@ import Foundation
 /// 重命名的弹窗要改的东西（R102、design §76）
 enum RenameTarget: Identifiable, Equatable {
     case meeting(Int64)
-    case folder(String)
+    case folder(Int64)
     /// 新文件夹：建立后把这几场会议移进去
     case newFolder([Int64])
     case person(Int64)
@@ -19,7 +19,7 @@ extension AppModel {
         case .meeting(let id):
             guard let meeting = (meetings + trash).first(where: { $0.id == id })?.meeting ?? (try? db.meeting(id)) else { return "" }
             return meeting.title.isEmpty ? meeting.displayTitle : meeting.title
-        case .folder(let name): return name
+        case .folder(let id): return folderName(id)
         case .newFolder: return ""
         case .person(let id):
             // 人物总览只在打开过人物列表后才有；没有时从数据库读
@@ -33,8 +33,8 @@ extension AppModel {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { return nil }
         switch target {
-        case .folder(let old):
-            return name != old && folders.contains { $0.name == name } ? name : nil
+        case .folder(let id):
+            return folders.contains { $0.name == name && $0.id != id } ? name : nil
         case .newFolder:
             return folders.contains { $0.name == name } ? name : nil
         case .person(let id):
@@ -53,10 +53,10 @@ extension AppModel {
         case .meeting(let id):
             guard let meeting = try? db.meeting(id), name != currentName(for: target) else { return }
             perform { try db.updateInfo(id, title: name, date: meeting.meetingDate, participants: meeting.participants) }
-        case .folder(let old): renameFolder(old, to: name)
+        case .folder(let id): renameFolder(id, to: name)
         case .newFolder(let ids):
             // 「+」建的是空的文件夹（R104），从会议的菜单建的会把会议移进去
-            if ids.isEmpty { createFolder(name) } else { moveToFolder(ids, folder: name) }
+            if ids.isEmpty { createFolder(name) } else { moveToNewFolder(ids, name: name) }
         case .person(let id):
             renamePerson(id, to: name)
             // 改成已经有的名字时合并过去，选那个人

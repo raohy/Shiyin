@@ -57,12 +57,15 @@ enum DebugMetrics {
     }
 }
 
-/// 只在 DEBUG：量转录各阶段的内存（design §21.16）。背景线程每 50 毫秒读一次 phys_footprint，记下每个阶段的最大值
+/// 只在 DEBUG：量转录各阶段的内存（design §21.16）。背景线程每 50 毫秒读一次 phys_footprint，记下每个阶段的最大值；
+/// 也记每个阶段花的秒数（同一个阶段出现好几次时加起来）
 final class MemoryMeter: @unchecked Sendable {
     private let lock = NSLock()
     private var stage = "开始"   // l10n-skip
     private var order: [String] = []
     private var peaks: [String: UInt64] = [:]
+    private var seconds: [String: Double] = [:]
+    private var stageStarted = Date()
     private var running = true
     let baseline = MemoryMeter.footprint()
 
@@ -79,14 +82,28 @@ final class MemoryMeter: @unchecked Sendable {
         }
     }
 
-    func set(stage: String) { lock.withLock { self.stage = stage } }
+    func set(stage: String) {
+        lock.withLock {
+            guard stage != self.stage else { return }
+            closeStage()
+            self.stage = stage
+        }
+    }
 
-    /// 停止量测，回传各阶段的峰值（MB，依出现顺序）和整个程序到目前为止的峰值
+    /// 在锁里调用
+    private func closeStage() {
+        let now = Date()
+        seconds[stage, default: 0] += now.timeIntervalSince(stageStarted)
+        stageStarted = now
+    }
+
+    /// 停止量测，回传各阶段的峰值（MB，依出现顺序）、秒数和整个程序到目前为止的峰值
     func stop() -> [String: Any] {
-        lock.withLock { running = false }
+        lock.withLock { running = false; closeStage() }
         let mb = { (value: UInt64) in Double(value) / 1_048_576 }
         return lock.withLock {
-            ["baselineMB": mb(baseline), "stages": order.map { ["stage": $0, "peakMB": mb(peaks[$0] ?? 0)] },
+            ["baselineMB": mb(baseline),
+             "stages": order.map { ["stage": $0, "peakMB": mb(peaks[$0] ?? 0), "seconds": seconds[$0] ?? 0] },
              "peakMB": mb(peaks.values.max() ?? 0), "processPeakMB": mb(Self.lifetimePeak())]
         }
     }

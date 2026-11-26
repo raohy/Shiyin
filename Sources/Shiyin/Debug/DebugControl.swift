@@ -28,6 +28,9 @@ enum DebugControl {
         let model = AppModel.shared
         guard let name = args.first else { return }
         let id = args.count > 1 ? Int64(args[1]) : nil
+        // 命令照旧收文件夹的名字（R118、design §92.4），进来就换成 id；named 找不到是 nil，creating 找不到就建
+        func named(_ folder: String) -> Int64? { model.folders.first { $0.name == folder }?.id }
+        func creating(_ folder: String) -> Int64? { named(folder) ?? (try? model.db.createFolder(folder)) }
         switch name {
         case "coach": coachCommand(Array(args.dropFirst()))
         case "select": model.showTrash = false; model.selection = id
@@ -51,7 +54,8 @@ enum DebugControl {
         case "reload": model.reloadPeopleOverview(); model.reload()   // 直接改数据库之后重读
         // 文件夹自动归类（design §72）
         case "folderrule":   // folderrule <文件夹> <JSON|-> [apply]：JSON 是 {"keywords":[…],"people":[id…],"templateId":…}
-            var rule = FolderRule(folder: args[1])
+            guard let folderId = creating(args[1]) else { break }
+            var rule = FolderRule(folderId: folderId)
             if args[2] != "-", let data = args[2].data(using: .utf8),
                let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
                 rule.keywords = object["keywords"] as? [String] ?? []
@@ -59,9 +63,9 @@ enum DebugControl {
                 rule.templateId = object["templateId"] as? String
             }
             model.saveFolderRule(rule, applyNow: args.count > 3 && args[3] == "apply")
-        case "editfolderrule": model.editingFolderRule = args[1]   // 打开条件的编辑
+        case "editfolderrule": model.editingFolderRule = named(args[1])   // 打开条件的编辑
         case "autofile":
-            if let id, let folder = try? model.db.autoFile(id) { model.organized(id, folder: folder) }
+            if let id, let folder = try? model.db.autoFile(id) { model.organized(id, folderId: folder) }
         case "foldersuggest":   // foldersuggest <会议 id> <输出.json>
             if let id, let meeting = try? model.db.meeting(id) {
                 let s = model.folderSuggestion(for: meeting)
@@ -77,14 +81,14 @@ enum DebugControl {
         case "foldersuggestion":   // foldersuggestion accept|dismiss <会议 id>
             if let mid = Int64(args[2]), let meeting = try? model.db.meeting(mid) {
                 if args[1] == "accept", let s = model.folderSuggestion(for: meeting) {
-                    model.acceptFolderSuggestion(mid, folder: s.folder)
+                    model.acceptFolderSuggestion(mid, folderId: s.folderId)
                 } else if args[1] == "dismiss" {
                     model.dismissFolderSuggestion(mid)
                 }
             }
         // 每一种东西都能直接改、删（R100、design §74）
         case "renamemeetingui": if let id { model.requestRenameMeeting(id) }   // 等于侧栏右键「重命名…」、Return
-        case "folderdeleteui": model.confirmDeleteFolder = args[1]              // 等于文件夹的「删除文件夹…」、Delete，打开确认
+        case "folderdeleteui": model.confirmDeleteFolder = named(args[1])              // 等于文件夹的「删除文件夹…」、Delete，打开确认
         // 侧栏的收合（R101、design §75）
         case "sidebarsection": if args.count > 2 { model.setSection(args[1], expanded: args[2] == "on") }   // sidebarsection <folders|meetings|people|group:…> on|off
         case "sidebarexpand": if args.count > 2 { model.setRow(args[1], expanded: args[2] == "on") }     // sidebarexpand <folder:名称> on|off
@@ -121,13 +125,13 @@ enum DebugControl {
         case "floatclose": FloatingMenuController.shared.close()
         case "floatothers": FloatingMenuController.shared.ignoreOtherApps = args.count > 1 && args[1] == "off"   // floatothers off：点别的 app 不关菜单
         case "foldernew": if args.count > 1 { model.createFolder(args[1]) }   // 等于按「文件夹」标题的「+」建立（R104）
-        case "importinto": if args.count > 2 { model.importDropped([URL(fileURLWithPath: args[2])], into: args[1]) }   // 等于从 Finder 把文件拖到文件夹（R103.3）
+        case "importinto": if args.count > 2, let folder = creating(args[1]) { model.reload(); model.importDropped([URL(fileURLWithPath: args[2])], into: folder) }   // 等于从 Finder 把文件拖到文件夹（R103.3）
         // 重命名的弹窗（R102、design §76）：renameui <meeting|folder|person|bookmark|newfolder> <id、名称或会议 id,…>
         case "renameui":
             guard args.count > 2 else { break }
             switch args[1] {
             case "meeting": if let i = Int64(args[2]) { model.renameTarget = .meeting(i) }
-            case "folder": model.renameTarget = .folder(args[2])
+            case "folder": if let folder = named(args[2]) { model.renameTarget = .folder(folder) }
             case "person": if let i = Int64(args[2]) { model.renameTarget = .person(i) }
             case "bookmark": if let i = Int64(args[2]) { model.renameTarget = .bookmark(i) }
             case "newfolder": model.renameTarget = .newFolder(args[2].split(separator: ",").compactMap { Int64($0) })
@@ -272,6 +276,13 @@ enum DebugControl {
             let dismissed = Set(args[3].split(separator: ",").compactMap { Int($0) })
             model.submitReview(answers: Dictionary(uniqueKeysWithValues: answers.compactMap { k, v in Int(k).map { ($0, v) } }),
                                dismissed: dismissed)
+        // notesversion <会议 id> <版本 id|current>：等于在「版本记录」选那一版；usenotesversion：等于按「改用这一版」（design §89）
+        case "notesversion":
+            model.selection = id
+            let versionId = args.count > 2 ? Int64(args[2]) : nil
+            model.viewingNotes = versionId.flatMap { v in ((try? model.db.notesHistory(id ?? 0)) ?? []).first { $0.versionId == v } }
+        case "usenotesversion": model.useViewedNotesVersion()
+        case "morereview": model.selection = id; model.findMoreReview()   // morereview <会议 id>：等于按「再找不确定的地方」（design §88）
         case "replace":
             model.selection = id
             let result = model.replace(find: args[2], with: args[3], addToGlossary: args[4] == "1")
@@ -314,7 +325,10 @@ enum DebugControl {
             switch current {
             case .start(let app): text = "start:\(app.bundleID)"
             case .stop(let app): text = "stop:\(app.bundleID)"
-            case nil: text = ""
+            case nil:
+                // 会议的提醒以外，开着的是定时停止的倒数（R110.3）
+                let stopTimer = RecordingIsland.isEnabled ? RecordingIsland.shared.state.prompt != nil : MeetingPromptPanel.shared.showsStopTimer
+                text = stopTimer ? "stoptimer" : ""
             }
             let actions = RecordingIsland.isEnabled ? (RecordingIsland.shared.state.prompt?.actions.map(\.id) ?? []).sorted()
                 : MeetingPromptPanel.shared.actions.keys.sorted()
@@ -460,7 +474,19 @@ enum DebugControl {
             guard let textView = notesTextView() else { break }
             textView.setSelectedRange(NSRange(location: (textView.string as NSString).length, length: 0))
             textView.insertText(args[1], replacementRange: textView.selectedRange())
+        case "topichover": model.debugTopicHover = args.count > 1 ? Int(args[1]) : nil   // topichover <第几段|off>：当成滑过议题带的那一段（design §87）
         case "notesvalue": write(["found": notesTextView() != nil, "text": notesTextView()?.string ?? ""], to: args[1])
+        // fieldtype <提示字> <文字>：提示字相符的单行输入框（例如「搜索逐字稿」）换成这段文字。走字段编辑器的 insertText，
+        // 不经过输入法（逐字稿搜索的上一个、下一个，design §85）
+        case "fieldtype":
+            func find(_ view: NSView) -> NSTextField? {
+                if let field = view as? NSTextField, field.isEditable, field.placeholderString == args[1] { return field }
+                return view.subviews.lazy.compactMap(find).first
+            }
+            guard args.count > 2, let field = NSApp.windows.lazy.filter(\.isVisible).compactMap({ $0.contentView.flatMap(find) }).first,
+                  field.window?.makeFirstResponder(field) == true, let editor = field.currentEditor() as? NSTextView else { break }
+            editor.selectAll(nil)
+            editor.insertText(args[2], replacementRange: editor.selectedRange())
         // press <标签> [第几个，从 0 开始] [结果.json]：在 app 内走辅助功能的组件树，按下标签相符的按钮。
         // 跟从外面用 AX 按的是同一条路，屏幕上锁、窗口在别的桌面时也能用
         case "metrics":   // metrics <输出.json> [reset]：性能计数（design §21.12）；加 reset 读完归零
@@ -581,6 +607,38 @@ enum DebugControl {
                     scroll.reflectScrolledClipView(scroll.contentView)
                 }
             }
+        case "micpause": model.recorder.setMicPaused(args.count > 1 && args[1] == "on")   // micpause on|off：等于按录音画面的麦克风图标（design §90）
+        case "livestress":   // livestress <秒> <每秒几行>：录音中一直塞长短不一（4～300 字）的假实时文字、偶尔一次好几行，未定稿的字每秒变 20 次，偶尔往上卷再回到底部（design §25）
+            let seconds = Double(args[1]) ?? 60, perSecond = max(Double(args.count > 2 ? args[2] : "") ?? 3, 0.5)
+            let recorder = model.recorder
+            Task { @MainActor in
+                let words = Array("今天的会议先确认上周的进度然后讨论下一季的预算分配和人力安排还有新产品的上市时间表")
+                func sentence() -> String {
+                    let length = Bool.random() ? Int.random(in: 4...30) : Int.random(in: 30...300)
+                    return String((0..<length).map { _ in words.randomElement()! })
+                }
+                let start = Date()
+                var nextLine = Date(), nextScroll = Date().addingTimeInterval(7), volatile = ""
+                while Date().timeIntervalSince(start) < seconds && recorder.isRecording {
+                    try? await Task.sleep(for: .milliseconds(50))
+                    if Date() >= nextLine {
+                        for _ in 0..<(Int.random(in: 0..<6) == 0 ? Int.random(in: 2...5) : 1) {
+                            recorder.injectLive(final: volatile + sentence(), volatile: "")
+                        }
+                        volatile = ""
+                        nextLine = Date().addingTimeInterval(1 / perSecond)
+                    } else {
+                        volatile += String((0..<Int.random(in: 1...8)).map { _ in words.randomElement()! })
+                        recorder.injectLive(final: nil, volatile: volatile)
+                    }
+                    if Date() >= nextScroll {   // 往上卷一点，2 秒后回到底部（同「回到最新」前用户自己卷回去）
+                        Self.handle(["livescroll", String(Double.random(in: 0.3...0.95))])
+                        try? await Task.sleep(for: .seconds(2))
+                        Self.handle(["livescroll", "1"])
+                        nextScroll = Date().addingTimeInterval(Double.random(in: 3...9))
+                    }
+                }
+            }
         case "axdump":   // axdump <输出.txt>：倒出辅助功能的组件树（角色、标签），找 press 要用的标签
             var lines: [String] = []
             func dump(_ element: NSAccessibilityProtocol, depth: Int) {
@@ -647,6 +705,16 @@ enum DebugControl {
                         NSApp.postEvent(event, atStart: false)
                     }
                 }
+            case "doubleq":
+                // 双击排进事件队列（clickCount 1、2）：经过 app 的事件监看（逐字稿双击进编辑，design §79）
+                for clicks in [1, 2] {
+                    for (type, pressure) in [(NSEvent.EventType.leftMouseDown, Float(1)), (.leftMouseUp, 0)] {
+                        if let event = NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                          windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: clicks, pressure: pressure) {
+                            NSApp.postEvent(event, atStart: false)
+                        }
+                    }
+                }
             case "clickq", "clickqcmd", "clickqshift":
                 // 按下、放开都排进事件队列，同真的点一下：经过手势识别、NSApp.currentEvent 是这一下，
                 // 表格按下后自己从队列拿放开（直接 sendEvent 的话这些都不一样，2026-11-17 验侧栏点击卡住时发现）
@@ -701,11 +769,25 @@ enum DebugControl {
         case "appearance":   // appearance light|dark|system：只改这个 app 的外观（巡检浅色、深色用，不动系统设置）
             NSApp.appearance = args[1] == "light" ? NSAppearance(named: .aqua) : args[1] == "dark" ? NSAppearance(named: .darkAqua) : nil
         case "capturemenu": captureNextMenu(to: args[1])   // capturemenu <输出.json>：接下来打开的菜单写出项目后关掉（配合外面送的真的鼠标事件）
-        // keyat <return|delete|escape|f2> <窗口 id 或编号>：按键直接交给那个窗口（给第一回应者，同真的按键）
+        // keyat [shift+|cmd+…]<return|delete|escape|f2|…|g> <窗口 id 或编号>：按键直接交给那个窗口（给第一回应者，同真的按键）
         case "keyat":
             guard args.count > 2, let window = NSApp.windows.first(where: { $0.isVisible && ($0.identifier?.rawValue == args[2] || "\($0.windowNumber)" == args[2]) })
             else { break }
-            let (code, chars): (UInt16, String) = switch args[1] {
+            // 修饰键写在前面：shift+return、cmd+g、cmd+shift+g（逐字稿搜索的上一个、下一个，design §85）
+            var keyName = Substring(args[1])
+            var flags: NSEvent.ModifierFlags = []
+            while let plus = keyName.firstIndex(of: "+"), plus != keyName.startIndex {
+                switch keyName[..<plus] {
+                case "shift": flags.insert(.shift)
+                case "cmd": flags.insert(.command)
+                case "option": flags.insert(.option)
+                case "ctrl": flags.insert(.control)
+                default: break
+                }
+                keyName = keyName[keyName.index(after: plus)...]
+            }
+            let (code, chars): (UInt16, String) = switch keyName {
+            case "g": (5, flags.contains(.shift) ? "G" : "g")   // 真的 ⇧⌘G 送的字符是大写
             case "delete": (51, "\u{7f}")
             case "space": (49, " ")
             case "escape": (53, "\u{1b}")
@@ -716,13 +798,34 @@ enum DebugControl {
             case "left": (123, String(UnicodeScalar(NSLeftArrowFunctionKey)!))
             default: (36, "\r")
             }
-            // 第四个参数 app：走 NSApp.sendEvent（会经过 app 的事件监看，自己画的菜单的键盘靠它）
+            // 第四个参数 app：走 NSApp.sendEvent（会经过 app 的事件监看，自己画的菜单的键盘靠它）；
+            // queue：排进事件队列，NSApp.currentEvent 是这一下（同 mouseat clickq；onSubmit 看 ⇧ 要这个）；
+            // equiv：当成快捷键交给窗口（performKeyEquivalent，⌘G 这类；背景的 app 没有 key window，排进队列也收不到）
             let throughApp = args.count > 3 && args[3] == "app"
+            let queued = args.count > 3 && args[3] == "queue"
+            let equivalent = args.count > 3 && args[3] == "equiv"
+            // equivcg：同 equiv，但事件由 CGEvent 做（字符照目前的键盘配置和修饰键转出来，同实体按键）
+            if args.count > 3, args[3] == "equivcg" {
+                if let cg = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(code), keyDown: true) {
+                    var cgFlags: CGEventFlags = []
+                    if flags.contains(.command) { cgFlags.insert(.maskCommand) }
+                    if flags.contains(.shift) { cgFlags.insert(.maskShift) }
+                    if flags.contains(.option) { cgFlags.insert(.maskAlternate) }
+                    if flags.contains(.control) { cgFlags.insert(.maskControl) }
+                    cg.flags = cgFlags
+                    if let event = NSEvent(cgEvent: cg) {
+                        log.info("keyat equivcg chars=\(event.characters ?? "", privacy: .public) ignoring=\(event.charactersIgnoringModifiers ?? "", privacy: .public)")
+                        _ = window.performKeyEquivalent(with: event)
+                    }
+                }
+                break
+            }
             for type in [NSEvent.EventType.keyDown, .keyUp] {
-                if let event = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                if let event = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
                                                 windowNumber: window.windowNumber, context: nil, characters: chars, charactersIgnoringModifiers: chars,
                                                 isARepeat: false, keyCode: code) {
-                    if throughApp { NSApp.sendEvent(event) } else { window.sendEvent(event) }
+                    if equivalent { if type == .keyDown { _ = window.performKeyEquivalent(with: event) } }
+                    else if queued { NSApp.postEvent(event, atStart: false) } else if throughApp { NSApp.sendEvent(event) } else { window.sendEvent(event) }
                 }
             }
         // pressbutton <按钮的字> [窗口编号]：按 AppKit 的按钮（确认对话框的 NSAlert 在桌面层时 AX 看不到、clickat 点不到）
@@ -736,6 +839,8 @@ enum DebugControl {
         case "bookmark": model.addBookmark(at: Double(args[2]) ?? 0, meetingId: id)
         case "addterm": model.addTerms(args[1].replacingOccurrences(of: "\\n", with: "\n"))   // 一次好几个（R94.1）：「\n」当换行
         case "dismissterm": model.dismissGlossarySuggestion(args[1])
+        case "glossaryexport": model.exportGlossary(to: URL(fileURLWithPath: args[1]))   // 词汇表导出、导入（R117），不开面板
+        case "glossaryimport": model.importGlossary(from: URL(fileURLWithPath: args[1]))
         case "record":
             switch args[1] {
             case "start": model.startRecording()
@@ -746,12 +851,16 @@ enum DebugControl {
         case "importsheet": model.requestImport(args.dropFirst().map { URL(fileURLWithPath: $0) })   // 只打开导入对话框
         case "recordstall":   // recordstall <秒数|off> [声道]：模拟录音的音源停止送资料（design §20.2）
             model.recorder.simulateStall(channel: args.count > 2 ? Int(args[2]) ?? 0 : 0, seconds: args[1] == "off" ? nil : Double(args[1]) ?? 5)
+        case "recordzero":   // recordzero：麦克风那一声道照常送资料但全是 0，重新连接才恢复（看门狗看不到，靠全是 0 的重新连接）
+            model.recorder.simulateZeros()
         case "recordinterrupt":   // recordinterrupt [声道]：等于音源发现设备变了，Recorder 会重新开始这个音源
             model.recorder.simulateInterruption(channel: args.count > 1 ? Int(args[1]) ?? 0 : 0)
         case "recordflap":   // recordflap <次数> [秒数]：麦克风接下来几次开始收音后都说设备变了，每次重新开始花几秒（design §50.4）
             model.recorder.simulateFlapping(times: Int(args[1]) ?? 0, seconds: args.count > 2 ? Double(args[2]) ?? 0 : 0)
         case "recordlang":   // recordlang <语言代码>：录音中换会议语言（等于按「改回」；zh、en、ja、yue、ko…）
             if let language = MeetingLanguage(rawValue: args[1]) { model.recorder.switchLanguage(to: language) }
+        case "stoptimer":   // stoptimer <秒数|off>：从现在起几秒后定时停止（design §84）
+            model.setStopTimer(args.count > 1 && args[1] != "off" ? Date().addingTimeInterval(Double(args[1]) ?? 0) : nil)
         case "record-sim":
             // record-sim <音档> <倍速> <both: 1/0/2>：2 是双声道、电脑声音那一声道全是 0（design §51.1）
             let channels = args.count > 3 ? args[3] : "0"
@@ -822,6 +931,22 @@ enum DebugControl {
         // docread <文件> <zh|en|ja> <输出.json>（只读出文字，不写数据库）；docbanner <会议 id> dismiss|resummarize（文档有变动的提示条）
         case "adddoc": if let id { model.addDocuments(args.dropFirst(2).map { URL(fileURLWithPath: $0) }, to: id) }
         case "drop": model.requestImport(args.dropFirst().map { URL(fileURLWithPath: $0) })
+        // 会议中的画面（design §83.8）：screenadd <图档> [秒数]：同粘贴（录音中用当下时间；给秒数时加到选中的会议的那个时间）
+        case "screenadd":
+            guard args.count > 1, let image = ScreenImages.load(URL(fileURLWithPath: args[1])) else { break }
+            if args.count > 2, let seconds = Double(args[2]), let id = model.selection { model.addScreens([image], at: seconds, to: id) }
+            else { model.addScreensHere([image]) }
+        case "screenshot": GlobalHotKey.shared.fireScreenshot()   // 同按 ⌃⌥⌘S
+        case "screenmove": if args.count > 2, let screen = Int64(args[1]), let seconds = Double(args[2]) { model.moveScreen(screen, to: seconds) }
+        case "screendelete": if args.count > 1, let screen = Int64(args[1]) { model.deleteScreen(screen) }
+        case "screenpreview":   // screenpreview <id>：放大（Quick Look）；screenpreview off 关掉
+            if args.count > 1, args[1] == "off" { model.screenPreview = nil }
+            else if args.count > 1, let screen = Int64(args[1]), let document = model.detail?.screens.first(where: { $0.id == screen }) {
+                model.previewScreen(document)
+            }
+        case "screenmenu":   // screenmenu <id> <项目>：菜单的某一项（改时间…、删除…会开弹窗）
+            if args.count > 2, let screen = Int64(args[1]), let document = model.detail?.screens.first(where: { $0.id == screen }),
+               let entry = model.screenMenu(document).first(where: { $0.title == args[2] }), case .action(let action) = entry.kind { action() }
         case "removedoc":
             if let docId = Int64(args[1]), let document = try? model.db.document(docId) { model.removeDocument(document) }
         case "docread":
@@ -951,10 +1076,15 @@ enum DebugControl {
         case "snapshot": snapshot(to: args[1], scheme: args.count > 2 ? args[2] : "light", target: args.count > 3 ? args[3] : "detail")
         case "filter": model.filter = args.count > 1 ? args[1] : ""
         // 文件夹（R9.2）：名称用「-」表示空的
-        case "folder": if let id { model.moveToFolder(id, folder: args[2] == "-" ? "" : args[2]) }
-        case "folderfilter": model.folderFilter = args.count > 1 && args[1] != "-" ? args[1] : nil
-        case "renamefolder": model.renameFolder(args[1], to: args[2])
-        case "deletefolder": model.deleteFolder(args[1])
+        case "folder":   // folder <会议 id> <文件夹名称|->：没有这个文件夹就建一个（同以前）
+            if let id {
+                if args[2] == "-" { model.moveToFolder(id, folderId: nil) }
+                else if let folder = named(args[2]) { model.moveToFolder(id, folderId: folder) }
+                else { model.moveToNewFolder([id], name: args[2]) }
+            }
+        case "folderfilter": model.folderFilter = args.count > 1 && args[1] != "-" ? named(args[1]) : nil
+        case "renamefolder": if let folder = named(args[1]) { model.renameFolder(folder, to: args[2]) }
+        case "deletefolder": if let folder = named(args[1]) { model.deleteFolder(folder) }
         // 更新（R10.6）
         case "setupdateurl": UserDefaults.standard.set(args.count > 1 && args[1] != "-" ? args[1] : nil, forKey: Updater.urlKey)
         case "checkupdate": Task { await model.updater.check(userInitiated: true) }
@@ -1054,7 +1184,7 @@ enum DebugControl {
         case "setkey": try? Keychain.set(args[1], args[2])          // setkey anthropic|openai <key>
         case "delkey": Keychain.delete(args[1])
         case "settings": model.openWindowById?(SettingsPage.windowID)
-        case "preview":   // preview <settings|onboarding [步骤]|import|rename> [front] [height=<点>]（import：导入对话框；rename：说话者的改名小窗口，design §26.2、§24.2）
+        case "preview":   // preview <settings|onboarding [步骤]|import|rename|stoptimer|menubar> [front] [height=<点>]（import：导入对话框；rename：说话者的改名小窗口，design §26.2、§24.2）
             // 设置窗口要 app 在前景才打得开；这里把画面放进桌面层的无边框窗口（被所有窗口盖住；
             // 屏幕外的窗口截不到），不抢前景，再用 screencapture -l 截（closewindow <settings|onboarding>-preview 关掉）。
             // preview detail：目前选中的会议页（量长会议的性能用，design §21.12：不在画面上的窗口 SwiftUI 不更新）
@@ -1082,7 +1212,7 @@ enum DebugControl {
             window.title = window.identifier!.rawValue
             window.isReleasedWhenClosed = false
             // editinfo、replace：会议页里自己打开的弹窗（编辑会议信息、用词修正，design §80），用目前选中的会议
-            if args.count > 1, ["import", "rename", "editinfo", "replace", "rediarize", "noteseditor"].contains(args[1]) {
+            if args.count > 1, ["import", "rename", "editinfo", "replace", "rediarize", "noteseditor", "stoptimer", "menubar"].contains(args[1]) {
                 window.identifier = NSUserInterfaceItemIdentifier("\(args[1])-preview")
                 window.title = window.identifier!.rawValue
                 let view: AnyView = switch args[1] {
@@ -1090,6 +1220,8 @@ enum DebugControl {
                 case "editinfo":
                     if let meeting = model.detail?.meeting { AnyView(EditInfoForm(meeting: meeting) {}.environment(model)) } else { AnyView(EmptyView()) }
                 case "replace": AnyView(ReplaceSheet(initialFind: "Lumeo").environment(model))
+                case "stoptimer": AnyView(StopTimerSheet().environment(model))   // 定时停止的「指定时间…」（design §84）
+                case "menubar": AnyView(MenuBarContent().environment(model).tint(.celadon))   // 菜单列的小窗口（snapshot 画不出里面的 Menu）
                 case "noteseditor":   // 编辑会议记录（记录标签页的「编辑」，R6.6）
                     if let notes = model.detail?.notes {
                         AnyView(NotesEditor(notes: .constant(notes)) { _ in }.frame(width: 900, height: 560).environment(model))
@@ -1189,10 +1321,10 @@ enum DebugControl {
             "splittingMeeting": model.applyingEdit ?? -1,
             "tab": model.tab.rawValue, "reviewExpanded": model.reviewExpanded, "userNotesExpanded": model.userNotesExpanded,
             "notesView": UserDefaults.standard.string(forKey: AppSettings.notesViewKey) ?? "list",
-            "folderRules": model.folderRules.map { ["folder": $0.folder, "keywords": $0.keywords, "people": $0.people,
+            "folderRules": model.folderRules.map { ["folder": model.folderName($0.folderId), "folderId": $0.folderId, "keywords": $0.keywords, "people": $0.people,
                                                     "templateId": $0.templateId ?? ""] as [String: Any] },
             "confirmRemovePerson": model.confirmRemovePerson ?? -1,
-            "confirmDeleteFolder": model.confirmDeleteFolder ?? "",
+            "confirmDeleteFolder": model.folderName(model.confirmDeleteFolder),
             "renameTarget": model.renameTarget?.id ?? "",
             "editingNoteItem": model.editingNoteItem.map { "\($0)" } ?? "",
             "sidebarCollapsed": model.sidebarCollapsed.sorted(), "sidebarExpanded": model.sidebarExpanded.sorted(),
@@ -1213,7 +1345,8 @@ enum DebugControl {
                 d.notes.map { MindMap.topicRanges(notes: $0, duration: max(model.player.duration, Double(d.meeting.durationSeconds ?? 0)),
                                                   untitled: MindMap.topicLabel(.interface)) }
             }.map { $0.map { ["branch": $0.branch, "title": $0.title, "start": $0.start, "end": $0.end] } } ?? [],
-            // 会议的参考文档（design §39.7）：选中中的会议
+            "topicHover": model.debugTopicHover ?? -1,   // 当成滑过的议题带那一段（design §87），没有是 -1
+            // 会议的参考文件（design §39.7）：选中中的会议
             "documents": (model.detail?.documents ?? []).map { d -> [String: Any] in
                 let use = model.detail?.documentUse[d.id ?? 0]
                 return ["id": d.id ?? 0, "name": d.name, "kind": d.kind, "file": d.file, "pages": d.pageTexts.count, "ocr": d.ocr,
@@ -1222,6 +1355,17 @@ enum DebugControl {
             },
             "readingDocuments": Dictionary(uniqueKeysWithValues: model.readingDocuments.map { (String($0.key), $0.value) }),
             "documentsChanged": model.documentsChanged.sorted(),
+            // 会议中的画面（design §83.8）：选中中的会议
+            "screens": (model.detail?.screens ?? []).map { s -> [String: Any] in
+                ["id": s.id ?? 0, "at": s.at ?? 0, "file": s.file, "reading": model.readingScreens.contains(s.id ?? 0),
+                 "chars": s.screenText.count, "text": String(s.screenText.prefix(80)),
+                 "exists": FileManager.default.fileExists(atPath: s.fileURL.path)]
+            },
+            "screensChanged": model.screensChanged.sorted(),
+            "screenshotProblem": model.screenshotProblem.map { "\($0)" } ?? "",
+            "screenPreview": model.screenPreview?.lastPathComponent ?? "",
+            "movingScreen": model.movingScreen ?? 0,
+            "screenshotHotKey": GlobalHotKey.shared.isScreenshotRegistered,
             // 选中的会议：说话者的名字、来源、建议、最像的几位认识的人（R33，「自动」名字的菜单）
             "speakers": (model.detail?.speakers ?? [:]).keys.sorted().map { idx -> [String: Any] in
                 ["idx": idx, "name": model.detail?.speakers[idx] ?? "", "source": model.detail?.speakerSources[idx] ?? "",
@@ -1232,7 +1376,7 @@ enum DebugControl {
             "environment": model.environment.items.map { ["name": $0.name, "ok": $0.ok, "detail": $0.detail, "fix": $0.fix] },
             "meetings": model.meetings.map { ["id": $0.id, "title": $0.meeting.displayTitle, "date": $0.meeting.meetingDate,
                                                "status": model.status($0).label, "audio": $0.meeting.audioFile,
-                                               "template": $0.meeting.templateId, "folder": $0.meeting.folder] },
+                                               "template": $0.meeting.templateId, "folder": model.folderName($0.meeting.folderId), "folderId": $0.meeting.folderId.map { $0 as Any } ?? NSNull()] },
             "queuedCount": model.queuedCount,
             "filteredCount": model.filteredMeetings.count,
             "menuBarSymbol": model.menuBarSymbol,
@@ -1287,7 +1431,7 @@ enum DebugControl {
                        "time": model.player.currentTime, "duration": model.player.duration, "rate": model.player.rate,
                        "mixing": model.player.isMixing,
                        "mix": ChannelMix.stats.withLock { ["frames": $0.frames, "sourcePeaks": $0.sourcePeaks, "mixedPeak": $0.mixedPeak] }],
-            "recorder": ["recording": model.recorder.isRecording, "paused": model.recorder.isPaused,
+            "recorder": ["recording": model.recorder.isRecording, "paused": model.recorder.isPaused, "micPaused": model.recorder.micPaused,
                          "meetingId": model.recorder.meetingId ?? -1, "elapsed": model.recorder.elapsed,
                          "micLevel": model.recorder.micLevel, "systemLevel": model.recorder.systemLevel,
                          "liveLines": model.recorder.liveLines.count, "volatile": model.recorder.volatileText,
@@ -1296,6 +1440,7 @@ enum DebugControl {
                          "permissionRestarts": model.recorder.permissionRestarts,   // 允许了权限而重新接上电脑声音（design §51.1）
                          "systemSilent": model.recorder.systemSilent,
                          "idle": model.recorder.idleInfo,   // 忘了停止录音（design §35）
+                         "stopTimer": model.recorder.stopTimerInfo,   // 定时停止（design §84）
                          "failure": model.recorder.failureMessage ?? "", "language": model.recorder.language.rawValue,
                          "languageSwitch": model.recorder.languageSwitch.map { "\($0.from.rawValue)→\($0.to.rawValue)" } ?? "",
                          "deviceWarning": model.recorder.deviceWarning ?? "",
@@ -1317,8 +1462,8 @@ enum DebugControl {
             "search": ["query": model.searchQuery, "results": model.searchResults.map { ["meeting": $0.meetingId, "kind": $0.kind.rawValue, "ref": $0.ref, "snippet": $0.snippet] }],
             "trash": model.trash.map { $0.id },
             "templates": model.templates.map { $0.id },
-            "folders": model.folders.map { ["name": $0.name, "count": $0.count] },
-            "folderFilter": model.folderFilter ?? "",
+            "folders": model.folders.map { ["name": $0.name, "count": $0.count, "id": $0.id] },
+            "folderFilter": model.folderName(model.folderFilter),
             "update": ["state": model.updater.state.label, "prompt": model.updater.prompt?.version ?? "",
                        "received": model.updater.progress?.received ?? -1, "total": model.updater.progress?.total ?? -1,
                        "progressText": model.updater.progress?.text ?? "",
@@ -1330,6 +1475,13 @@ enum DebugControl {
             "highlightSegment": model.highlightSegment ?? -1,
             "errorMessage": model.errorMessage ?? "",
             "noticeMessage": model.noticeMessage ?? "",
+            "reviewFinished": model.reviewFinished.sorted(),
+            // 版本记录（design §89）：选中中的会议，目前的在最前面；viewingNotesVersion 是正在看的那一版（-1 是目前的）
+            "notesHistory": model.selection.flatMap { try? model.db.notesHistory($0) }.map { $0.map { e -> [String: Any] in
+                ["versionId": e.versionId ?? -1, "templateId": e.templateId ?? "", "label": model.notesVersionLabel(e),
+                 "time": e.time ?? "", "title": e.notes.title]
+            } } ?? [],
+            "viewingNotesVersion": model.viewingNotes?.versionId ?? -1,   // 记录顶部可以显示「待确认都处理完了」的会议（design §88）
             // 窗口的最小尺寸（SwiftUI 依内容算的）：录音中卡住的调查用；sharing 是分享画面时藏不藏（0 none、1 readOnly，design §53）
             "windows": NSApp.windows.map { ["id": $0.identifier?.rawValue ?? "", "title": $0.title, "visible": $0.isVisible,
                                             "minWidth": $0.contentMinSize.width, "minHeight": $0.contentMinSize.height,
@@ -1690,10 +1842,10 @@ enum DebugControl {
             content = AnyView(VStack(alignment: .leading, spacing: 8) {
                 Text("文件夹").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                 FolderRow(name: "所有会议", count: model.meetings.count, symbol: "tray.full", selected: model.folderFilter == nil) {}
-                ForEach(model.folders, id: \.name) { folder in
-                    FolderRow(name: folder.name, count: folder.count, symbol: "folder", selected: model.folderFilter == folder.name) {}
+                ForEach(model.folders, id: \.id) { folder in
+                    FolderRow(name: folder.name, count: folder.count, symbol: "folder", selected: model.folderFilter == folder.id) {}
                 }
-                Text(model.folderFilter ?? "所有会议").font(.caption.weight(.semibold)).foregroundStyle(.secondary).padding(.top, 8)
+                Text(model.folderFilter.map { model.folderName($0) } ?? "所有会议").font(.caption.weight(.semibold)).foregroundStyle(.secondary).padding(.top, 8)
                 ForEach(model.filteredMeetings) { row in MeetingRowView(row: row, status: model.status(row)) }
             }
             .padding(14).frame(width: 280))

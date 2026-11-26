@@ -20,16 +20,18 @@ struct MeetingDetailView: View {
             } else if detail.meeting.source == "prepared" && !isTrashed {
                 PreparedMeetingView(meeting: detail.meeting)
             } else {
+                // 看以前的某一版会议记录时（R115.2），记录标签页和播放条的议题带用那一版
+                let shown = model.viewingNotes.map { detail.showingNotesVersion($0.notes) } ?? detail
                 Group {
                     switch model.tab {
-                    case .summary: NotesPage(detail: detail)
-                    // 换会议时重新创建：编辑中的状态、草稿是每场会议自己的（design §21.15）
+                    case .summary: NotesPage(detail: shown)
+                    // 换会议时重新建立：编辑中的状态、草稿是每场会议自己的（design §21.15）
                     case .transcript: TranscriptTab(detail: detail).id(detail.meeting.id)
                     case .ask: AskTab(detail: detail).id(detail.meeting.id)
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                if detail.meeting.hasAudio { PlayerBar(detail: detail) }
+                if detail.meeting.hasAudio { PlayerBar(detail: shown) }
             }
         }
         .environment(\.meetingLanguage, detail.meeting.meetingLanguage)   // 内容的字形、标题字体（design §18.6）
@@ -109,8 +111,8 @@ struct MeetingHeader: View {
 
     private func infoRow(_ meeting: Meeting) -> some View {
         HStack(spacing: 16) {
-            if !meeting.folder.isEmpty {
-                Label(meeting.folder, systemImage: "folder").help("这场会议所在的文件夹")
+            if meeting.folderId != nil {
+                Label(model.folderName(meeting.folderId), systemImage: "folder").help("这场会议所在的文件夹")
             }
             Text("\(meeting.meetingDate) \(DateText.weekday(meeting.meetingDate))")
             if meeting.durationSeconds != nil { Text(TimeFormat.duration(meeting.durationSeconds)) }
@@ -528,6 +530,7 @@ struct MoreMenu: View {
             Menu("重新处理", systemImage: "arrow.clockwise") {
                 Button("刷新会议记录", systemImage: "arrow.clockwise") { model.resummarize() }
                 Button("检查可能听错的字", systemImage: "text.magnifyingglass") { model.checkTranscript() }
+                Button("再找不确定的地方", systemImage: "questionmark.bubble") { model.findMoreReview() }
                 Button("重新转录（含说话者识别）", systemImage: "waveform") { model.retranscribe() }
                 Button("重新识别说话者…", systemImage: "person.2.wave.2") { model.requestRediarize() }
             }

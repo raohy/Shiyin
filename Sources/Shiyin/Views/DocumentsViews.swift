@@ -57,9 +57,19 @@ struct DocumentsMenu: View {
 struct DocumentsBanner: View {
     @Environment(AppModel.self) private var model
 
+    /// 文件、会议中的画面（design §83.4）哪一种有变动
+    private var message: String {
+        let id = model.detail?.meeting.id ?? -1
+        switch (model.documentsChanged.contains(id), model.screensChanged.contains(id)) {
+        case (true, true): return String(localized: "文件和画面有变动，会议记录还没用上。")
+        case (false, true): return String(localized: "画面有变动，会议记录还没用上。")
+        default: return String(localized: "文件有变动，会议记录还没用上。")
+        }
+    }
+
     var body: some View {
         HStack(spacing: 10) {
-            Label("文档有变动，会议记录还没用上。", systemImage: "paperclip")
+            Label(message, systemImage: "paperclip")
             Spacer()
             Button("不用") { model.dismissDocumentsChanged() }
             Button("刷新会议记录") { model.resummarize() }

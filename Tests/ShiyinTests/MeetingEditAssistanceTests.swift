@@ -30,6 +30,7 @@ final class MeetingEditAssistanceTests: XCTestCase {
     func testTrimAndSplitRemapEvidenceAndRestoreOnlyOriginalTimes() throws {
         try withDatabase { db in
             let id = try meeting(db, times: [5, 20, 45])
+            let screen = try db.addScreen(id, at: 20)
             let original = try XCTUnwrap(db.assistance(id))
             XCTAssertEqual(original.questions.map(\.time), [5, 20, 45])
             let plan = EditPlan(pieces: [.init(meetingId: id, start: 10, end: 50)])
@@ -37,11 +38,13 @@ final class MeetingEditAssistanceTests: XCTestCase {
             XCTAssertNotNil(edit.created)
             let changed = try XCTUnwrap(db.assistance(id))
             XCTAssertEqual(changed.questions.map(\.time), [nil, 10, nil])
+            XCTAssertEqual(try db.document(screen.id!)?.at, 10)
             XCTAssertEqual(changed.questions.map(\.quote), original.questions.map(\.quote))
             try db.setCoachQuestion(id, question: original.questions[1].id, status: .asked)
             XCTAssertNotNil(try db.restoreEdit(id))
             let restored = try XCTUnwrap(db.assistance(id))
             XCTAssertEqual(restored.questions.map(\.time), original.questions.map(\.time))
+            XCTAssertEqual(try db.document(screen.id!)?.at, 20)
             XCTAssertEqual(restored.questions[1].status, .asked)
             XCTAssertEqual(restored.questions.map(\.quote), original.questions.map(\.quote))
         }

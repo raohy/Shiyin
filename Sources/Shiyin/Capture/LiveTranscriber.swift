@@ -32,17 +32,25 @@ final class LiveTranscriber: LiveTranscribing {
         self.language = language
     }
 
+    /// 定稿结果依句子、停顿切成几行（design-ios §7、D88）：iPhone 画面窄，内置识别又常常不加句号，一个结果 15～40 秒。
+    /// Mac 照旧一个结果一行（SystemTranscriber.phoneStyle）
+    static var splitLines: Bool { SystemTranscriber.phoneStyle }
+
     /// 送音频的部分，可以从写档的线程调用
     final class Feeder: @unchecked Sendable {
         private let lock = NSLock()
         private var builder: AsyncStream<AnalyzerInput>.Continuation?
         private var converter: AVAudioConverter?
         private var format: AVAudioFormat?
+        /// 送进去的声音的音量，时间跟定稿结果的 audioTimeRange 同一个起点（切行时找停顿用）
+        private var loudness = Segmenting.Loudness()
+        private var tracksLoudness = false
 
-        func configure(builder: AsyncStream<AnalyzerInput>.Continuation, format: AVAudioFormat) {
+        func configure(builder: AsyncStream<AnalyzerInput>.Continuation, format: AVAudioFormat, tracksLoudness: Bool = false) {
             lock.withLock {
                 self.builder = builder
                 self.format = format
+                self.tracksLoudness = tracksLoudness
                 converter = format == CaptureFormat.mono ? nil : AVAudioConverter(from: CaptureFormat.mono, to: format)
             }
         }
@@ -52,6 +60,7 @@ final class LiveTranscriber: LiveTranscribing {
                 guard let builder, let format, !samples.isEmpty,
                       let input = AVAudioPCMBuffer(pcmFormat: CaptureFormat.mono, frameCapacity: AVAudioFrameCount(samples.count))
                 else { return }
+                if tracksLoudness { loudness.append(samples) }
                 input.frameLength = AVAudioFrameCount(samples.count)
                 samples.withUnsafeBufferPointer { input.floatChannelData![0].update(from: $0.baseAddress!, count: samples.count) }
                 guard let converter else {
@@ -78,6 +87,14 @@ final class LiveTranscriber: LiveTranscribing {
                 builder = nil
             }
         }
+
+        func splitLong(_ segments: [TranscribedSegment]) -> [TranscribedSegment] {
+            lock.withLock { Segmenting.splitLong(segments, loudness: loudness) }
+        }
+
+        func quietest(from: Double, to: Double) -> Double? {
+            lock.withLock { loudness.quietest(from: from, to: to) }
+        }
     }
 
     nonisolated var feedHandler: ([Float]) -> Void {
@@ -97,7 +114,8 @@ final class LiveTranscriber: LiveTranscribing {
             throw CaptureError.unsupportedFormat
         }
         let (stream, builder) = AsyncStream<AnalyzerInput>.makeStream()
-        feeder.configure(builder: builder, format: format)
+        let split = Self.splitLines
+        feeder.configure(builder: builder, format: format, tracksLoudness: split)
         try await analyzer.start(inputSequence: stream)
         guard !finished else {
             feeder.finish()
@@ -105,16 +123,30 @@ final class LiveTranscriber: LiveTranscribing {
             throw WhisperError.cancelled
         }
         self.analyzer = analyzer
+        let feeder = feeder
+        let traditional = language.profile.transcription.traditional
         resultsTask = Task { [weak self] in
             do {
                 for try await result in transcriber.results {
-                    let raw = String(result.text.characters).trimmingCharacters(in: .whitespaces)
+                    // 先按上游规则修正繁体字，再按会议语言输出字形。
+                    let content = traditional ? SystemTranscriber.fixVariants(result.text) : result.text
+                    let raw = String(content.characters).trimmingCharacters(in: .whitespaces)
                     let text = self?.language.outputScript(raw) ?? raw
                     if result.isFinal {
-                        if !text.isEmpty { self?.onFinal?(result.range.start.seconds, result.range.end.seconds, text) }
+                        let lines = split ? feeder.splitLong(SystemTranscriber.sentences(of: content)) : []
+                        if !lines.isEmpty {
+                            for line in lines {
+                                let converted = self?.language.outputScript(line.text) ?? line.text
+                                self?.onFinal?(line.start, line.end, converted)
+                            }
+                        } else if !text.isEmpty {
+                            self?.onFinal?(result.range.start.seconds, result.range.end.seconds, text)
+                        }
                         self?.onVolatile?(result.range.start.seconds, result.range.end.seconds, "")
+                        self?.finalizing = nil
                     } else {
                         self?.onVolatile?(result.range.start.seconds, result.range.end.seconds, text)
+                        if split { self?.finalizeEarly(result.range, analyzer: analyzer) }
                     }
                 }
             } catch {
@@ -122,6 +154,20 @@ final class LiveTranscriber: LiveTranscribing {
                 if self?.finished == false { self?.onFailure?(error) }
             }
         }
+    }
+
+    /// 请识别先定稿到哪里（秒）；定稿的结果回来之前不再请
+    private var finalizing: Double?
+
+    /// 还没定稿的文字超过 8 秒（连续讲话时会长到 30 秒、一百多字）：请识别先定稿到这 8 秒里最安静的地方，
+    /// 定稿的部分就照上面切成短的几行（design-ios §7）。还没定稿的结果只有一整段的时间，没有每个字的时间，不能自己切
+    private func finalizeEarly(_ range: CMTimeRange, analyzer: SpeechAnalyzer) {
+        let (start, end) = (range.start.seconds, range.end.seconds)
+        guard finalizing == nil, end - start > Segmenting.maxSeconds else { return }
+        let limit = start + Segmenting.maxSeconds
+        let through = feeder.quietest(from: start + Segmenting.minPart, to: limit) ?? limit
+        finalizing = through
+        Task { try? await analyzer.finalize(through: CMTime(seconds: through, preferredTimescale: 1000)) }
     }
 
     func finish() async {

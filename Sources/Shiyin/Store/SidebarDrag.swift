@@ -6,23 +6,24 @@ import UniformTypeIdentifiers
 extension UTType {
     /// 拖的会议（id 用逗号分开），只在拾音里面（Info.plist 声明）
     static let shiyinMeetingIDs = UTType(exportedAs: "com.weiwei.shiyin.meeting-ids")
-    /// 拖的文件夹（键：folder:名称）
+    /// 拖的文件夹（键：folderid:<id>）
     static let shiyinSidebarItem = UTType(exportedAs: "com.weiwei.shiyin.sidebar-item")
 }
 
 /// 侧栏「文件夹」那一段的一列
 struct SidebarFolderItem: Identifiable {
+    var folderId: Int64
     var name: String
     var count: Int
 
-    var key: String { AppModel.folderKey(name) }
+    var key: String { AppModel.folderKey(folderId) }
     var id: String { key }
 }
 
 extension AppModel {
     /// 「文件夹」那一段的顺序：拖动排过的照 sidebarOrder，没排过的（新的）在后面，照名称
     var sidebarFolderItems: [SidebarFolderItem] {
-        let defaults = folders.map { SidebarFolderItem(name: $0.name, count: $0.count) }
+        let defaults = folders.map { SidebarFolderItem(folderId: $0.id, name: $0.name, count: $0.count) }
         let rank = Dictionary(sidebarOrder.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a })
         return defaults.enumerated().sorted { a, b in
             switch (rank[a.element.key], rank[b.element.key]) {
@@ -80,13 +81,13 @@ extension AppModel {
     /// 会议拖到下面列表的标题：移进现在看的文件夹；「其他会议」是移出文件夹
     func dropOnListHeader(_ ids: [Int64]) {
         if let folder = folderFilter {
-            moveToFolder(ids, folder: folder)
+            moveToFolder(ids, folderId: folder)
         } else if listShowsOthersOnly {
-            let inFolder = ids.filter { id in !(meetings.first { $0.id == id }?.meeting.folder.isEmpty ?? true) }
+            let inFolder = ids.filter { id in meetings.first { $0.id == id }?.meeting.folderId != nil }
             if inFolder.isEmpty {
                 noticeMessage = ids.count == 1 ? String(localized: "这场会议没有在任何文件夹里") : String(localized: "这些会议都没有在文件夹里")
             } else {
-                moveToFolder(inFolder, folder: "")
+                moveToFolder(inFolder, folderId: nil)
             }
         }
     }
@@ -97,7 +98,7 @@ extension AppModel {
     }
 
     /// 从 Finder 拖到文件夹上的文件：导入到那个文件夹（R103.3）；参考文件（PDF 这类）要拖到会议页
-    func importDropped(_ urls: [URL], into folder: String) {
+    func importDropped(_ urls: [URL], into folder: Int64) {
         let files = urls.filter { !DocumentReader.isDroppedDocument($0) }
         if files.isEmpty {
             errorMessage = String(localized: "参考文件请拖到会议页，会加进那场会议")

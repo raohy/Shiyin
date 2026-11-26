@@ -27,6 +27,8 @@ struct Meeting: SnakeCaseRecord, Identifiable, Hashable {
     var durationSeconds: Int?
     var notes: String?
     var notesBy: String?
+    /// 目前的会议记录是用哪个模板整理的（migration v17、design §89）：整理、草稿时记下，旧的记录是 nil
+    var notesTemplate: String?
     var createdAt: String = Clock.now()
     var updatedAt: String = Clock.now()
     // v2（design §4）
@@ -35,7 +37,8 @@ struct Meeting: SnakeCaseRecord, Identifiable, Hashable {
     var source: String = "import"        // recording / import / package / transcript
     var channels: String = "mic"         // mic / system / both
     var deletedAt: String?
-    var folder: String = ""
+    // v18（design §92、R118）：在哪个文件夹，nil 是不在文件夹；名字问 AppModel.folderName
+    var folderId: Int64?
     // v3（design §16.3）
     var language: String = "zh"
     // v7（design §21.1）：1 是用实时逐字稿整理的草稿，2 是用户改过的草稿；转录引擎（breeze / japanese / system）
@@ -183,13 +186,26 @@ struct TemplateRecord: SnakeCaseRecord, Identifiable, Hashable {
     var updatedAt: String = Clock.now()
 }
 
+/// 版本记录的一版（R115、design §89）：versionId 是 nil 的是目前的记录；origin、time 是这一版怎么来的、什么时候（最旧的一版不知道）
+struct NotesHistoryEntry: Equatable {
+    var versionId: Int64?
+    var notes: MeetingNotes
+    var templateId: String?
+    var origin: String?
+    var time: String?
+    var isCurrent: Bool { versionId == nil }
+}
+
 struct NotesVersion: SnakeCaseRecord, Identifiable {
     static let databaseTableName = "notes_versions"
     var id: Int64?
     var meetingId: Int64
     var notes: String
+    /// 换掉这一版的那次存档是什么（刷新、校稿、手动编辑…）
     var reason: String
     var createdAt: String = Clock.now()
+    /// 这一版是用哪个模板整理的（migration v17、design §89）；不知道是 nil
+    var templateId: String?
 
     mutating func didInsert(_ inserted: InsertionSuccess) { id = inserted.rowID }
 }
@@ -242,6 +258,16 @@ struct Job: SnakeCaseRecord, Identifiable, Hashable {
     mutating func didInsert(_ inserted: InsertionSuccess) { id = inserted.rowID }
 }
 
+/// 文件夹（migration v18、design §92、R118）：其他地方都记 id，名字只用来显示
+struct Folder: SnakeCaseRecord, Identifiable, Hashable {
+    static let databaseTableName = "folders"
+    var id: Int64?
+    var name: String
+    var createdAt: String = Clock.now()
+
+    mutating func didInsert(_ inserted: InsertionSuccess) { id = inserted.rowID }
+}
+
 struct GlossaryTerm: SnakeCaseRecord, Identifiable, Hashable {
     static let databaseTableName = "glossary"
     var id: Int64?
@@ -269,9 +295,15 @@ struct MeetingDocument: SnakeCaseRecord, Identifiable, Hashable {
     var pages: String                    // JSON 字符串数组
     var ocr: Bool = false
     var createdAt: String = Clock.now()
+    /// 会议中的画面（design §83.1、R109）：录音时间（秒）；nil 是一般的参考文件
+    var at: Double?
 
     mutating func didInsert(_ inserted: InsertionSuccess) { id = inserted.rowID }
 
+    var isScreen: Bool { at != nil }
+    static let screenFileName = "screen.jpg"
+    /// 画面识别出的文字（没有字是空字符串）
+    var screenText: String { pageTexts.joined(separator: "\n") }
     var documentKind: DocumentKind { DocumentKind(rawValue: kind) ?? .text }
     var pageTexts: [String] { (try? JSONDecoder().decode([String].self, from: Data(pages.utf8))) ?? [] }
     var fileURL: URL { Paths.documentsDir.appendingPathComponent(file) }

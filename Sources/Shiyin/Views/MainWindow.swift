@@ -29,6 +29,7 @@ struct RootView: View {
             .sheet(isPresented: $model.showExportSheet) { ExportSheet() }
             .sheet(isPresented: $model.showRediarizeSheet) { RediarizeSheet() }
             .sheet(isPresented: $model.showPreparationSheet) { MeetingPreparationEditor(meetingId: model.preparationMeetingId) }
+            .sheet(isPresented: $model.showStopTimerSheet) { StopTimerSheet() }
             .alert("出了一点问题", isPresented: Binding(get: { model.errorMessage != nil },
                                                    set: { if !$0 { model.errorMessage = nil } })) {
                 Button("好") {}
@@ -168,8 +169,8 @@ struct MainView: View {
         // 重命名、新文件夹的弹窗（R102、design §76）
         .sheet(item: Binding(get: { model.renameTarget }, set: { model.renameTarget = $0 })) { RenameSheet(target: $0) }
         // 文件夹的自动加入条件（design §72）
-        .sheet(item: Binding(get: { model.editingFolderRule.map(EditingFolder.init) }, set: { model.editingFolderRule = $0?.name })) {
-            FolderRuleSheet(folder: $0.name)
+        .sheet(item: Binding(get: { model.editingFolderRule.map(EditingFolder.init) }, set: { model.editingFolderRule = $0?.id })) {
+            FolderRuleSheet(folderId: $0.id)
         }
         // 有新版时询问（R10.6）
         .alert(String(localized: "拾音 \(model.updater.prompt?.version ?? "") 可以更新了"), isPresented: Binding(
@@ -193,6 +194,7 @@ struct MainView: View {
         .sheet(item: Binding(get: { model.editingMeeting.map(EditingMeeting.init) }, set: { model.editingMeeting = $0?.id })) {
             MeetingEditSheet(meetingId: $0.id)
         }
+        .modifier(ScreenSheets())
     }
 }
 
@@ -611,30 +613,31 @@ struct FolderMenu: View {
     @Environment(AppModel.self) private var model
     /// nil：目前选中的会议。工具列的菜单可能沿用之前建立的，按下时才决定是哪一场，不然会移到上一场会议
     var meetingIds: [Int64]? = nil
-    /// 这几场现在在的文件夹（空字符串是不在文件夹里）；多选而且在不同文件夹时是 nil
-    var current: String? = nil
+    /// 这几场现在在的文件夹；nil：工具列的菜单（按下时才决定是哪几场）
+    var current: CommonFolder? = nil
 
     private var targets: [Int64] { meetingIds ?? [model.selection].compactMap { $0 } }
 
     var body: some View {
         Menu("移到文件夹", systemImage: "folder") {
-            if meetingIds == nil || current == nil {
+            if meetingIds == nil || current == nil || current == .mixed {
                 // 工具列的菜单内容不会更新，列出全部文件夹和固定的「移出文件夹」，选到原本的文件夹时 AppModel 会说明；
                 // 多选而且在不同文件夹时也是这样
-                ForEach(model.folders, id: \.name) { item in
-                    Button(item.name) { model.moveToFolder(targets, folder: item.name) }
+                ForEach(model.folders, id: \.id) { item in
+                    Button(item.name) { model.moveToFolder(targets, folderId: item.id) }
                 }
                 if !model.folders.isEmpty { Divider() }
                 Button("新文件夹…", systemImage: "folder.badge.plus") { if !targets.isEmpty { model.renameTarget = .newFolder(targets) } }
-                Button("移出文件夹", systemImage: "minus.circle") { model.moveToFolder(targets, folder: "") }
-            } else if let folder = current {
-                ForEach(model.folders.filter { $0.name != folder }, id: \.name) { item in
-                    Button(item.name) { model.moveToFolder(targets, folder: item.name) }
+                Button("移出文件夹", systemImage: "minus.circle") { model.moveToFolder(targets, folderId: nil) }
+            } else if case .same(let folder) = current {
+                let others = model.folders.filter { $0.id != folder }
+                ForEach(others, id: \.id) { item in
+                    Button(item.name) { model.moveToFolder(targets, folderId: item.id) }
                 }
-                if !model.folders.filter({ $0.name != folder }).isEmpty { Divider() }
+                if !others.isEmpty { Divider() }
                 Button("新文件夹…", systemImage: "folder.badge.plus") { if !targets.isEmpty { model.renameTarget = .newFolder(targets) } }
-                if !folder.isEmpty {
-                    Button("移出「\(folder)」", systemImage: "minus.circle") { model.moveToFolder(targets, folder: "") }
+                if let folder {
+                    Button("移出「\(model.folderName(folder))」", systemImage: "minus.circle") { model.moveToFolder(targets, folderId: nil) }
                 }
             }
         }
@@ -677,6 +680,7 @@ struct SearchResultsList: View {
         case .segment: return String(localized: "逐字稿")
         case .notes: return String(localized: "会议记录")
         case .userNotes: return String(localized: "我的笔记")
+        case .screen: return String(localized: "会议中的画面")
         }
     }
 }
@@ -931,6 +935,5 @@ struct ImportSheet: View {
 
 /// 正在编辑条件的文件夹（sheet(item:) 要 Identifiable）
 struct EditingFolder: Identifiable {
-    let name: String
-    var id: String { name }
+    let id: Int64
 }

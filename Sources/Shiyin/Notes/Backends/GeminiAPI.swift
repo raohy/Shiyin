@@ -8,12 +8,12 @@ struct GeminiAPI: LLMBackend {
     private var base: String { LLMClient.apiBase(.gemini, "https://generativelanguage.googleapis.com") }
 
     static func requestBody(model: String, system: String, prompt: String, format: LLMClient.OutputFormat,
-                            thinkingEffort: ThinkingEffort) throws -> [String: Any] {
+                            thinkingEffort: ThinkingEffort, images: [LLMImage] = []) throws -> [String: Any] {
         let schema = try JSONSerialization.jsonObject(with: Data(format.schema.utf8))
         var body: [String: Any] = [
             "model": model,
             "system_instruction": system,
-            "input": prompt,
+            "input": images.isEmpty ? prompt as Any : Self.input(prompt, images: images),
             "response_format": ["type": "text", "mime_type": "application/json", "schema": schema],
             "store": false,
         ]
@@ -23,11 +23,11 @@ struct GeminiAPI: LLMBackend {
         return body
     }
 
-    func generateJSON(system: String, prompt: String, format: LLMClient.OutputFormat,
+    func generateJSON(system: String, prompt: String, format: LLMClient.OutputFormat, images: [LLMImage],
                       onStart: (Subprocess) -> Void) async throws -> Data {
         guard let key = try Keychain.read("gemini"), !key.isEmpty else { throw LLMError.missingKey("Gemini") }
         let body = try Self.requestBody(model: model, system: system, prompt: prompt, format: format,
-                                        thinkingEffort: thinkingEffort)
+                                        thinkingEffort: thinkingEffort, images: images)
         var request = URLRequest(url: URL(string: base + "/v1beta/interactions")!, timeoutInterval: LLMClient.timeout)
         request.httpMethod = "POST"
         request.setValue(key, forHTTPHeaderField: "x-goog-api-key")
@@ -66,5 +66,15 @@ struct GeminiAPI: LLMBackend {
             .filter { $0.hasPrefix("models/gemini-") }
             .map { String($0.dropFirst("models/".count)) }
             .filter { name in !excluded.contains { name.contains($0) } }
+    }
+
+    /// 提示词，再来每张画面的说明和图片（design §83.5）
+    static func input(_ prompt: String, images: [LLMImage]) -> [[String: Any]] {
+        var content: [[String: Any]] = [["type": "text", "text": prompt]]
+        for image in images {
+            content.append(["type": "text", "text": image.label])
+            content.append(["type": "image", "data": image.jpeg.base64EncodedString(), "mime_type": "image/jpeg"])
+        }
+        return content
     }
 }

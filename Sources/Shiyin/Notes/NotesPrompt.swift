@@ -18,19 +18,22 @@ struct NotesContext {
     /// 会议参考资料（design §39.3、R61.5）；没有文档时提示词跟以前一字不差
     var documents: [DocumentText] = []
     var assistance: String = ""
+    /// 会议中的画面（design §83.5、R109.6）；没有画面时提示词跟以前一字不差
+    var screens: [ScreenText] = []
 }
 
 /// 整理与校稿的提示词（design §8.3），规则沿用第二版；依会议语言分成中文、英文、日文三份（design §16.5、§18.4）
 enum NotesPrompt {
     /// documents：有参考文档时接上文档的规则（design §39.3、D133）。语言的两级（design §41.2、D140、D141）：
     /// 共用别的语言那份的精调语言（粤语）最后接一段逐字稿的说明；一般语言（韩文）用英文那份、改成用那个语言写
-    static func system(_ language: MeetingLanguage, documents: Bool = false) -> String {
+    static func system(_ language: MeetingLanguage, documents: Bool = false, screens: Bool = false) -> String {
         var text = language.prompt(zh: systemChinese, en: systemEnglish, ja: systemJapanese)
         if language.profile.tier == .general, let name = language.profile.outputName {
             text = text.replacingOccurrences(of: "written entirely in English.", with: "written entirely in \(name).")
                 .replacingOccurrences(of: "(translated into English if it is not in English)", with: "(translated into \(name) if it is not in \(name))")
         }
         if documents { text += "\n" + DocumentPrompt.notesRules(language) }
+        if screens { text += "\n" + ScreenPrompt.notesRules(language, start: ScreenPrompt.nextRuleNumber(after: text)) }
         if let note = language.profile.transcriptNote?.notes { text += "\n\n" + note }
         if language.profile.tier == .general, let name = language.profile.outputName {
             text += "\n\nOutput language: \(name). Every text value in the JSON (title, summary, key points by person, decisions, action items, "
@@ -98,6 +101,8 @@ enum NotesPrompt {
     private struct Labels {
         var meetingDate, existingTitle, participants, notProvided, glossary, none, template, sections, custom, extra: String
         var userNotes, bookmarks, transcript, currentNotes, answers, answer, reviseInstructions, listSeparator, colon: String
+        /// 再找不确定的地方（design §88）
+        var asked, moreReviewInstructions: String
         var section: (String, String) -> String
 
         static let zh = Labels(
@@ -115,6 +120,15 @@ enum NotesPrompt {
             - 除非回答本身带出新的疑点，否则不要添加题目。
             """,
             listSeparator: "、", colon: "：",
+            asked: "已经问过的题目（含用户回答过、略过的）",
+            moreReviewInstructions: """
+
+            这次只要找出目前的会议记录里还不确定、需要用户确认的地方，写在 reviewItems（规则 6）：
+            - 用逐字稿检查目前的会议记录：专有名词、人名、负责人、期限、数字、方案内容；记录里写得含糊、或可能漏掉的重要内容也可以问。
+            - 不要重复已经问过的题目，也不要问目前的会议记录已经写清楚的事。
+            - 所有段落都给空数组，title 给空字符串。
+            - 没有值得问的地方就给空的 reviewItems。
+            """,
             section: { id, label in "\(id)（\(label)）" })
 
         static let en = Labels(
@@ -132,6 +146,15 @@ enum NotesPrompt {
             - Do not add new questions unless an answer raises a new doubt.
             """,
             listSeparator: ", ", colon: ": ",
+            asked: "Questions already asked (including ones the user answered or skipped)",
+            moreReviewInstructions: """
+
+            This time, only find the places in the current meeting notes that are still uncertain and need the user to confirm, and put them in reviewItems (rule 6):
+            - Check the current notes against the transcript: proper nouns, names, owners, deadlines, numbers, details of a proposal; you may also ask about important content that is vague or may be missing.
+            - Do not repeat questions already asked, and do not ask about things the current notes already state clearly.
+            - Give empty arrays for all sections and an empty string for title.
+            - If nothing is worth asking, give an empty reviewItems.
+            """,
             section: { id, label in "\(id) (\(label))" })
 
         static let ja = Labels(
@@ -149,6 +172,15 @@ enum NotesPrompt {
             - 回答そのものが新しい疑問を生まない限り、質問を追加しない。
             """,
             listSeparator: "、", colon: "：",
+            asked: "すでにした質問（ユーザーが回答した・スキップしたものを含む）",
+            moreReviewInstructions: """
+
+            今回は、現在の議事録の中でまだ確かでなく、ユーザーに確認が必要な箇所だけを探し、reviewItems に入れてください（規則 6）：
+            - 文字起こしと照らし合わせて現在の議事録を確認する：固有名詞、人名、担当者、期限、数字、案の内容。議事録の曖昧な箇所や、抜けているかもしれない重要な内容について質問してもよい。
+            - すでにした質問を繰り返さない。現在の議事録にはっきり書かれていることも質問しない。
+            - すべてのセクションは空配列、title は空文字列にする。
+            - 質問すべき箇所がなければ reviewItems を空にする。
+            """,
             section: { id, label in "\(id)（\(label)）" })
 
         static func of(_ language: MeetingLanguage) -> Labels {
@@ -196,6 +228,10 @@ enum NotesPrompt {
             lines.append("\(l.bookmarks)\(l.colon)" + c.bookmarks.map { TimeFormat.string($0.time) + ($0.label.isEmpty ? "" : " \($0.label)") }
                 .joined(separator: l.listSeparator))
         }
+        if !c.screens.isEmpty {
+            lines.append("")
+            lines.append(ScreenPrompt.block(c.screens, language: language))
+        }
         if !c.documents.isEmpty {
             lines.append("")
             lines.append(DocumentPrompt.block(c.documents, language: language))
@@ -207,6 +243,19 @@ enum NotesPrompt {
             lines.append("[\(TimeFormat.string(s.start))] \(speaker)\(s.lowConfidence ? "(?) " : "")\(s.text)")
         }
         return lines.joined(separator: "\n")
+    }
+
+    /// 再找不确定的地方（design §88、R114）：c 的模板只剩说明和额外指示（所有段落给空数组），
+    /// 后面接目前的记录、已经问过的题目和这次只找待确认的说明
+    static func moreReview(_ c: NotesContext, notes: MeetingNotes, asked: [String]) -> String {
+        let l = Labels.of(c.meeting.meetingLanguage)
+        var text = summarize(c)
+        text += "\n\n\(l.currentNotes)\(l.colon)\n" + notes.jsonString()
+        if !asked.isEmpty {
+            text += "\n\n\(l.asked)\(l.colon)\n" + asked.map { "- \($0)" }.joined(separator: "\n")
+        }
+        text += "\n" + l.moreReviewInstructions
+        return text
     }
 
     static func revise(_ c: NotesContext, notes: MeetingNotes, answers: [ReviewAnswer]) -> String {

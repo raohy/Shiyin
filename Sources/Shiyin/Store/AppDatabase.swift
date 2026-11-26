@@ -16,10 +16,10 @@ struct ReplaceResult {
 
 /// 全文搜索的一笔结果（R9.1）
 struct SearchHit: Identifiable, Hashable {
-    enum Kind: String { case title, segment, notes, userNotes = "user_notes" }
+    enum Kind: String { case title, segment, notes, userNotes = "user_notes", screen }
     var meetingId: Int64
     var kind: Kind
-    var ref: Int64            // segment 的 id；其他种类是 0
+    var ref: Int64            // segment 的 id；screen 是文件 id；其他种类是 0
     var snippet: String
     var id: String { "\(meetingId)-\(kind.rawValue)-\(ref)" }
 }
@@ -76,7 +76,10 @@ final class AppDatabase: @unchecked Sendable {
         if !completed { throw ReadOnlyError.needsUpgrade }
     }
 
-    private static var migrator: DatabaseMigrator {
+    private static var migrator: DatabaseMigrator { makeMigrator() }
+
+    /// sidebarKeys：v19 要不要换 UserDefaults 里侧栏的键（标准答案在内存里跑 migration 时不能动用户的设置）
+    static func makeMigrator(sidebarKeys: Bool = true) -> DatabaseMigrator {
         var migrator = DatabaseMigrator()
         migrator.registerMigration("v1") { db in
             try db.execute(sql: """
@@ -385,7 +388,82 @@ final class AppDatabase: @unchecked Sendable {
                 );
                 """)
         }
+        // 会议中的画面（R109、design §83.1）：有录音时间的文件
+        migrator.registerMigration("v17") { db in
+            try db.execute(sql: "ALTER TABLE documents ADD COLUMN at REAL")
+        }
+        // 版本记录记下用的模板（R115、design §89）
+        migrator.registerMigration("v18") { db in
+            try db.execute(sql: "ALTER TABLE meetings ADD COLUMN notes_template TEXT")
+            try db.execute(sql: "ALTER TABLE notes_versions ADD COLUMN template_id TEXT")
+        }
+        // 文件夹用 id 识别（R118、design §92.1、D200）：会议、条件记 folder_id，名字只在 folders；两平台同一段 SQL
+        migrator.registerMigration("v19") { db in
+            try db.execute(sql: Self.folderIdsSQL)
+            let ids = try Row.fetchAll(db, sql: "SELECT id, name FROM folders")
+                .reduce(into: [String: Int64]()) { $0[$1["name"]] = $1["id"] }
+            if sidebarKeys && !ids.isEmpty { Self.replaceFolderKeys(ids) }
+        }
         return migrator
+    }
+
+    /// migration v19 的 SQL（design §92.1；Windows 的 MigrationSql.V18 逐字相同）
+    nonisolated static let folderIdsSQL = """
+        ALTER TABLE folders RENAME TO folders_old;
+        ALTER TABLE folder_rules RENAME TO folder_rules_old;
+        CREATE TABLE folders (
+          id         INTEGER PRIMARY KEY AUTOINCREMENT,
+          name       TEXT NOT NULL UNIQUE,
+          created_at TEXT NOT NULL
+        );
+        -- id 的顺序要两平台一样：先文件夹表，再会议用到的、条件的（照建立时间、名字）；用 NOT IN 跳过已经有的（INSERT OR IGNORE 会把 id 用掉，留下空号）
+        INSERT INTO folders (name, created_at) SELECT name, created_at FROM folders_old ORDER BY created_at, name;
+        INSERT INTO folders (name, created_at)
+          SELECT folder, MIN(created_at) FROM meetings WHERE folder <> '' AND folder NOT IN (SELECT name FROM folders)
+          GROUP BY folder ORDER BY MIN(created_at), folder;
+        INSERT INTO folders (name, created_at)
+          SELECT folder, created_at FROM folder_rules_old WHERE folder NOT IN (SELECT name FROM folders) ORDER BY created_at, folder;
+        CREATE TABLE folder_rules (
+          folder_id   INTEGER PRIMARY KEY REFERENCES folders(id) ON DELETE CASCADE,
+          keywords    TEXT NOT NULL DEFAULT '[]',
+          people      TEXT NOT NULL DEFAULT '[]',
+          template_id TEXT,
+          series_id   INTEGER REFERENCES series(id) ON DELETE SET NULL,
+          created_at  TEXT NOT NULL
+        );
+        INSERT INTO folder_rules (folder_id, keywords, people, template_id, series_id, created_at)
+          SELECT f.id, r.keywords, r.people, r.template_id, r.series_id, r.created_at FROM folder_rules_old r JOIN folders f ON f.name = r.folder;
+        ALTER TABLE meetings ADD COLUMN folder_id INTEGER REFERENCES folders(id) ON DELETE SET NULL;
+        UPDATE meetings SET folder_id = (SELECT id FROM folders WHERE name = meetings.folder) WHERE folder <> '';
+        ALTER TABLE meetings DROP COLUMN folder;
+        DROP TABLE folders_old;
+        DROP TABLE folder_rules_old;
+        CREATE INDEX meetings_folder ON meetings(folder_id);
+        """
+
+    /// 侧栏展开、排序的键（UserDefaults）：folder:<名称> 换成 folderid:<id>（migration v19、design §92.1）；
+    /// 找不到的名字留着不动（可能是别的 SHIYIN_HOME 的文件夹），换完重复的留前面的
+    nonisolated static func replaceFolderKeys(_ ids: [String: Int64]) {
+        let defaults = UserDefaults.standard
+        for key in [AppSettings.sidebarExpandedKey, AppSettings.sidebarOrderKey] {
+            guard let list = defaults.stringArray(forKey: key), list.contains(where: { $0.hasPrefix("folder:") }) else { continue }
+            var seen = Set<String>()
+            let replaced = list.map { item -> String in
+                guard item.hasPrefix("folder:"), let id = ids[String(item.dropFirst("folder:".count))] else { return item }
+                return "folderid:\(id)"
+            }.filter { seen.insert($0).inserted }
+            defaults.set(replaced, forKey: key)
+        }
+        // 依文件夹分组时每一组的收合（group:folder-<名称> → group:folder-<id>；不在文件夹的那组 group:folder- → group:folder-none）
+        if let list = defaults.stringArray(forKey: AppSettings.sidebarCollapsedKey), list.contains(where: { $0.hasPrefix("group:folder-") }) {
+            let replaced = list.map { item -> String in
+                guard item.hasPrefix("group:folder-") else { return item }
+                let name = String(item.dropFirst("group:folder-".count))
+                if name.isEmpty { return "group:folder-none" }
+                return ids[name].map { "group:folder-\($0)" } ?? item
+            }
+            defaults.set(Array(Set(replaced)).sorted(), forKey: AppSettings.sidebarCollapsedKey)
+        }
     }
 
     /// 侧栏展开、排序的键（UserDefaults）：series:<id> 换成 folder:<名称>（migration v15）；换完跟原本的文件夹重复时留前面的
@@ -482,50 +560,66 @@ final class AppDatabase: @unchecked Sendable {
         }
     }
 
-    /// 文件夹（R9.2）：文件夹就是 meetings.folder 的值，空字符串表示不在任何文件夹
-    func setFolder(_ ids: [Int64], folder: String) throws {
+    /// 移进文件夹（R9.2）；folderId 是 nil 时移出文件夹
+    func setFolder(_ ids: [Int64], folderId: Int64?) throws {
         guard !ids.isEmpty else { return }
         try pool.write { db in
             for id in ids {
                 // 自己移进、移出文件夹后不再自动放、不再建议（design §72）
-                try db.execute(sql: "UPDATE meetings SET folder = ?, folder_decided = 1, updated_at = ? WHERE id = ?", arguments: [folder, Clock.now(), id])
-            }
-            if !folder.isEmpty {
-                try db.execute(sql: "INSERT OR IGNORE INTO folders (name, created_at) VALUES (?, ?)", arguments: [folder, Clock.now()])
+                try db.execute(sql: "UPDATE meetings SET folder_id = ?, folder_decided = 1, updated_at = ? WHERE id = ?", arguments: [folderId, Clock.now(), id])
             }
         }
     }
 
-    /// 建一个空的文件夹（R104）
-    func createFolder(_ name: String) throws {
-        try pool.write { db in
-            try db.execute(sql: "INSERT OR IGNORE INTO folders (name, created_at) VALUES (?, ?)", arguments: [name, Clock.now()])
+    /// 建一个文件夹（R104）：已经有这个名字就回传那一个的 id
+    @discardableResult
+    func createFolder(_ name: String) throws -> Int64 {
+        try pool.write { db in try Self.folderId(db, creating: name) }
+    }
+
+    nonisolated static func folderId(_ db: Database, creating name: String) throws -> Int64 {
+        if let id = try Int64.fetchOne(db, sql: "SELECT id FROM folders WHERE name = ?", arguments: [name]) { return id }
+        try db.execute(sql: "INSERT INTO folders (name, created_at) VALUES (?, ?)", arguments: [name, Clock.now()])
+        return db.lastInsertedRowID
+    }
+
+    /// 文件夹的名字（MCP、背景工作用；画面用 AppModel.folderName）；nil、找不到时 nil
+    func folderName(_ id: Int64?) throws -> String? {
+        guard let id else { return nil }
+        return try pool.read { db in try String.fetchOne(db, sql: "SELECT name FROM folders WHERE id = ?", arguments: [id]) }
+    }
+
+    /// 所有文件夹（会议都移走了也还在，R104）
+    func folders() throws -> [Folder] {
+        try pool.read { db in try Folder.order(Column("id")).fetchAll(db) }
+    }
+
+    /// 重命名（design §92.2）：跟别的文件夹同名时合并进那一个（会议移过去；那一个没有条件就带过去，有就用它的），
+    /// 回传最后留下的文件夹 id
+    @discardableResult
+    func renameFolder(_ id: Int64, to name: String) throws -> Int64 {
+        guard !name.isEmpty else { return id }
+        return try pool.write { db in
+            guard let target = try Int64.fetchOne(db, sql: "SELECT id FROM folders WHERE name = ? AND id <> ?", arguments: [name, id]) else {
+                try db.execute(sql: "UPDATE folders SET name = ? WHERE id = ?", arguments: [name, id])
+                return id
+            }
+            try db.execute(sql: "UPDATE meetings SET folder_id = ?, updated_at = ? WHERE folder_id = ?", arguments: [target, Clock.now(), id])
+            let targetHasRule = try Bool.fetchOne(db, sql: "SELECT 1 FROM folder_rules WHERE folder_id = ?", arguments: [target]) ?? false
+            if !targetHasRule {
+                try db.execute(sql: "UPDATE folder_rules SET folder_id = ? WHERE folder_id = ?", arguments: [target, id])
+            }
+            // 条件还挂在这个文件夹上的话跟着删（ON DELETE CASCADE）
+            try db.execute(sql: "DELETE FROM folders WHERE id = ?", arguments: [id])
+            return target
         }
     }
 
-    /// 文件夹表里的名字（会议都移走了也还在）
-    func folderNames() throws -> [String] {
-        try pool.read { db in try String.fetchAll(db, sql: "SELECT name FROM folders") }
-    }
-
-    /// 改名或删除（newName 为空字符串）一个文件夹，垃圾桶里的会议也一起改
-    /// 改名时条件跟着改名；newName 是空的（删除文件夹）时条件一起删（design §72）
-    func renameFolder(_ old: String, to newName: String) throws {
+    /// 删除文件夹：会议留着、移回「不在文件夹」（垃圾桶里的也是），条件一起删
+    func deleteFolder(_ id: Int64) throws {
         try pool.write { db in
-            try db.execute(sql: "UPDATE meetings SET folder = ?, updated_at = ? WHERE folder = ?", arguments: [newName, Clock.now(), old])
-            let targetHasRule = try Bool.fetchOne(db, sql: "SELECT 1 FROM folder_rules WHERE folder = ?", arguments: [newName]) ?? false
-            if newName.isEmpty || targetHasRule {
-                try db.execute(sql: "DELETE FROM folder_rules WHERE folder = ?", arguments: [old])
-            } else {
-                try db.execute(sql: "UPDATE folder_rules SET folder = ? WHERE folder = ?", arguments: [newName, old])
-            }
-            // 文件夹表（R104）：删除、改成已经有的名字时拿掉旧的，不然改名
-            let targetExists = try Bool.fetchOne(db, sql: "SELECT 1 FROM folders WHERE name = ?", arguments: [newName]) ?? false
-            if newName.isEmpty || targetExists {
-                try db.execute(sql: "DELETE FROM folders WHERE name = ?", arguments: [old])
-            } else {
-                try db.execute(sql: "UPDATE folders SET name = ? WHERE name = ?", arguments: [newName, old])
-            }
+            try db.execute(sql: "UPDATE meetings SET folder_id = NULL, updated_at = ? WHERE folder_id = ?", arguments: [Clock.now(), id])
+            try db.execute(sql: "DELETE FROM folders WHERE id = ?", arguments: [id])
         }
     }
 
@@ -539,10 +633,14 @@ final class AppDatabase: @unchecked Sendable {
     /// 永久删除（垃圾桶清除或用户确认）；参考文档的源文件一起删（design §39.1）
     func deleteMeeting(_ id: Int64) throws {
         let files = try pool.write { db -> [String] in
-            let files = try MeetingDocument.filter(Column("meeting_id") == id).fetchAll(db).map(\.file)
-            // 段落会跟着会议删掉（ON DELETE CASCADE），所以先删索引
+            let documents = try MeetingDocument.filter(Column("meeting_id") == id).fetchAll(db)
+            let files = documents.map(\.file)
+            // 段落、画面会跟着会议删掉（ON DELETE CASCADE），所以先删索引
             try Self.unindexSegments(db, meetingId: id)
             try Self.unindexMeeting(db, meetingId: id)
+            for screen in documents where screen.isScreen {
+                try db.execute(sql: "DELETE FROM search WHERE rowid = ?", arguments: [Self.screenRowidBase + screen.id!])
+            }
             _ = try Meeting.deleteOne(db, key: id)
             return files
         }
@@ -592,6 +690,11 @@ final class AppDatabase: @unchecked Sendable {
         }
         try db.execute(sql: "UPDATE bookmarks SET meeting_id = ?, time = MAX(0, time - ?) WHERE meeting_id = ? AND time >= ?",
                        arguments: [newId, cut, id, cut])
+        // 会议中的画面（design §83.7）：切点之后的搬到新的一场（文件在 documents/<id>/，id 不变不用搬）
+        try db.execute(sql: "UPDATE documents SET meeting_id = ?, at = MAX(0, at - ?) WHERE meeting_id = ? AND at IS NOT NULL AND at >= ?",
+                       arguments: [newId, cut, id, cut])
+        try db.execute(sql: "UPDATE search SET meeting_id = ? WHERE rowid IN (SELECT ? + id FROM documents WHERE meeting_id = ? AND at IS NOT NULL)",
+                       arguments: [newId, screenRowidBase, newId])
 
         func speaks(_ meetingId: Int64, _ idx: Int) throws -> Bool {
             try Bool.fetchOne(db, sql: "SELECT EXISTS (SELECT 1 FROM segments WHERE meeting_id = ? AND speaker = ?)", arguments: [meetingId, idx]) ?? false
@@ -908,8 +1011,50 @@ final class AppDatabase: @unchecked Sendable {
         try pool.read { db in try MeetingDocument.fetchOne(db, key: id) }
     }
 
+    /// 一般的参考文件（不含会议中的画面，design §83.1）
     func documents(_ meetingId: Int64) throws -> [MeetingDocument] {
-        try pool.read { db in try MeetingDocument.filter(Column("meeting_id") == meetingId).order(Column("id")).fetchAll(db) }
+        try pool.read { db in
+            try MeetingDocument.filter(Column("meeting_id") == meetingId && Column("at") == nil).order(Column("id")).fetchAll(db)
+        }
+    }
+
+    // MARK: 会议中的画面（design §83.1、R109）
+
+    /// 照时间排，同一个时间照加入的顺序
+    func screens(_ meetingId: Int64) throws -> [MeetingDocument] {
+        try pool.read { db in
+            try MeetingDocument.filter(Column("meeting_id") == meetingId && Column("at") != nil)
+                .order(Column("at"), Column("id")).fetchAll(db)
+        }
+    }
+
+    /// 先插入、再用 id 填 file（documents/<id>/screen.jpg）；文字识别之后用 setScreenText 补上。
+    /// 画面上的名称照时间现算（「画面 12:34」），时间改了文件名不用跟着改
+    func addScreen(_ meetingId: Int64, at: Double) throws -> MeetingDocument {
+        try pool.write { db in
+            var screen = MeetingDocument(meetingId: meetingId, name: MeetingDocument.screenFileName, kind: DocumentKind.image.rawValue,
+                                         pages: MeetingDocument.encodePages([]), ocr: true, at: max(0, at))
+            try screen.insert(db)
+            screen.file = "\(screen.id!)/\(MeetingDocument.screenFileName)"
+            try screen.update(db)
+            return screen
+        }
+    }
+
+    /// 识别出的文字：写回 pages、更新搜索索引
+    func setScreenText(_ id: Int64, text: String) throws {
+        try pool.write { db in
+            guard var screen = try MeetingDocument.fetchOne(db, key: id) else { return }
+            screen.pages = MeetingDocument.encodePages(text.isEmpty ? [] : [text])
+            try screen.update(db)
+            try Self.indexScreen(db, screen)
+        }
+    }
+
+    func setScreenTime(_ id: Int64, at: Double) throws {
+        try pool.write { db in
+            try db.execute(sql: "UPDATE documents SET at = ? WHERE id = ? AND at IS NOT NULL", arguments: [max(0, at), id])
+        }
     }
 
     /// 先插入、再用 id 填 file（documents/<id>/<文件名>），同一个交易
@@ -930,6 +1075,7 @@ final class AppDatabase: @unchecked Sendable {
         let document = try pool.write { db -> MeetingDocument? in
             guard let document = try MeetingDocument.fetchOne(db, key: id) else { return nil }
             _ = try MeetingDocument.deleteOne(db, key: id)
+            try db.execute(sql: "DELETE FROM search WHERE rowid = ?", arguments: [Self.screenRowidBase + id])
             return document
         }
         if let document { removeDocumentFile(document.file) }
@@ -982,13 +1128,15 @@ final class AppDatabase: @unchecked Sendable {
 
     /// 回传是否取代了用户改过的草稿（画面要提示，design §21.3）
     @discardableResult
-    func saveNotes(_ meetingId: Int64, notes: MeetingNotes, by provider: String?, reason: String, source: NotesSource = .edit) throws -> Bool {
-        try pool.write { db in try Self.saveNotes(db, meetingId, notes: notes, by: provider, reason: reason, source: source) }
+    func saveNotes(_ meetingId: Int64, notes: MeetingNotes, by provider: String?, reason: String, source: NotesSource = .edit,
+                   template: String? = nil) throws -> Bool {
+        try pool.write { db in try Self.saveNotes(db, meetingId, notes: notes, by: provider, reason: reason, source: source, template: template) }
     }
 
+    /// template：整理、草稿用的模板（design §89），记在会议上；旧的那一版带着它原本的模板存进版本记录
     @discardableResult
     static func saveNotes(_ db: Database, _ meetingId: Int64, notes: MeetingNotes, by provider: String?, reason: String,
-                                  source: NotesSource = .edit) throws -> Bool {
+                                  source: NotesSource = .edit, template: String? = nil) throws -> Bool {
         guard var m = try Meeting.fetchOne(db, key: meetingId) else { return false }
         let wasDraft = m.notesDraft
         var keepVersion = true
@@ -1005,9 +1153,10 @@ final class AppDatabase: @unchecked Sendable {
         case .revised: if wasDraft != 0 { m.notesDraft = 2 }
         }
         if keepVersion, let old = m.notes {
-            var version = NotesVersion(meetingId: meetingId, notes: old, reason: versionReason)
+            var version = NotesVersion(meetingId: meetingId, notes: old, reason: versionReason, templateId: m.notesTemplate)
             try version.insert(db)
         }
+        if source == .generated || source == .draft { m.notesTemplate = template }
         m.notes = notes.jsonString()
         if let provider { m.notesBy = provider }
         if !m.titleLocked && !notes.title.trimmingCharacters(in: .whitespaces).isEmpty {
@@ -1020,6 +1169,66 @@ final class AppDatabase: @unchecked Sendable {
         return source == .generated && wasDraft == 2
     }
 
+    /// 版本记录（R115、design §89）：目前的在最前面，再来由新到旧。
+    /// notes_versions 的一列是「被换掉的那一版」，reason、created_at 是换掉它的那次存档，
+    /// 所以每一版怎么来的、什么时候，看比它旧的那一列；最旧的一版不知道（nil）
+    func notesHistory(_ meetingId: Int64) throws -> [NotesHistoryEntry] {
+        try pool.read { db in
+            guard let meeting = try Meeting.fetchOne(db, key: meetingId), let current = meeting.decodedNotes else { return [] }
+            let rows = try NotesVersion.filter(Column("meeting_id") == meetingId).order(Column("id")).fetchAll(db)
+            var entries: [NotesHistoryEntry] = []
+            for (k, row) in rows.enumerated() {
+                guard let notes = try? JSONDecoder().decode(MeetingNotes.self, from: Data(row.notes.utf8)) else { continue }
+                entries.append(NotesHistoryEntry(versionId: row.id, notes: notes, templateId: row.templateId,
+                                                 origin: k > 0 ? rows[k - 1].reason : nil, time: k > 0 ? rows[k - 1].createdAt : nil))
+            }
+            entries.append(NotesHistoryEntry(versionId: nil, notes: current, templateId: meeting.notesTemplate,
+                                             origin: rows.last?.reason, time: rows.last?.createdAt))
+            return entries.reversed()
+        }
+    }
+
+    /// 改用以前的某一版（R115.3）：目前的存成一版（原因「改用以前的版本」），那一版变成目前的记录（不删，可以再换回来）；
+    /// 会议的模板换成那一版的模板（模板还在的话）。回传是否换了
+    @discardableResult
+    func useNotesVersion(_ meetingId: Int64, versionId: Int64) throws -> Bool {
+        try pool.write { db in
+            guard let version = try NotesVersion.fetchOne(db, key: versionId), version.meetingId == meetingId,
+                  var m = try Meeting.fetchOne(db, key: meetingId) else { return false }
+            if let old = m.notes {
+                var archived = NotesVersion(meetingId: meetingId, notes: old, reason: String(localized: "改用以前的版本"), templateId: m.notesTemplate)
+                try archived.insert(db)
+            }
+            m.notes = version.notes
+            m.notesTemplate = version.templateId
+            m.notesDraft = 0
+            if let template = version.templateId, try TemplateRecord.fetchOne(db, key: template) != nil { m.templateId = template }
+            if !m.titleLocked, let title = m.decodedNotes?.title.trimmingCharacters(in: .whitespaces), !title.isEmpty { m.title = title }
+            m.updatedAt = Clock.now()
+            try m.update(db)
+            try Self.index(db, meetingId: meetingId, kind: .notes, ref: 0, text: m.decodedNotes?.plainText ?? "")
+            try Self.index(db, meetingId: meetingId, kind: .title, ref: 0, text: m.displayTitle)
+            return true
+        }
+    }
+
+    /// 已经问过的待确认题目（design §88）：版本记录（旧到新）和目前记录的题目，去掉前后空白、去重复，最多最近的 60 题
+    func askedReviewQuestions(_ meetingId: Int64) throws -> [String] {
+        try pool.read { db in
+            let versions = try NotesVersion.filter(Column("meeting_id") == meetingId).order(Column("id")).fetchAll(db)
+            let current = try Meeting.fetchOne(db, key: meetingId)?.decodedNotes
+            var seen = Set<String>()
+            var asked: [String] = []
+            for notes in versions.compactMap({ try? JSONDecoder().decode(MeetingNotes.self, from: Data($0.notes.utf8)) }) + [current].compactMap({ $0 }) {
+                for item in notes.reviewItems {
+                    let question = item.question.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !question.isEmpty, seen.insert(MeetingNotes.questionKey(question)).inserted { asked.append(question) }
+                }
+            }
+            return Array(asked.suffix(60))
+        }
+    }
+
     /// 复原上一版：成功回传 true
     func undoNotes(_ meetingId: Int64) throws -> Bool {
         try pool.write { db in try Self.undoNotes(db, meetingId) }
@@ -1029,6 +1238,7 @@ final class AppDatabase: @unchecked Sendable {
         guard let version = try NotesVersion.filter(Column("meeting_id") == meetingId).order(Column("id").desc).fetchOne(db),
               var m = try Meeting.fetchOne(db, key: meetingId) else { return false }
         m.notes = version.notes
+        m.notesTemplate = version.templateId
         m.notesDraft = 0   // 复原的是之前的某一版，不再当草稿自动更新
         if !m.titleLocked, let title = m.decodedNotes?.title, !title.isEmpty { m.title = title }
         m.updatedAt = Clock.now()
@@ -1082,16 +1292,17 @@ final class AppDatabase: @unchecked Sendable {
     // MARK: 搜索（R9.1）
 
     /// 搜索表的 rowid（design §20.11、D27）：段落用段落的 id；标题、会议记录、笔记用 2^50 + 会议 id × 4 + 种类，
-    /// 不会跟段落重叠。FTS5 只能用 MATCH 或 rowid 找列，用其他字段删改每次都要扫整张表，所以一律用 rowid。
+    /// 会议中的画面用 2^51 + 文件 id（design §83.1），不会跟段落重叠。FTS5 只能用 MATCH 或 rowid 找列，用其他字段删改每次都要扫整张表，所以一律用 rowid。
     /// 添加时一定要指定 rowid：自动编号会接在最大的 rowid 后面，之后可能跟推算出来的值撞在一起
     private static let metaRowidBase: Int64 = 1 << 50
+    static let screenRowidBase: Int64 = 1 << 51
 
     private static func searchRowid(meetingId: Int64, kind: SearchHit.Kind) -> Int64 {
         let code: Int64 = switch kind {
         case .title: 1
         case .notes: 2
         case .userNotes: 3
-        case .segment: preconditionFailure("段落的 rowid 就是段落的 id")   // l10n-skip
+        case .segment, .screen: preconditionFailure("段落、画面的 rowid 用自己的 id")   // l10n-skip
         }
         return metaRowidBase + meetingId * 4 + code
     }
@@ -1110,6 +1321,16 @@ final class AppDatabase: @unchecked Sendable {
     static func unindexMeeting(_ db: Database, meetingId: Int64) throws {
         let ids = [SearchHit.Kind.title, .notes, .userNotes].map { searchRowid(meetingId: meetingId, kind: $0) }
         try db.execute(sql: "DELETE FROM search WHERE rowid IN (?, ?, ?)", arguments: StatementArguments(ids))
+    }
+
+    /// 画面识别出的文字（ref 是文件 id）；没有字时只删掉旧的
+    static func indexScreen(_ db: Database, _ screen: MeetingDocument) throws {
+        guard let id = screen.id else { return }
+        try db.execute(sql: "DELETE FROM search WHERE rowid = ?", arguments: [screenRowidBase + id])
+        let text = screen.screenText
+        guard screen.isScreen, !text.isEmpty else { return }
+        try db.execute(sql: "INSERT INTO search (rowid, meeting_id, kind, ref, text) VALUES (?, ?, 'screen', ?, ?)",
+                       arguments: [screenRowidBase + id, screen.meetingId, id, text])
     }
 
     /// 标题、会议记录、笔记（ref 是 0）
@@ -1132,6 +1353,18 @@ final class AppDatabase: @unchecked Sendable {
             try index(db, meetingId: m.id!, kind: .title, ref: 0, text: m.displayTitle)
             try index(db, meetingId: m.id!, kind: .userNotes, ref: 0, text: m.userNotes)
             if let notes = m.decodedNotes { try index(db, meetingId: m.id!, kind: .notes, ref: 0, text: notes.plainText) }
+        }
+        // 画面（v17 起才有 at 字段；更早的 migration 里重建时还没有）
+        if try db.tableExists("documents"), try db.columns(in: "documents").contains(where: { $0.name == "at" }) {
+            let rows = try Row.fetchAll(db, sql: "SELECT id, meeting_id, pages FROM documents WHERE at IS NOT NULL")
+            for row in rows {
+                let id: Int64 = row["id"]
+                let pages: String = row["pages"]
+                let text = ((try? JSONDecoder().decode([String].self, from: Data(pages.utf8))) ?? []).joined(separator: "\n")
+                guard !text.isEmpty else { continue }
+                try db.execute(sql: "INSERT INTO search (rowid, meeting_id, kind, ref, text) VALUES (?, ?, 'screen', ?, ?)",
+                               arguments: [screenRowidBase + id, row["meeting_id"], id, text])
+            }
         }
     }
 

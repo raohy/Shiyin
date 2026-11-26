@@ -13,10 +13,14 @@ final class Recorder {
         var error: String?
         /// 没人说话太久而自动停止（R48.2）：最后有人说话的秒数
         var idleSince: Double? = nil
+        /// 到了定时停止的时间（R110.3）
+        var scheduled = false
     }
 
     private(set) var isRecording = false
     private(set) var isPaused = false
+    /// 单独暂停麦克风、电脑声音照录（design §90、R116）：只在麦克风＋电脑声音时
+    private(set) var micPaused = false
     private(set) var meetingId: Int64?
     private(set) var startedAt: Date?
     /// 精确的录音秒数（笔记的时间点、标记重点用）。每 0.05 秒变一次，画面不要读这个，读 elapsedSeconds（design §25）
@@ -77,13 +81,19 @@ final class Recorder {
             }
             return String(localized: "麦克风几乎收不到声音：\(user.name) 可能正在用这支麦克风做回音消除，拾音收不到你的声音。请让 \(user.name) 和拾音用不同的麦克风。")
         }
+
+        /// Mac 上的通话占住麦克风（design §45.5、R57.7）：没有收到声音、几乎收不到声音都换成这句
+        static var callText: String {
+            String(localized: "麦克风被 Mac 上的通话（iPhone 转接的电话、FaceTime）占住，拾音收不到你的声音。请让通话用 AirPods 或其他耳机的麦克风，或在 iPhone 上接听。")
+        }
     }
     private(set) var levelHint: LevelHint?
     /// 提示的文字（录音画面、菜单列、通知共用，R42）
     func text(for hint: LevelHint) -> String {
-        hint == .suppressed ? LevelHint.suppressedText(suppressedBy) : hint.text
+        if hint == .silent || hint == .suppressed, suppressedBy?.isCall == true { return LevelHint.callText }
+        return hint == .suppressed ? LevelHint.suppressedText(suppressedBy) : hint.text
     }
-    /// 被占住的提示出现时，正在用麦克风的 app（design §45.2）；AppModel 接到 MeetingDetector
+    /// 没有收到声音、被占住的提示出现时，正在用麦克风的 app（design §45.2、§45.5）；AppModel 接到 MeetingDetector
     @ObservationIgnored var microphoneUser: (() -> MeetingDetector.MicrophoneUser?)?
     @ObservationIgnored private var suppressedBy: MeetingDetector.MicrophoneUser?
     /// 这场录音稍早的背景音量（最低值）；晚 10 秒才算数，还没算数的放 pendingFloor（design §45.1）
@@ -130,6 +140,14 @@ final class Recorder {
     private(set) var idlePrompt = false
     /// 提醒出现（AppModel 送通知）
     @ObservationIgnored var onIdlePrompt: (() -> Void)?
+    /// 定时停止（design §84、R110）：到这个时间就停止录音；跟着时钟走，暂停也照算
+    private(set) var stopAt: Date?
+    /// 时间到了先倒数（R110.3、D192）：到这个时间才停止；nil 是没在倒数
+    private(set) var stopCountdown: Date?
+    /// 倒数开始了（AppModel 显示提醒）
+    @ObservationIgnored var onStopTimerDue: (() -> Void)?
+    /// 倒数 30 秒；DEBUG 可以用启动参数缩短
+    static var stopCountdownSeconds: Double { debugSeconds("stopTimerCountdownSeconds") ?? 30 }
     /// 15 分钟提醒、30 分钟自动停止；DEBUG 可以用启动参数缩短（design §35.2）
     static var idleRemindSeconds: Double { debugSeconds("idleRemindSeconds") ?? 900 }
     static var idleStopSeconds: Double { debugSeconds("idleStopSeconds") ?? 1800 }
@@ -147,6 +165,11 @@ final class Recorder {
     var idleInfo: [String: Any] {
         ["idleSeconds": isRecording ? elapsed - lastSpeechAt : 0, "lastSpeechAt": lastSpeechAt, "prompt": idlePrompt,
          "liveActive": liveActive, "remindAfter": Self.idleRemindSeconds, "stopAfter": Self.idleStopSeconds]
+    }
+    /// 定时停止（design §84）：shiyinctl state 的 recorder.stopTimer
+    var stopTimerInfo: [String: Any] {
+        ["remaining": stopAt.map { max(0, $0.timeIntervalSinceNow) } ?? -1, "label": stopAt.map { StopTimer.label($0) } ?? "",
+         "countdown": stopCountdown.map { max(0, $0.timeIntervalSinceNow) } ?? -1]
     }
     #endif
 
@@ -172,6 +195,8 @@ final class Recorder {
     /// 重新连接在背景队列做（design §50.2）：正在做的声道、做完要再做一次的声道（中途换了麦克风）
     @ObservationIgnored private var restarting: Set<Int> = []
     @ObservationIgnored private var restartAgain: Set<Int> = []
+    /// 麦克风还在送资料、但一直完全是 0：上次因为这样重新连接的时间
+    @ObservationIgnored private var zeroRestartAt: Date?
     @ObservationIgnored private let deviceQueue = DispatchQueue(label: "com.weiwei.shiyin.devices", qos: .userInitiated)
     /// 磁盘空间（design §20.3）：上次检查的时间；录音中不到 300 MB 只提醒一次
     @ObservationIgnored private var lastDiskCheck = Date.distantPast
@@ -194,6 +219,8 @@ final class Recorder {
 
     var hasMic: Bool { source != "system" }
     var hasSystem: Bool { source != "mic" }
+    /// 可以单独暂停麦克风：麦克风＋电脑声音的录音（design §90）
+    var canPauseMic: Bool { isRecording && source == "both" }
 
     func start(meetingId: Int64, source: String = AppSettings.recordSource, language: MeetingLanguage) {
         guard !isRecording else { return }
@@ -219,6 +246,12 @@ final class Recorder {
     }
 
     #if DEBUG
+    /// 只在 DEBUG：直接塞假的实时文字，压力测试实时逐字稿的滚动（design §25）。final 是定稿的一行，volatile 是还没定稿的字
+    func injectLive(final text: String?, volatile: String) {
+        if let text { addLiveDraft(start: elapsed, end: elapsed, text: text) }
+        setLivePreview(start: elapsed, end: elapsed, text: volatile)
+    }
+
     /// 只在 DEBUG：用音频档当麦克风，验证录音流程（speed 是倍速）
     func startSimulated(meetingId: Int64, file: URL, speed: Double, both: Bool, systemSilent: Bool = false, language: MeetingLanguage) {
         guard !isRecording else { return }
@@ -243,6 +276,11 @@ final class Recorder {
     /// 只在 DEBUG：recordstall，某个声道停止送资料几秒，nil 是马上恢复（design §20.2）
     func simulateStall(channel: Int, seconds: Double?) {
         (sources[0] as? FileSource)?.stall(channel: channel, seconds: seconds)
+    }
+
+    /// 只在 DEBUG：recordzero，麦克风那一声道照常送资料但全是 0，重新连接才恢复
+    func simulateZeros() {
+        (sources[0] as? FileSource)?.sendZeros()
     }
 
     /// 只在 DEBUG：recordinterrupt，等于音源发现设备变了。连续送几次，验证只会重新开始一次
@@ -279,10 +317,30 @@ final class Recorder {
         isPaused = false
     }
 
+    /// 单独暂停、继续录麦克风（design §90、R116）：麦克风那一声道写 0，电脑声音照录
+    func setMicPaused(_ value: Bool) {
+        guard canPauseMic, value != micPaused else { return }
+        writer?.setMicMuted(value)
+        micPaused = value
+        if !value {
+            resetMicFloor()
+            (noisySeconds, quietSeconds) = (0, 0)
+        }
+        log.info("microphone \(value ? "paused" : "resumed", privacy: .public)")
+    }
+
     /// 「继续录」：人还在，重新计时（R48.1）
     func continueAfterIdle() {
         guard isRecording else { return }
         markSpeech()
+    }
+
+    /// 定时停止（R110.1）：录音中才有作用；nil 是取消（倒数中的「继续录」也是）。选了新的时间就取代原本的，倒数也收起
+    func setStopTimer(_ date: Date?) {
+        guard isRecording, date != stopAt else { return }
+        stopAt = date
+        if stopCountdown != nil { stopCountdown = nil }
+        if let date { log.info("stop timer set, \(Int(date.timeIntervalSinceNow))s from now") } else { log.info("stop timer cancelled") }
     }
 
     /// 有人在说话：重新计时，提醒收掉
@@ -312,7 +370,8 @@ final class Recorder {
     /// 最近 1 秒有 30% 以上的音框像说话（design §35.1）：比背景（最近 30 秒的第 10 百分位）大 12 dB 而且高于 -50 dBFS，
     /// 或本身就高于 -40 dBFS（一开始就一直有人说话时，背景也是说话的音量）
     private func soundsLikeSpeech(_ writer: RecordingWriter) -> Bool {
-        for channel in 0..<(source == "both" ? 2 : 1) {
+        // 暂停麦克风时只看电脑声音：麦克风最近的音量停在暂停前（design §90）
+        for channel in source != "both" ? [0] : micPaused ? [1] : [0, 1] {
             let levels = writer.recentLevels(channel)
             guard levels.count >= 20 else { continue }
             let background = levels.sorted()[Int(Double(levels.count - 1) * 0.1)]
@@ -375,7 +434,7 @@ final class Recorder {
         self.levelHint = nil
     }
 
-    func stop(idleSince: Double? = nil) {
+    func stop(idleSince: Double? = nil, scheduled: Bool = false) {
         guard isRecording, let meetingId else { return }
         // 在重新连接的队列上停：等正在进行的重新连接做完，不会同时动 AVAudioEngine（design §50.2）
         let stopping = Array(sources.values)
@@ -400,7 +459,7 @@ final class Recorder {
         }
         cleanup()
         log.info("recording stopped, \(Int(duration))s")
-        onFinished?(Result(meetingId: meetingId, file: file, duration: duration, error: nil, idleSince: idleSince))
+        onFinished?(Result(meetingId: meetingId, file: file, duration: duration, error: nil, idleSince: idleSince, scheduled: scheduled))
     }
 
     static func openPrivacySettings(_ pane: String = "Privacy_Microphone") {
@@ -473,6 +532,7 @@ final class Recorder {
             resetLiveDisplay()
             systemSilent = false
             isPaused = false
+            micPaused = false
             isRecording = true
             activity = ProcessInfo.processInfo.beginActivity(options: [.idleSystemSleepDisabled, .userInitiated],
                                                              reason: String(localized: "拾音正在录音"))
@@ -729,6 +789,20 @@ final class Recorder {
             stop()
             return
         }
+        // 定时停止（design §84）：放在整秒的判断外面，暂停时 elapsed 不走也要停。时间到先倒数，倒数完才停（R110.3）
+        if let stopAt, Date() >= stopAt {
+            if let stopCountdown {
+                if Date() >= stopCountdown {
+                    log.info("recording stopped at the scheduled time")
+                    stop(scheduled: true)
+                    return
+                }
+            } else {
+                stopCountdown = Date().addingTimeInterval(Self.stopCountdownSeconds)
+                log.info("stop timer reached, counting down")
+                onStopTimerDue?()
+            }
+        }
         // 观察的属性只在值真的变了才设（@Observable 设成同样的值也会让画面重算，design §25）
         elapsed = writer.recordedSeconds
         let seconds = Int(elapsed)
@@ -759,11 +833,13 @@ final class Recorder {
     private func checkLevels(_ writer: RecordingWriter) {
         guard !isPaused else { return }
         let systemDenied = checkSystemPermission(writer)
-        guard hasMic else {
+        // 暂停麦克风时也走这条：麦克风的提醒都不出现（design §90）
+        guard hasMic, !micPaused else {
             updateLevelHint(systemDenied ? .systemDenied : nil)
             #if DEBUG
             levelCheck = ["hint": levelHint?.rawValue ?? "", "systemPermission": systemPermission?.rawValue ?? "",
-                          "systemSilentSeconds": writer.silence(0), "text": levelHint.map { text(for: $0) } ?? ""]
+                          "systemSilentSeconds": writer.silence(source == "both" ? 1 : 0), "micPaused": micPaused,
+                          "text": levelHint.map { text(for: $0) } ?? ""]
             #endif
             return
         }
@@ -815,8 +891,8 @@ final class Recorder {
     private func updateLevelHint(_ hint: LevelHint?) {
         let shown = hint.flatMap { dismissedLevelHints.contains($0) ? nil : $0 }
         guard shown != levelHint else { return }
-        // 是哪个 app 在提示出现时决定，之后不跟着变（design §45.2）
-        if shown == .suppressed { suppressedBy = microphoneUser?() }
+        // 是哪个 app 在提示出现时决定，之后不跟着变（design §45.2）；没有收到声音时也看是不是 Mac 上的通话（§45.5）
+        if shown == .suppressed || shown == .silent { suppressedBy = microphoneUser?() }
         levelHint = shown
         // 第一次出现才通知（R42.1）；提示消失又出现不再通知
         if let shown, notifiedLevelHints.insert(shown).inserted { onLevelHint?(shown) }
@@ -962,6 +1038,30 @@ final class Recorder {
                 updateDeviceWarning()
             }
         }
+        restartIfMicSendsZeros(writer, now: now)
+    }
+
+    /// 麦克风超过几秒完全是 0 就重新连接
+    nonisolated static let zeroRestartSeconds: Double = 10
+
+    /// 麦克风还在送资料、但送的完全是 0（这场稍早有过声音）：重新连接一次。真的麦克风一定有底噪，
+    /// 完全是 0 是设备那头断了（蓝牙耳机换协定、别的 app 抢走、设备睡着）但 engine 没停、看门狗看不到。
+    /// 收音提醒（R24.3）照旧出现；还是 0 就至少隔 30 秒再试，一开始就是 0 的（硬件静音）不重试
+    private func restartIfMicSendsZeros(_ writer: RecordingWriter, now: Date) {
+        // 自己暂停麦克风时写的 0 不算（design §90；写档那边也不累计无声的秒数）
+        guard hasMic, !isPaused, !micPaused, sources[0] != nil, writer.hasHeard(0),
+              writer.silence(0) > Self.zeroRestartSeconds else {
+            zeroRestartAt = nil
+            return
+        }
+        guard !restarting.contains(0), pendingRestarts[0] == nil, reconnecting[0] == nil else { return }
+        if let last = zeroRestartAt,
+           now.timeIntervalSince(last) < max(30, Self.restartDelay(recentRestarts(0, now: now))) { return }
+        zeroRestartAt = now
+        // Mac 上的通话占着麦克风（design §45.5）：重新连接也一样是 0，提示会说是通话；隔 30 秒再看
+        if microphoneUser?()?.isCall == true { return }
+        log.info("microphone sent only zeros for \(Int(writer.silence(0)), privacy: .public) s, reconnecting")
+        restartSource(0)
     }
 
     /// 提示列（design §50.1）：重新连接失败的原因 ＞ 一直在重新连接（60 秒内 3 次以上）＞ 正在重新连接…
@@ -997,6 +1097,7 @@ final class Recorder {
         restartedAt = [:]
         restarting = []
         restartAgain = []
+        zeroRestartAt = nil
         reconnecting = [:]
         reconnectErrors = [:]
         deviceWarning = nil
@@ -1013,6 +1114,8 @@ final class Recorder {
         micHint = nil
         micDevice = nil
         idlePrompt = false
+        stopAt = nil
+        stopCountdown = nil
         liveActive = false
         meetingId = nil
         startedAt = nil

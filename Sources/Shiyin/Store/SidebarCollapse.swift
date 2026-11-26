@@ -3,7 +3,8 @@ import Foundation
 // MARK: - 侧栏的收合（R101、design §75）
 
 extension AppModel {
-    nonisolated static func folderKey(_ name: String) -> String { "folder:" + name }
+    /// 文件夹那一列的键（R118、design §92.1）：用 id，改名不用搬
+    nonisolated static func folderKey(_ id: Int64) -> String { "folderid:\(id)" }
     nonisolated static func groupKey(_ group: MeetingGroup) -> String { "group:" + group.id }
 
     /// 段落（folders、meetings、people、group:…）展开了没；默认展开
@@ -27,13 +28,13 @@ extension AppModel {
     func toggleRow(_ key: String) { setRow(key, expanded: !isRowExpanded(key)) }
 
     /// 下面的列表只看这个文件夹（展开后的「显示全部 N 场」）
-    func showFolder(_ name: String) {
+    func showFolder(_ id: Int64) {
         sidebarMode = .meetings
-        folderFilter = name
+        folderFilter = id
     }
 
     /// 文件夹里的会议（不含垃圾桶），日期新到旧（数据库读出来的顺序）
-    func peekRows(folder: String) -> [MeetingRow] { meetings.filter { $0.meeting.folder == folder } }
+    func peekRows(folderId: Int64) -> [MeetingRow] { meetings.filter { $0.meeting.folderId == folderId } }
 
     /// 点了展开的那一场：人物模式换回会议、选那场；下面的列表不换
     func openFromSidebar(_ id: Int64) {
@@ -46,7 +47,7 @@ extension AppModel {
     /// 还没有文件夹时就是所有会议
     var listShowsOthersOnly: Bool {
         !showTrash && folderFilter == nil && !meetingFilter.isActive
-            && meetingGrouping != .folder && (meetings.contains { !$0.meeting.folder.isEmpty })
+            && meetingGrouping != .folder && (meetings.contains { $0.meeting.folderId != nil })
     }
 
     /// 程序带你去某场会议时（reveal），看得到它在哪里：在下面的列表就展开列表和那一组；
@@ -57,8 +58,8 @@ extension AppModel {
             setSection(Self.groupKey(group), expanded: true)
         } else if let meeting = meetings.first(where: { $0.id == id })?.meeting {
             setSection("folders", expanded: true)
-            if !meeting.folder.isEmpty {
-                setRow(Self.folderKey(meeting.folder), expanded: true)
+            if let folderId = meeting.folderId {
+                setRow(Self.folderKey(folderId), expanded: true)
             }
         }
     }

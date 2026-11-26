@@ -4,8 +4,8 @@ import Foundation
 extension AppModel {
     var activeConfirmation: ConfirmRequest? {
         if let folder = confirmDeleteFolder {
-            let count = meetings.filter { $0.meeting.folder == folder }.count
-            return ConfirmRequest(id: "folder:" + folder, title: String(localized: "删除文件夹「\(folder)」？"),
+            let count = meetings.filter { $0.meeting.folderId == folder }.count
+            return ConfirmRequest(id: "folder:\(folder)", title: String(localized: "删除文件夹「\(folderName(folder))」？"),
                                   message: count > 0 ? String(localized: "里面的 \(count) 场会议会留着，移到「不在文件夹」。自动加入的条件也会删掉。")
                                                      : String(localized: "自动加入的条件也会删掉。"),
                                   confirmTitle: String(localized: "删除文件夹")) { self.deleteFolder(folder) }
@@ -33,12 +33,17 @@ extension AppModel {
         if let segment = splitMeetingRequest {
             let time = detail?.segments.first { $0.id == segment }.map { TimeFormat.string($0.start) } ?? ""
             return ConfirmRequest(id: "split:\(segment)", title: String(localized: "从 \(time) 这句开始分成另一场会议？"),
-                                  message: String(localized: "这句和之后的逐字稿、录音、标记重点变成新的一场，前面的留在这场；我的笔记、参考文件、提问留在这场。两场都要刷新会议记录。30 天内可以从「更多」还原。"),
+                                  message: String(localized: "这句和之后的逐字稿、录音、标记重点、画面变成新的一场，前面的留在这场；我的笔记、参考文件、提问留在这场。两场都要刷新会议记录。30 天内可以从「更多」还原。"),
                                   confirmTitle: String(localized: "分成两场"), destructive: false) { self.splitMeeting(at: segment) }
         }
         if let id = confirmRestoreEdit {
             return ConfirmRequest(id: "restoreEdit:\(id)", title: String(localized: "还原成编辑前的样子？"), message: restoreEditMessage(id),
                                   confirmTitle: String(localized: "还原"), destructive: false) { self.restoreMeetingEdit(id) }
+        }
+        if let id = confirmDeleteScreen, let at = detail?.screens.first(where: { $0.id == id })?.at {
+            return ConfirmRequest(id: "screen:\(id)", title: String(localized: "删除 \(TimeFormat.string(at)) 的画面？"),
+                                  message: String(localized: "图片和识别出的文字都会删掉。已经整理好的会议记录要刷新才会拿掉这张的内容。"),
+                                  confirmTitle: String(localized: "删除")) { self.deleteScreen(id) }
         }
         if confirmDelete {
             let ids = deleteTargets
@@ -59,5 +64,6 @@ extension AppModel {
         if splitMeetingRequest != nil { splitMeetingRequest = nil }
         if confirmRestoreEdit != nil { confirmRestoreEdit = nil }
         if confirmDelete { confirmDelete = false }
+        if confirmDeleteScreen != nil { confirmDeleteScreen = nil }
     }
 }

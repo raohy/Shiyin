@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// 设置的每一页（R108、design §82、D184）：侧栏的顺序、分组、图标和颜色、搜索用的关键字
 enum SettingsPage: String, CaseIterable, Identifiable {
@@ -201,12 +202,17 @@ struct SettingsIcon: View {
 /// 右边的那一页：原本的段落照搬（R108.6，项目和存的键都没变）
 struct SettingsPageView: View {
     let page: SettingsPage
+    /// 模板页外层 Form 的上下留白（量的：再多会出现外层的滚动条）
+    static let templatePageInset: CGFloat = 60
 
     var body: some View {
         switch page {
         case .provider: ProviderSettings()
         case .templates:
-            Form { Section { TemplateSettings().frame(minHeight: 460) } }.formStyle(.grouped)
+            // 高度跟着窗口（R112.5）：减掉外层 Form 的上下留白，最少 460（原本固定最少 460，编辑区在小框里卷）
+            GeometryReader { page in
+                Form { Section { TemplateSettings().frame(height: max(460, page.size.height - Self.templatePageInset)) } }.formStyle(.grouped)
+            }
         case .recording: RecordingSettings(part: .recording)
         case .transcription: RecordingSettings(part: .transcription)
         case .models: ModelsSettings()
@@ -223,6 +229,7 @@ struct SettingsPageView: View {
 // MARK: 整理工具与密钥（R6.1）
 
 struct ProviderSettings: View {
+    @AppStorage(AppSettings.compatibleSendsImagesKey) private var compatibleSendsImages = false
     @Environment(AppModel.self) private var model
     @AppStorage(AppSettings.providerKey) private var storedProvider = ""
     @AppStorage(AppSettings.autoSummarizeKey) private var autoSummarize = true
@@ -337,6 +344,10 @@ struct ProviderSettings: View {
                 if !baseURL.trimmingCharacters(in: .whitespaces).isEmpty && OpenAICompatibleAPI.normalized(baseURL) == nil {
                     Text("网址要以 http:// 或 https:// 开头").font(.caption).foregroundStyle(.red)
                 }
+                // 会议中的画面（design §83.5、D188）：很多本机模型不能看图，默认只送画面上识别出的文字
+                Toggle("整理时附上会议中的画面（模型要能看图）", isOn: $compatibleSendsImages)
+                Text("关掉时只送画面上识别出的文字。模型不能看图时拾音会自动改成只送文字。")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             // 公司：模型由公司的后台决定，这里只显示（R51.1）
             if current == .enterprise && EnterpriseServer.shared.isSignedIn && EnterpriseServer.shared.account?.llm == true {
@@ -860,11 +871,40 @@ struct TemplateSettings: View {
 
     @ViewBuilder
     private var editor: some View {
-        if let template = model.templates.first(where: { $0.id == selection }), let binding = Binding($draft) {
+        if let template = model.templates.first(where: { $0.id == selection }), let shown = draft {
+            // 不用 Binding($draft)：点清单的空白处清掉选中时 draft 先变 nil，还在画面上的多行输入框更新绑定时
+            // 会强制解开而当掉（2026-11-25 验 design §86 时发现）
+            let binding = Binding<TemplateDefinition>(get: { draft ?? shown }, set: { draft = $0 })
+            // 字段的名称写在框的上面、字靠左（design §86、R112.2）：不用 Form 默认的「左边标签、字靠右」
             Form {
-                TextField("名称", text: $draftName).disabled(template.builtin)
-                TextField("用途说明", text: binding.description, axis: .vertical).disabled(template.builtin)
-                Section("要产生的段落") {
+                // 内置模板不能改：说明放最上面、给一颗复制的按钮（R112.1；原本在最下面，要卷才看得到）
+                if template.builtin {
+                    Section {
+                        HStack(alignment: .center, spacing: 10) {
+                            Image(systemName: "lock").foregroundStyle(.secondary).accessibilityHidden(true)
+                            Text("内置模板不能修改。按「复制一份来改」，就能改段落、加自订段落。")
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Spacer(minLength: 8)
+                            Button("复制一份来改") { create(from: template, definition: draft) }
+                                .buttonStyle(SheetPillButtonStyle(.secondary, compact: true))
+                        }
+                    }
+                }
+                Section {
+                    VStack(alignment: .leading, spacing: 6) {
+                        SheetFieldLabel(String(localized: "名称"))
+                        // 分组的 Form 里单行输入框的字默认靠右
+                        TextField("", text: $draftName, prompt: Text("模板名称")).textFieldStyle(.sheetCompact)
+                            .labelsHidden().multilineTextAlignment(.leading)
+                    }
+                    VStack(alignment: .leading, spacing: 6) {
+                        SheetFieldLabel(String(localized: "用途说明"))
+                        SheetTextEditor(placeholder: String(localized: "例如：周会、项目会议用"), text: binding.description, height: 54)
+                    }
+                }
+                .disabled(template.builtin)
+                Section {
                     ForEach(TemplateDefinition.builtinSections, id: \.id) { section in
                         Toggle(section.label, isOn: Binding(
                             get: { binding.wrappedValue.sections.contains(section.id) },
@@ -873,28 +913,52 @@ struct TemplateSettings: View {
                                 else { binding.wrappedValue.sections.removeAll { $0 == section.id } }
                             }))
                     }
+                } header: {
+                    Text("要产生的段落")
+                } footer: {
+                    Text("关掉「议题详细」时，记录里没有议题：播放条上没有议题带，心智图改用摘要。")
+                        .font(.caption).foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .disabled(template.builtin)
-                Section("自订段落") {
+                Section {
+                    if binding.wrappedValue.custom.isEmpty {
+                        Text("还没有自订段落。").foregroundStyle(.secondary)
+                    }
                     ForEach(binding.wrappedValue.custom.indices, id: \.self) { i in
                         let custom = binding.custom.safe(i, fallback: .init(title: "", instruction: ""))
-                        HStack(alignment: .top) {
-                            VStack {
-                                TextField("段落名称", text: custom.title)
-                                TextField("要写什么", text: custom.instruction, axis: .vertical)
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack {
+                                SheetFieldLabel(String(localized: "段落名称"))
+                                Spacer()
+                                Button { binding.custom.remove(i) } label: { Image(systemName: "trash") }
+                                    .buttonStyle(.borderless)
+                                    .foregroundStyle(.secondary)
+                                    .help("移除这个段落")
+                                    .accessibilityLabel("移除这个段落")
                             }
-                            Button { binding.custom.remove(i) } label: { Image(systemName: "trash") }
-                                .buttonStyle(.borderless)
+                            TextField("", text: custom.title, prompt: Text("例如：风险")).textFieldStyle(.sheetCompact)
+                                .labelsHidden().multilineTextAlignment(.leading)
+                            SheetFieldLabel(String(localized: "要写什么")).padding(.top, 4)
+                            SheetTextEditor(placeholder: String(localized: "例如：列出讨论中提到的风险、负责人和期限。可以分行，用 - 条列。"),
+                                            text: custom.instruction)
                         }
+                        .padding(.vertical, 4)
                     }
                     Button("添加自订段落", systemImage: "plus") { binding.wrappedValue.custom.append(.init(title: "", instruction: "")) }
+                } header: {
+                    Text("自订段落")
+                } footer: {
+                    Text("每个自订段落是会议记录里的一节，整理工具照「要写什么」写成条列；负责人、期限这类待办，请打开上面的「待办」。")
+                        .font(.caption).foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .disabled(template.builtin)
-                TextField("额外指示（选填）", text: binding.instruction, axis: .vertical).disabled(template.builtin)
+                Section("额外指示（选填）") {
+                    SheetTextEditor(placeholder: String(localized: "给整理工具的其他要求，例如：金额、数字照原文写。可以分行。"), text: binding.instruction)
+                }
+                .disabled(template.builtin)
                 HStack {
-                    if template.builtin {
-                        Text("内置模板不能修改，可以按「复制」做一份自己的。").font(.caption).foregroundStyle(.secondary)
-                    }
                     Spacer()
                     Button("设为默认模板") { defaultTemplate = template.id }.disabled(defaultTemplate == template.id)
                     if !template.builtin {
@@ -942,7 +1006,8 @@ struct TemplateSettings: View {
             return template.builtin && MeetingLanguage.simplifiedInterface ? definition.mappingText(ChineseScript.toSimplifiedUI) : definition
         }
         let definition = edited ?? shown
-            ?? TemplateDefinition(description: "", sections: ["summary", "decisions", "actionItems"], custom: [], instruction: "")
+            // 新模板默认有议题（R113.1）：没有议题时播放条上没有议题带
+            ?? TemplateDefinition(description: "", sections: ["summary", "decisions", "actionItems", "topics"], custom: [], instruction: "")
         model.saveTemplate(TemplateRecord(id: id, name: source.map { String(localized: "\($0.displayName)（副本）") } ?? String(localized: "新模板"), builtin: false,
                                           definition: definition.jsonString()))
         selection = id
@@ -1179,6 +1244,16 @@ struct GlossarySettings: View {
                 .onSubmit(add)
             Button("添加", action: add).disabled(newTerm.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         }
+        // 导入、导出（R117、design §91）：导入一律合并
+        HStack(spacing: 14) {
+            Button("从文件导入…", action: importFile).buttonStyle(.link)
+                .help("加进文字档里的词（.txt、.csv），已经有的跳过，原本的词不会被删掉")
+            Button("导出…", action: exportFile).buttonStyle(.link)
+                .disabled(model.glossary.isEmpty)
+                .help(model.glossary.isEmpty ? String(localized: "还没有词汇可以导出") : String(localized: "存成文字档，一行一个词"))
+            Spacer()
+        }
+        .font(.callout)
         // 词汇表建议（design §17.5）：最多 12 个
         if !model.glossarySuggestions.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
@@ -1283,6 +1358,22 @@ struct GlossarySettings: View {
         newTerm = ""
     }
 
+    private func importFile() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.plainText, .commaSeparatedText, .tabSeparatedText]
+        panel.allowsMultipleSelection = false
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        model.importGlossary(from: url)
+    }
+
+    private func exportFile() {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = String(localized: "拾音词汇表.txt")
+        panel.allowedContentTypes = [.plainText]
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        model.exportGlossary(to: url)
+    }
+
     private func startEditing(_ term: GlossaryTerm) {
         termText = term.term
         editingTerm = term.id
@@ -1344,6 +1435,7 @@ struct RecordingSettings: View {
     @AppStorage(AppSettings.recordingIslandKey) private var recordingIsland = true
     @AppStorage(AppSettings.idleStopKey) private var idleStop = true
     @AppStorage(AppSettings.bookmarkHotKeyKey) private var bookmarkHotKey = true
+    @AppStorage(AppSettings.screenshotHotKeyKey) private var screenshotHotKey = true
     @State private var mutedApps: [String] = []
     @State private var hotKeyFailed = false
 
@@ -1420,6 +1512,15 @@ struct RecordingSettings: View {
                 .onChange(of: bookmarkHotKey) { _, enabled in
                     GlobalHotKey.shared.setBookmarkEnabled(enabled && model.recorder.isRecording)
                 }
+            // 会议中的画面（R109.1、design §83.2）
+            Toggle("录音中按 \(GlobalHotKey.screenshotDisplay) 截屏（在其他 app 里也能用）", isOn: $screenshotHotKey)
+                .onChange(of: screenshotHotKey) { _, enabled in
+                    GlobalHotKey.shared.setScreenshotEnabled(enabled && model.recorder.isRecording)
+                }
+            if screenshotHotKey && model.recorder.isRecording && !GlobalHotKey.shared.isScreenshotRegistered {
+                Text("这组按键被别的 app 占用了，可以用录音岛或录音画面上的「截屏」。")
+                    .font(.caption).foregroundStyle(.red)
+            }
         }
     }
 

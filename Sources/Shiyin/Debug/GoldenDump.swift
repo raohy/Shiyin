@@ -34,6 +34,7 @@ enum GoldenDump {
             pipeline(fixtures, &dump)
             server(fixtures, &dump)
             try database(fixtures, &dump)
+            try migrateV18(fixtures, &dump)
             try mcp(fixtures, &dump)
             result["ok"] = true
             result["files"] = dump.count
@@ -91,8 +92,12 @@ enum GoldenDump {
         var history: [(question: String, answer: String)]
         var question: String
         var knownPeople: [String]
-        /// 参考文档（design §39.7）：fixtures 的 meetingDocuments，name 含扩展名，直接给每页的文字
+        /// 会议所在文件夹的名字（R118：写进数据库时才建文件夹、拿 id）
+        var folderName: String = ""
+        /// 参考文件（design §39.7）：fixtures 的 meetingDocuments，name 含扩展名，直接给每页的文字
         var documents: [MeetingDocument]
+        /// 会议中的画面（design §83.5）：fixtures 的 meetingScreens，直接给时间和识别出的文字
+        var screens: [ScreenText] = []
         var language: MeetingLanguage { meeting.meetingLanguage }
 
         /// 数据库里的说话者表：1 到最大编号，没改名的是默认名称（跟 saveTranscript 一样）
@@ -114,9 +119,11 @@ enum GoldenDump {
             self.root = root
             // 参考文档放在 meetingDocuments（会议的 key → 文档），不动原本的会议资料
             let documents = root["meetingDocuments"] as? Object ?? [:]
+            let screens = root["meetingScreens"] as? Object ?? [:]
             meetings = (root["meetings"] as? [Object] ?? []).map { o in
                 var fx = GoldenDump.meetingFixture(o)
                 fx.documents = (documents[fx.key] as? [Object] ?? []).map(GoldenDump.documentFixture)
+                fx.screens = (screens[fx.key] as? [Object] ?? []).map { ScreenText(at: GoldenDump.double($0["at"]), text: $0["text"] as? String ?? "") }
                 return fx
             }
         }
@@ -135,7 +142,6 @@ enum GoldenDump {
         meeting.templateId = m["templateId"] as? String ?? "general"
         meeting.userNotes = m["userNotes"] as? String ?? ""
         meeting.language = m["language"] as? String ?? "zh"
-        meeting.folder = m["folder"] as? String ?? ""
         meeting.channels = m["channels"] as? String ?? "mic"
         meeting.createdAt = "2026-10-20T00:00:00Z"
         meeting.updatedAt = "2026-10-20T00:00:00Z"
@@ -164,7 +170,7 @@ enum GoldenDump {
         return MeetingFixture(key: o["key"] as? String ?? "", raw: o, meeting: meeting, segments: segments, speakers: speakers,
                               voices: voices, bookmarks: bookmarks, glossary: o["glossary"] as? [String] ?? [], notes: notes,
                               answers: answers, history: history, question: o["question"] as? String ?? "",
-                              knownPeople: o["knownPeople"] as? [String] ?? [], documents: [])
+                              knownPeople: o["knownPeople"] as? [String] ?? [], folderName: m["folder"] as? String ?? "", documents: [])
     }
 
     nonisolated private static func documentFixture(_ o: Object) -> MeetingDocument {
@@ -205,6 +211,11 @@ enum GoldenDump {
             let general = TemplateRecord(id: "general", name: "", builtin: true, definition: BuiltinTemplates.all[0].definition.jsonString())
             if let notes = fx.notes {
                 w.text(dir + "revise.txt", NotesPrompt.revise(context(general.definition(for: l)), notes: notes, answers: fx.answers))
+                // 再找不确定的地方（design §88）：模板只剩说明和额外指示，问过的题目用 answers 的题目
+                let base = general.definition(for: l)
+                w.text(dir + "review-more.txt", NotesPrompt.moreReview(
+                    context(TemplateDefinition(description: base.description, sections: [], custom: [], instruction: base.instruction)),
+                    notes: notes, asked: fx.answers.map(\.question)))
             }
 
             // 逐字稿校正：跟 JobRunner.correct 一样组 Context
@@ -268,6 +279,25 @@ enum GoldenDump {
                     meeting: meeting, notes: meeting.decodedNotes, lines: lines, history: Array(fx.history.suffix(3)), question: fx.question,
                     documents: texts))
             }
+            // 有会议中的画面时（design §83.5）：没有画面的文件不变（R109.6）；跟参考文件同时有时规则的编号接下去
+            if !fx.screens.isEmpty {
+                var withScreens = context(general.definition(for: l))
+                withScreens.screens = fx.screens
+                w.text(dir + "notes-system-screens.txt", NotesPrompt.system(l, screens: true))
+                w.text(dir + "summarize-general-screens.txt", NotesPrompt.summarize(withScreens))
+                if !fx.documents.isEmpty {
+                    var both = withScreens
+                    both.documents = fx.documents.map(DocumentText.init)
+                    w.text(dir + "notes-system-documents-screens.txt", NotesPrompt.system(l, documents: true, screens: true))
+                    w.text(dir + "summarize-general-documents-screens.txt", NotesPrompt.summarize(both))
+                    w.text(dir + "ask-meeting-system-documents-screens.txt", AskPrompt.meetingSystem(l, documents: true, screens: true))
+                }
+                w.text(dir + "ask-meeting-system-screens.txt", AskPrompt.meetingSystem(l, screens: true))
+                w.text(dir + "ask-meeting-prompt-screens.txt", AskPrompt.meetingPrompt(
+                    meeting: meeting, notes: meeting.decodedNotes, lines: lines, history: Array(fx.history.suffix(3)), question: fx.question,
+                    screens: fx.screens))
+                w.json(dir + "screen-image-labels.json", fx.screens.map { ScreenPrompt.imageLabel($0.at, language: l) })
+            }
         }
 
         w.text("schemas/notes.json", MeetingNotes.jsonSchema)
@@ -320,6 +350,18 @@ enum GoldenDump {
         let pasted = ["Redis", "Redis、Kubernetes、拾音", "Redis, kubernetes\nKubernetes；SendGrid;  \n\n  拾音 ", "  ", "A，B，a",  // l10n-skip
                       "Claude Code\r\nCodex", "第一行\n第二行、第三行"]  // l10n-skip
         w.json("util/glossary-split.json", pasted.map { ["input": $0, "terms": GlossaryInput.split($0)] as Object })
+        // 词汇表的文件（R117、§91）：导入的分法、导出的格式、文字编码
+        let files = ["Redis\nKubernetes\n", "\u{FEFF}拾音\r\nClaude Code\r\n", "\"产品名\",\"客户名\"\n\"Redis\",\"拾音\"", "甲\t乙\t丙\n丁", "", "  \n\n", "A；B、a，\"b\""]  // l10n-skip
+        let exports: [[String]] = [[], ["Redis"], ["拾音", "Claude Code", "SendGrid"]]  // l10n-skip
+        let big5 = String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(CFStringEncodings.big5.rawValue)))
+        let encoded: [Data] = [Data("Redis\n拾音\n".utf8), Data([0xEF, 0xBB, 0xBF]) + Data("拾音\n".utf8),  // l10n-skip
+                               Data([0xFF, 0xFE]) + "拾音、词汇表".data(using: .utf16LittleEndian)!, Data([0xFE, 0xFF]) + "拾音".data(using: .utf16BigEndian)!,  // l10n-skip
+                               "拾音、词汇表,Redis".data(using: big5)!, Data([0xA4])]  // l10n-skip
+        w.json("util/glossary-file.json", [
+            "parse": files.map { ["input": $0, "terms": GlossaryFile.terms(fromFile: $0)] as Object },
+            "export": exports.map { ["terms": $0, "text": GlossaryFile.export($0)] as Object },
+            "decode": encoded.map { ["base64": $0.base64EncodedString(), "text": GlossaryFile.decode($0).map { $0 as Any } ?? NSNull()] as Object },
+        ] as Object)
         let abc = ["甲", "乙", "丙"], redis = glossaries.count > 1 ? glossaries[1] : [], claude = ["Claude", "Claude Code"]  // l10n-skip
         let echoes: [(String, [String], MeetingLanguage)] = [
             ("甲、乙、丙。", abc, .zh), ("词汇：甲、乙、丙。", abc, .zh), ("甲。", abc, .zh), ("乙、丙", abc, .zh), ("丙、甲", abc, .zh),  // l10n-skip
@@ -399,6 +441,22 @@ enum GoldenDump {
             empty.notes = MeetingNotes(title: "x")
             w.text(dir + "notes-empty.md", NotesExporter.markdown(empty))
             w.text(dir + "notes-empty.html", NotesExporter.html(empty))
+            // 会议中的画面（design §83.6）：会议记录最后一节、逐字稿插在时间点；HTML 是换成图片之前的位置标记
+            let screens = fx.screens.enumerated().map { i, screen in
+                MeetingDocument(id: Int64(i + 1), meetingId: 0, name: MeetingDocument.screenFileName, file: "\(i + 1)/\(MeetingDocument.screenFileName)",
+                                kind: DocumentKind.image.rawValue, pages: MeetingDocument.encodePages(screen.text.isEmpty ? [] : [screen.text]),
+                                ocr: true, at: screen.at)
+            }
+            if !screens.isEmpty {
+                var withScreens = bundle
+                withScreens.screens = screens
+                let folder = ScreenExport.folderName(for: URL(fileURLWithPath: "/tmp/notes.md"), language: fx.language)
+                w.text(dir + "notes-screens.md", NotesExporter.markdown(withScreens, screenFolder: folder))
+                w.text(dir + "notes-screens.html", NotesExporter.html(withScreens, screens: true))
+                w.text(dir + "transcript-screens.md", TranscriptExporter.text(withScreens, format: "md", times: true, speakers: true, screenFolder: folder))
+                w.text(dir + "transcript-screens.html", TranscriptExporter.html(withScreens, times: true, speakers: true, screens: true))
+                w.json(dir + "screen-files.json", ScreenExport.fileNames(screens))
+            }
 
             // .shiyin 封包的 JSON（design §10）：跟 MeetingPackage.export 一样的编码
             let encoder = JSONEncoder()
@@ -407,7 +465,7 @@ enum GoldenDump {
             let info = MeetingPackage.MeetingJSON(
                 title: m.title, titleLocked: m.titleLocked, meetingDate: m.meetingDate, participants: m.participants,
                 sourceFilename: m.sourceFilename, durationSeconds: m.durationSeconds, templateId: m.templateId,
-                userNotes: m.userNotes, channels: m.channels, folder: m.folder, language: m.language, notes: fx.notes, notesBy: "claude",
+                userNotes: m.userNotes, channels: m.channels, folder: fx.folderName, language: m.language, notes: fx.notes, notesBy: "claude",
                 speakers: bundle.speakers.map { MeetingPackage.SpeakerJSON(idx: $0.key, name: $0.value) }.sorted { $0.idx < $1.idx },
                 bookmarks: fx.bookmarks.map { MeetingPackage.BookmarkJSON(time: $0.time, label: $0.label) })
             if let data = try? encoder.encode(info) { w.text("package/\(fx.key)/meeting.json", String(decoding: data, as: UTF8.self)) }
@@ -422,6 +480,10 @@ enum GoldenDump {
             if !fx.documents.isEmpty, let data = try? encoder.encode(MeetingPackage.documentEntries(fx.documents)) {
                 w.text("package/\(fx.key)/documents.json", String(decoding: data, as: UTF8.self))
             }
+            // 会议中的画面跟参考文件一起放，多一个 at（design §83.6）
+            if !screens.isEmpty, let data = try? encoder.encode(MeetingPackage.documentEntries(fx.documents + screens)) {
+                w.text("package/\(fx.key)/documents-screens.json", String(decoding: data, as: UTF8.self))
+            }
         }
     }
 
@@ -435,6 +497,10 @@ enum GoldenDump {
             }
         }
         // 长度分配和组好的区块
+        // 会议中的画面一次最多送几张图片、超过时挑哪几张（design §83.5）
+        w.json("screens/pick.json", (f["screenPickCounts"] as? [Int] ?? []).map { n -> Object in
+            ["count": n, "picked": ScreenPrompt.pick((0..<n).map { ScreenText(at: Double($0), text: "") }).map { Int($0.at) }]
+        })
         w.json("documents/budget.json", (f["documentBudget"] as? [Object] ?? []).map { c -> Object in
             let limit = c["limit"] as? Int ?? DocumentPrompt.limit
             let docs = texts(c["documents"])
@@ -724,7 +790,7 @@ enum GoldenDump {
                                      ["Sprint Review 3", "Sprint Review 4", "Sprint review"], ["产品周会A", "产品周会B"]]  // l10n-skip
         w.json("util/common-word.json", titleSets.map { ["titles": $0, "word": MeetingSimilarity.commonWord($0) ?? NSNull()] as Object })
         // 文件夹的条件、建议
-        let rule = FolderRule(folder: "产品", keywords: ["周会", "sync"], people: [1, 2], templateId: "one-on-one")  // l10n-skip
+        let rule = FolderRule(folderId: 1, keywords: ["周会", "sync"], people: [1, 2], templateId: "one-on-one")  // l10n-skip
         let ruleCases: [(String, [Int64], String)] = [
             ("产品周会", [], "general"), ("Weekly SYNC", [], "general"), ("x", [1], "general"), ("x", [1, 2, 5], "general"),  // l10n-skip
             ("x", [], "one-on-one"), ("x", [], "general")]
@@ -732,8 +798,10 @@ enum GoldenDump {
             ["title": title, "attended": people, "templateId": template,
              "matches": rule.matches(title: title, attended: Set(people), templateId: template)] as Object
         })
+        // 文件夹的 id：客户 1、设计 2、单场 3（R118）
+        let suggestIds: [String: Int64] = ["客户": 1, "设计": 2, "单场": 3]  // l10n-skip
         func folderInput(_ id: Int64, _ folder: String, _ title: String, _ people: [Int64]) -> FolderSuggester.Input {
-            FolderSuggester.Input(id: id, folder: folder, title: title, people: Set(people))
+            FolderSuggester.Input(id: id, folderId: suggestIds[folder], folder: folder, title: title, people: Set(people))
         }
         let others = [folderInput(1, "客户", "客户 A 需求访谈", [2, 3]), folderInput(2, "客户", "客户 A 追踪", [1, 2, 3]),  // l10n-skip
                       folderInput(3, "设计", "设计评审 10/1", [4]), folderInput(4, "设计", "设计评审 10/8", [5]), folderInput(5, "设计", "Kickoff", [4]),  // l10n-skip
@@ -741,7 +809,7 @@ enum GoldenDump {
         let suggestCases = [folderInput(10, "", "需求确认", [2, 3]), folderInput(11, "", "设计评审 11/5", [1]),  // l10n-skip
                             folderInput(12, "", "会议 11/5", [9]), folderInput(13, "", "客户 A 结案", [2, 3])]  // l10n-skip
         w.json("util/folder-suggest.json", [
-            "others": others.map { ["id": $0.id, "folder": $0.folder, "title": $0.title, "people": $0.people.sorted()] as Object },
+            "others": others.map { ["id": $0.id, "folderId": $0.folderId ?? NSNull(), "folder": $0.folder, "title": $0.title, "people": $0.people.sorted()] as Object },
             "cases": suggestCases.map { c -> Object in
                 let s = FolderSuggester.best(for: c, among: others)
                 var reason: Object = [:]
@@ -750,7 +818,8 @@ enum GoldenDump {
                 case .title(let word)?: reason = ["title": word]
                 case nil: break
                 }
-                return ["id": c.id, "title": c.title, "people": c.people.sorted(), "folder": s?.folder ?? NSNull(), "count": s?.count ?? 0, "reason": reason]
+                return ["id": c.id, "title": c.title, "people": c.people.sorted(), "folder": s?.folder ?? NSNull(), "folderId": s?.folderId ?? NSNull(),
+                        "count": s?.count ?? 0, "reason": reason]
             }] as Object)
 
     }
@@ -922,7 +991,9 @@ enum GoldenDump {
 
     /// 把一场 fixture 的会议写进数据库（逐字稿、说话者、重点、会议记录、笔记、词汇），回传会议 id
     private static func insertFixture(_ db: AppDatabase, _ fx: MeetingFixture, audioExtension: String? = "m4a") throws -> Int64 {
-        let meeting = try db.insertMeeting(fx.meeting, audioExtension: audioExtension)
+        var draft = fx.meeting
+        if !fx.folderName.isEmpty { draft.folderId = try db.createFolder(fx.folderName) }
+        let meeting = try db.insertMeeting(draft, audioExtension: audioExtension)
         let mid = meeting.id!
         let segments = fx.segments.map { s -> Segment in var s = s; s.meetingId = mid; return s }
         try db.saveTranscript(mid, segments: segments, duration: fx.meeting.durationSeconds ?? 0,
@@ -1159,6 +1230,45 @@ enum GoldenDump {
             }
             return hex
         }
+    }
+
+    /// 文件夹用 id 识别的 migration（R118、design §92.5）：只跑到 v18 的数据库写入 fixtures 的 migrateV18，再跑 fork 的 v19
+    private static func migrateV18(_ f: Fixtures, _ w: inout Writer) throws {
+        guard let fx = f["migrateV18"] as? Object else { return }
+        let queue = try DatabaseQueue()
+        let migrator = AppDatabase.makeMigrator(sidebarKeys: false)
+        try migrator.migrate(queue, upTo: "v18")
+        try queue.write { db in
+            for o in fx["folders"] as? [Object] ?? [] {
+                try db.execute(sql: "INSERT INTO folders (name, created_at) VALUES (?, ?)", arguments: [o["name"] as? String, o["created_at"] as? String])
+            }
+            for o in fx["meetings"] as? [Object] ?? [] {
+                let created = o["created_at"] as? String
+                try db.execute(sql: """
+                    INSERT INTO meetings (title, folder, deleted_at, created_at, meeting_date, updated_at, source_filename, audio_file)
+                    VALUES (?, ?, ?, ?, ?, ?, '', '')
+                    """, arguments: [o["title"] as? String, o["folder"] as? String, o["deleted_at"] as? String, created, created, created])
+            }
+            for o in fx["folder_rules"] as? [Object] ?? [] {
+                try db.execute(sql: "INSERT INTO folder_rules (folder, keywords, people, template_id, created_at) VALUES (?, ?, ?, ?, ?)",
+                               arguments: [o["folder"] as? String, o["keywords"] as? String, o["people"] as? String, o["template_id"] as? String, o["created_at"] as? String])
+            }
+        }
+        try migrator.migrate(queue)
+        func rows(_ sql: String) throws -> [Object] {
+            try queue.read { db in
+                try Row.fetchAll(db, sql: sql).map { row in
+                    var object: Object = [:]
+                    for (column, value) in row { object[column] = value.storage.value ?? NSNull() }
+                    return object
+                }
+            }
+        }
+        w.json("db/migrate-v18.json", [
+            "folders": try rows("SELECT id, name, created_at FROM folders ORDER BY id"),
+            "folder_rules": try rows("SELECT folder_id, keywords, people, template_id, created_at FROM folder_rules ORDER BY folder_id"),
+            "meetings": try rows("SELECT id, title, folder_id, deleted_at FROM meetings ORDER BY id"),
+        ] as Object)
     }
 
     /// 一张表的所有列：时间字段（每次跑都不同）有值时写成 "<time>"，BLOB 写成 base64

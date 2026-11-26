@@ -111,6 +111,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// ⌘=（美式键盘上 + 的那个键，不按 Shift）也算「放大文字」：菜单的 ⌘+ 要按 Shift 才对得上（design §38.5）
     private func installSpaceKey() {
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            // ⌘V 粘贴只有图片的剪贴板：加成会议中的画面（design §83.3）
+            guard AppModel.shared.handlePasteKey(event) != nil else { return nil }
             if event.modifierFlags.intersection([.command, .option, .control, .shift]) == .command,
                event.charactersIgnoringModifiers == "=" {
                 TextSize.change(1)

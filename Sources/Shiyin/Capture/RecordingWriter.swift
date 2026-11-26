@@ -13,7 +13,9 @@ final class RecordingWriter: @unchecked Sendable {
     private var pending: [[Float]]
     private var levels: [Float]
     private var silentSeconds: [Double]
+    private var heard: [Bool]           // 各声道这场录音收到过不是 0 的声音（麦克风一直是 0 时重新连接用）
     private var paused = false
+    private var micMuted = false        // 单独暂停麦克风（design §90）：左声道写 0
     private var acceptedFrames: [Int] // 各声道累计收到的音框（不含暂停）
     private var lastReceived: [Double]  // 各声道最后一次收到音频的时间（systemUptime），看门狗用（design §20.2）
     private var timer: DispatchSourceTimer?
@@ -31,6 +33,7 @@ final class RecordingWriter: @unchecked Sendable {
         pending = Array(repeating: [], count: channels)
         levels = Array(repeating: 0, count: channels)
         silentSeconds = Array(repeating: 0, count: channels)
+        heard = Array(repeating: false, count: channels)
         acceptedFrames = Array(repeating: 0, count: channels)
         frameEnergy = Array(repeating: 0, count: channels)
         frameSamples = Array(repeating: 0, count: channels)
@@ -64,11 +67,15 @@ final class RecordingWriter: @unchecked Sendable {
         let now = ProcessInfo.processInfo.systemUptime
         lock.withLock {
             lastReceived[channel] = now
-            levels[channel] = rms
-            silentSeconds[channel] = rms == 0 ? silentSeconds[channel] + Double(samples.count) / CaptureFormat.sampleRate : 0
+            // 暂停麦克风：照样收（看门狗用），写进去的是同样长度的 0，音量、无声的秒数、最近的音量都不算
+            let muted = micMuted && channel == 0
+            levels[channel] = muted ? 0 : rms
+            silentSeconds[channel] = muted || rms != 0 ? 0 : silentSeconds[channel] + Double(samples.count) / CaptureFormat.sampleRate
+            if rms > 0 { heard[channel] = true }
             guard !paused else { return }
-            pending[channel].append(contentsOf: samples)
+            pending[channel].append(contentsOf: muted ? [Float](repeating: 0, count: samples.count) : samples)
             acceptedFrames[channel] += samples.count
+            guard !muted else { return }
             frameEnergy[channel] += sum
             frameSamples[channel] += samples.count
             if frameSamples[channel] >= Int(CaptureFormat.sampleRate / 10) {
@@ -88,6 +95,15 @@ final class RecordingWriter: @unchecked Sendable {
         }
     }
 
+    /// 单独暂停麦克风（design §90）：两个音源时才有用。继续时麦克风之前的音量不算
+    func setMicMuted(_ value: Bool) {
+        lock.withLock {
+            guard channels == 2, value != micMuted else { return }
+            micMuted = value
+            if !value { recent[0].removeAll(); frameEnergy[0] = 0; frameSamples[0] = 0 }
+        }
+    }
+
     /// 目前录到的秒数（不含暂停），给计时、笔记和重点标记的时间点用
     var recordedSeconds: Double {
         lock.withLock { Double(acceptedFrames.max() ?? 0) / CaptureFormat.sampleRate }
@@ -104,6 +120,9 @@ final class RecordingWriter: @unchecked Sendable {
     var writeFailed: Bool { lock.withLock { failed } }
 
     func silence(_ channel: Int) -> Double { lock.withLock { channel < channels ? silentSeconds[channel] : 0 } }
+
+    /// 这场录音这个声道收到过不是 0 的声音
+    func hasHeard(_ channel: Int) -> Bool { lock.withLock { channel < channels ? heard[channel] : false } }
 
     /// 最近 30 秒（不含暂停）每 100 毫秒的音量，dBFS（design §26.1）
     func recentLevels(_ channel: Int) -> [Float] { lock.withLock { channel < channels ? recent[channel] : [] } }

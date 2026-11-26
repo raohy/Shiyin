@@ -500,7 +500,11 @@ private struct EditRuler: View {
     var body: some View {
         let steps: [Double] = [5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600]
         let step = steps.first { total > 0 && CGFloat($0 / total) * width >= 70 } ?? 3600
-        let ticks = stride(from: 0, through: max(0, total - step * 0.4), by: step).map { $0 }
+        // 离结尾太近、字会跟右边的总长叠在一起的不画（窗口窄时 0.4 格可能不到一个字宽）。
+        // 刻度的字置中（一半在右边），总长的字靠右
+        let ticks = stride(from: 0, through: max(0, total - step * 0.4), by: step).filter { t in
+            width - CGFloat(t / max(1, total)) * width >= Self.labelWidth(t) / 2 + Self.labelWidth(total) + 4
+        }
         ZStack(alignment: .topLeading) {
             ForEach(ticks, id: \.self) { t in
                 let x = CGFloat(t / max(1, total)) * width
@@ -515,6 +519,11 @@ private struct EditRuler: View {
         .font(.system(size: 11).monospacedDigit())
         .foregroundStyle(.secondary)
         .frame(width: width, height: 16, alignment: .topLeading)
+    }
+
+    /// 11 点等宽数字的时间大约多宽：数字约 6.3 点、冒号约 3.3 点
+    private static func labelWidth(_ t: Double) -> CGFloat {
+        TimeFormat.string(t).reduce(0) { $0 + ($1 == ":" ? 3.3 : 6.3) }
     }
 }
 
@@ -851,7 +860,7 @@ struct MergePickerSheet: View {
         let own = model.meetings.first { $0.id == meetingId }?.meeting
         let otherLanguage = own.map { $0.language != meeting.language } ?? false
         var meta = [meeting.meetingDate, TimeFormat.string(Double(meeting.durationSeconds ?? 0))]
-        if !meeting.folder.isEmpty { meta.append(meeting.folder) }
+        if meeting.folderId != nil { meta.append(model.folderName(meeting.folderId)) }
         return Button { picked = row.id } label: {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 3) {

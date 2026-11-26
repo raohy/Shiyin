@@ -51,7 +51,7 @@ struct AskRequest: Identifiable {
     let target: AskTarget
     let question: String
     let scope: AskScope
-    let folder: String?
+    let folder: Int64?
     let providerLabel: String
     let startedAt = Date()
     var phase: Phase = .preparing
@@ -160,9 +160,10 @@ extension AppModel {
             }
             let history = ((try? self.db.questions(meetingId: id)) ?? []).suffix(3).compactMap { q in q.decoded.map { (q.question, $0.answer) } }
             let documents = ((try? self.db.documents(id)) ?? []).map(DocumentText.init)
+            let screens = ((try? self.db.screens(id)) ?? []).map(ScreenText.init)
             let prompt = AskPrompt.meetingPrompt(meeting: meeting, notes: meeting.decodedNotes, lines: lines, history: history, question: question,
-                                                 documents: documents)
-            let system = AskPrompt.meetingSystem(language, documents: !documents.isEmpty)
+                                                 documents: documents, screens: screens)
+            let system = AskPrompt.meetingSystem(language, documents: !documents.isEmpty, screens: !screens.isEmpty)
             self.askRequest?.phase = .answering
             let raw = try await AskPrompt.generate(AskPrompt.Answer.self, provider: provider, model: model, thinkingEffort: effort,
                                                    system: system, prompt: prompt, format: AskPrompt.meetingFormat,
@@ -179,7 +180,7 @@ extension AppModel {
         askAll(question, scope: scope, folder: folderFilter)
     }
 
-    private func askAll(_ question: String, scope: AskScope, folder: String?) {
+    private func askAll(_ question: String, scope: AskScope, folder: Int64?) {
         let question = question.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !question.isEmpty, asking == nil else { return }
         if let reason = askUnavailableReason { errorMessage = reason; return }
@@ -217,7 +218,7 @@ extension AppModel {
     }
 
     /// 用每个关键词搜索，依命中数、日期挑最多 8 场会议；每场带摘要、决议和命中的段落（前后各一段），总长 40,000 字以内
-    func askBlocks(keywords: [String], scope: AskScope, folder: String?) -> [AskPrompt.MeetingBlock] {
+    func askBlocks(keywords: [String], scope: AskScope, folder: Int64?) -> [AskPrompt.MeetingBlock] {
         var hits: [Int64: [SearchHit]] = [:]
         for keyword in keywords {
             for hit in (try? db.search(keyword, limit: 300)) ?? [] { hits[hit.meetingId, default: []].append(hit) }
@@ -227,7 +228,7 @@ extension AppModel {
             guard let meeting = try? db.meeting(id), meeting.deletedAt == nil else { return nil }
             switch scope {
             case .all: break
-            case .folder: guard let folder, meeting.folder == folder else { return nil }
+            case .folder: guard let folder, meeting.folderId == folder else { return nil }
             case .recent: guard meeting.meetingDate >= cutoff else { return nil }
             }
             return (meeting, list)
@@ -268,7 +269,7 @@ extension AppModel {
     }
 
     /// 共用的流程：标记正在问、可以取消、存问答、更新画面
-    private func run(_ target: AskTarget, question: String, scope: AskScope = .all, folder: String? = nil, providerLabel: String,
+    private func run(_ target: AskTarget, question: String, scope: AskScope = .all, folder: Int64? = nil, providerLabel: String,
                      _ work: @escaping @MainActor () async throws -> QuestionRecord) {
         askRequest = AskRequest(target: target, question: question, scope: scope, folder: folder, providerLabel: providerLabel)
         asking = target
