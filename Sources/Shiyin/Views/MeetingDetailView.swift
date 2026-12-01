@@ -36,18 +36,17 @@ struct MeetingDetailView: View {
         }
         .environment(\.meetingLanguage, detail.meeting.meetingLanguage)   // 内容的字形、标题字体（design §18.6）
         .contentTextScale()   // 会议内容的文字大小（design §38.5）
+        // 文字按钮、链接用一般的字色；青瓷绿只给正在播放这类状态，各自明写（design §102.5、R128.6）
+        .tint(Color.primary)
         .navigationTitle(detail.meeting.displayTitle)
         .toolbar {
+            // 工具列不画玻璃胶囊、标签页是文字按钮（design §102.1、R128.1）
             if !isRecordingThis {
                 if detail.meeting.source != "prepared" {
                     ToolbarItem(placement: .principal) {
-                        Picker("标签页", selection: $model.tab) {
-                            ForEach(DetailTab.allCases) { tab in Text(tab.label).tag(tab) }
-                        }
-                        .pickerStyle(.segmented)
-                        .labelsHidden()
-                        .frame(width: 300)
+                        ToolbarTabs(selection: $model.tab)
                     }
+                    .sharedBackgroundVisibility(.hidden)
                 }
                 // 垃圾桶里的会议不能操作
                 if !isTrashed {
@@ -56,10 +55,12 @@ struct MeetingDetailView: View {
                         ToolbarItem(placement: .primaryAction) {
                             ExportMenu()
                         }
+                        .sharedBackgroundVisibility(.hidden)
                     }
                     ToolbarItem(placement: .primaryAction) {
                         MoreMenu(detail: detail)
                     }
+                    .sharedBackgroundVisibility(.hidden)
                 }
             }
             SettingsToolbarItem()
@@ -74,6 +75,8 @@ struct MeetingHeader: View {
     /// 会议页上方的说话者：点名字重命名（R100，同逐字稿点说话者）
     @State private var renamingSpeaker: Int?
     @State private var speakerName = ""
+    /// 要不要用这段声音认他（R130.1）
+    @State private var speakerLearn = true
 
     var body: some View {
         let meeting = detail.meeting
@@ -83,16 +86,25 @@ struct MeetingHeader: View {
                     .contentTitleFont(26)
                     .textSelection(.enabled)
                     .lineLimit(2)
-                Button("编辑") { editing = true }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(Color.celadon)
-                    .font(.callout)
-                    // 同其他弹窗的样子（R106、design §80）
-                    .sheet(isPresented: $editing) {
-                        EditInfoForm(meeting: meeting) { editing = false }
+                // 灰色的铅笔、分享图标（design §102.2、R128.2）
+                HStack(spacing: 2) {
+                    QuietIconButton(systemImage: "pencil", label: String(localized: "编辑"),
+                                    help: String(localized: "编辑会议信息（名称、日期、与会者…）")) { editing = true }
+                        // 同其他弹窗的样子（R106、design §80）
+                        .sheet(isPresented: $editing) {
+                            EditInfoForm(meeting: meeting) { editing = false }
+                        }
+                    // 分享（R125.1）：通过企业服务器或用文件
+                    QuietIconButton(systemImage: "person.badge.plus", label: String(localized: "分享"),
+                                    help: String(localized: "传给同事、建立链接，或存成 .shiyin 用 AirDrop、Mail 传")) {
+                        model.shareTarget = ShareTarget(meetingId: meeting.id!)
                     }
+                }
+                .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 5 }
                 Spacer(minLength: 0)
             }
+            // 分享的状态（D212）：打开会议页时问一次服务器；没分享过不会连网
+            Color.clear.frame(height: 0).task(id: meeting.id) { if let id = meeting.id { await model.loadShareDetail(id) } }
             // 模板和语言菜单放在信息列右边，标题才能用整行的宽度（英文标题比较长，design §16.3）；
             // 信息列放不下时（说话者多、英文字比较长），菜单改到下一行，说话者名字才不会被截断
             ViewThatFits(in: .horizontal) {
@@ -114,6 +126,19 @@ struct MeetingHeader: View {
             if meeting.folderId != nil {
                 Label(model.folderName(meeting.folderId), systemImage: "folder").help("这场会议所在的文件夹")
             }
+            // 分享（R125.4、R125.5）：分享出去的写几个人、有没有链接（点了打开分享窗口）；导入的分享写是谁分享的
+            if let share = model.shareDetails[meeting.id ?? -1] {
+                Button { model.shareTarget = ShareTarget(meetingId: meeting.id!) } label: {
+                    Label(share.recipients.isEmpty ? String(localized: "已建立链接")
+                          : share.link == nil ? String(localized: "已分享给 \(share.recipients.count) 人")
+                          : String(localized: "已分享給 \(share.recipients.count) 人・連結"), systemImage: "person.2")
+                }
+                .buttonStyle(.plain)
+                .help("看名单、链接，或停止分享")
+            }
+            if let from = meeting.sharedFrom, !from.isEmpty {
+                Label("来自 \(from) 的分享", systemImage: "tray.and.arrow.down")
+            }
             Text("\(meeting.meetingDate) \(DateText.weekday(meeting.meetingDate))")
             if meeting.durationSeconds != nil { Text(TimeFormat.duration(meeting.durationSeconds)) }
             if let minutes = detail.untranscribedMinutes {
@@ -127,17 +152,12 @@ struct MeetingHeader: View {
                 HStack(spacing: 10) {
                     ForEach(ids.prefix(Self.visibleSpeakers), id: \.self) { idx in speakerChip(idx) }
                     if ids.count > Self.visibleSpeakers {
-                        Menu {
-                            ForEach(ids.dropFirst(Self.visibleSpeakers), id: \.self) { idx in
-                                Button(detail.speakers[idx] ?? "") { model.tab = .transcript }
-                            }
-                        } label: {
+                        // 自己画的菜单（R105.5、design §79）
+                        FloatingMenuDropdown(name: String(localized: "其他与会者"), chevron: false, help: String(localized: "其他与会者"), entries: {
+                            ids.dropFirst(Self.visibleSpeakers).map { idx in .action(detail.speakers[idx] ?? "") { model.tab = .transcript } }
+                        }) {
                             Text("+\(ids.count - Self.visibleSpeakers)")
                         }
-                        .menuStyle(.borderlessButton)
-                        .menuIndicator(.hidden)
-                        .fixedSize()
-                        .help("其他与会者")
                     }
                 }
             } else if !meeting.participantList.isEmpty {
@@ -161,19 +181,23 @@ struct MeetingHeader: View {
             if detail.speakerSources[idx] == "voiceprint" {
                 AutoSpeakerName(idx: idx, name: name, others: detail.speakerCandidates[idx] ?? [])
             } else {
-                Button { startRenaming(idx) } label: { Text(name).foregroundStyle(Color.speaker(idx)) }
+                // 名字是灰字，说话者的颜色只留在头像（design §102.2、R128.3）
+                Button { startRenaming(idx) } label: { Text(name) }
                     .buttonStyle(.plain)
                     .help("重命名「\(name)」，整场的逐字稿和会议记录都会跟着改")
-                    .contextMenu { speakerMenu(idx) }   // 按钮会吃掉右键，要挂在按钮本身
             }
         }
-        .contextMenu { speakerMenu(idx) }
+        // 自己画的右键菜单（R105.5）：app 层级看右键，按钮吃不掉
+        .floatingContextMenu { speakerMenu(idx) }
         .popover(isPresented: Binding(get: { renamingSpeaker == idx }, set: { if !$0 { renamingSpeaker = nil } }), arrowEdge: .bottom) {
             // 同弹窗的组件（R106、design §80）
             VStack(alignment: .leading, spacing: 12) {
                 Text("说话者名字").font(.title3).fontWeight(.bold)
                 SheetTextField(placeholder: String(localized: "名字"), text: $speakerName, focusOnAppear: true) { saveSpeakerName(idx) }
                     .frame(width: 260)
+                if detail.speakerVoice[idx]?.learnable == true, LearnVoiceToggle.shows(for: speakerName) {
+                    LearnVoiceToggle(isOn: $speakerLearn).frame(width: 260, alignment: .leading)
+                }
                 HStack(spacing: 8) {
                     Spacer()
                     Button("取消") { renamingSpeaker = nil }
@@ -190,29 +214,31 @@ struct MeetingHeader: View {
     }
 
     /// 说话者的右键（R100）：重命名、合并到别的说话者（同逐字稿）
-    @ViewBuilder
-    private func speakerMenu(_ idx: Int) -> some View {
-        Button("重命名…") { startRenaming(idx) }
+    private func speakerMenu(_ idx: Int) -> [MenuEntry] {
+        var items: [MenuEntry] = [.action(String(localized: "重命名…"), icon: "pencil") { startRenaming(idx) }]
         let others = detail.speakers.keys.sorted().filter { $0 != idx }
         if !others.isEmpty {
-            Menu("合并到") {
-                ForEach(others, id: \.self) { other in
-                    Button(detail.speakers[other] ?? "") { model.mergeSpeaker(idx, into: other) }
-                }
-            }
+            items.append(.submenu(String(localized: "合并到"), icon: "person.2", others.map { other in
+                .action(detail.speakers[other] ?? "") { model.mergeSpeaker(idx, into: other) }
+            }))
         }
+        return items
     }
 
     private func startRenaming(_ idx: Int) {
         speakerName = detail.speakers[idx] ?? ""
+        speakerLearn = detail.speakerVoice[idx]?.learn ?? true
         renamingSpeaker = idx
     }
 
     private func saveSpeakerName(_ idx: Int) {
         let name = speakerName.trimmingCharacters(in: .whitespaces)
         renamingSpeaker = nil
-        guard !name.isEmpty, name != detail.speakers[idx] else { return }
-        model.renameSpeaker(idx, to: name)
+        let voice = detail.speakerVoice[idx]
+        let learn = voice?.learnable == true ? speakerLearn : nil
+        // 名字没改、只改了「用这段声音认得他」也要存（R130.2）
+        guard !name.isEmpty, name != detail.speakers[idx] || (learn != nil && learn != voice?.learn) else { return }
+        model.renameSpeaker(idx, to: name, learnVoice: learn)
     }
 
     /// 「会议设置」：模板、会议语言、大约几个人放在一起（design §59、R84.2）；文件菜单照旧
@@ -220,59 +246,60 @@ struct MeetingHeader: View {
     private func menus(_ meeting: Meeting) -> some View {
         let template = model.templates.first { $0.id == meeting.templateId }?.displayName ?? String(localized: "一般会议")
         let recordingThis = model.recorder.isRecording && model.recorder.meetingId == meeting.id
-        Menu {
-            Section("模板") {
-                ForEach(model.templates) { item in
-                    Button {
-                        model.setTemplate(item.id)
-                    } label: {
-                        if item.id == meeting.templateId { Label(item.displayName, systemImage: "checkmark") }
-                        else { Text(item.displayName) }
-                    }
-                }
-            }
+        // 自己画的菜单（R105.5、design §79）：没有框，跟信息列同一层，不比标题抢眼（design §59）；灰字（design §102.2）
+        FloatingMenuDropdown(recordingThis && meeting.minSpeakers != nil
+                             ? String(localized: "\(template)・\(meeting.meetingLanguage.name)・大約 \(meeting.minSpeakers ?? 0) 人")
+                             : String(localized: "\(template)・\(meeting.meetingLanguage.name)"),
+                             systemImage: "slider.horizontal.3",
+                             help: recordingThis
+                                ? String(localized: "模板、会议语言、大约几个人。人多、吵杂或手机放在桌上录音时，先告诉拾音大约几个人，说话者会分得比较准")
+                                : String(localized: "模板和会议语言。换了之后，从「更多 → 重新处理」重新转录或刷新会议记录")) {
+            var items: [MenuEntry] = [.header(String(localized: "模板"))]
+            items += MenuEntry.choices(model.templates.map { ($0.id, $0.displayName) }, selected: meeting.templateId) { model.setTemplate($0) }
             // 会议语言（design §16.3）
-            Section("会议语言") {
-                ForEach(MeetingLanguage.allCases) { language in
-                    Button {
-                        model.setMeetingLanguage(language)
-                    } label: {
-                        if language == meeting.meetingLanguage { Label(language.name, systemImage: "checkmark") }
-                        else { Text(language.name) }
-                    }
-                }
-            }
-            // 录音中先填人数（design §26.2）：录完转录时用
+            items += [.divider, .header(String(localized: "会议语言"))]
+            items += MenuEntry.choices(MeetingLanguage.allCases.map { ($0, $0.name) }, selected: meeting.meetingLanguage) { model.setMeetingLanguage($0) }
+            // 录音中先填人数（design §26.2）：录完转录时用。十几个选项放子菜单，菜单才不会比屏幕高
             if recordingThis {
-                Section("大约几个人") {
-                    Button {
-                        model.setMinSpeakers(nil)
-                    } label: {
-                        if meeting.minSpeakers == nil { Label("自动判断", systemImage: "checkmark") } else { Text("自动判断") }
-                    }
-                    ForEach(2...12, id: \.self) { n in
-                        Button {
-                            model.setMinSpeakers(n)
-                        } label: {
-                            if meeting.minSpeakers == n { Label("\(n) 人", systemImage: "checkmark") } else { Text("\(n) 人") }
-                        }
-                    }
-                }
+                let counts: [(value: Int?, title: String)] = [(nil, String(localized: "自动判断"))]
+                    + (2...12).map { (n: Int) -> (value: Int?, title: String) in (n, String(localized: "\(n) 人")) }
+                items += [.divider, .submenu(String(localized: "大约几个人"), icon: "person.3",
+                                             MenuEntry.choices(counts, selected: meeting.minSpeakers) { model.setMinSpeakers($0) })]
             }
-        } label: {
-            Label(recordingThis && meeting.minSpeakers != nil
-                  ? String(localized: "\(template)・\(meeting.meetingLanguage.name)・大約 \(meeting.minSpeakers ?? 0) 人")
-                  : String(localized: "\(template)・\(meeting.meetingLanguage.name)"),
-                  systemImage: "slider.horizontal.3")
+            return items
         }
-        // 没有框：跟信息列同一层，不比标题抢眼（design §59）
-        .menuStyle(.borderlessButton)
-        .fixedSize()
-        .help(recordingThis
-              ? String(localized: "模板、会议语言、大约几个人。人多、吵杂或手机放在桌上录音时，先告诉拾音大约几个人，说话者会分得比较准")
-              : String(localized: "模板和会议语言。换了之后，从「更多 → 重新处理」重新转录或刷新会议记录"))
+        .foregroundStyle(.secondary)
         // 会议的参考文件（design §39.4）：垃圾桶里的会议不放
-        if meeting.deletedAt == nil { DocumentsMenu(detail: detail) }
+        if meeting.deletedAt == nil { DocumentsMenu(detail: detail).foregroundStyle(.secondary) }
+    }
+}
+
+/// 工具列中间的标签页（design §102.1、R128.1）：文字按钮，选到的有淡灰底、字照常的颜色，不用分段控制和强调色
+struct ToolbarTabs: View {
+    @Binding var selection: DetailTab
+    @State private var hovered: DetailTab?
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(DetailTab.allCases) { tab in
+                let selected = tab == selection
+                Button { selection = tab } label: {
+                    Text(tab.label)
+                        .font(.system(size: 13))
+                        .foregroundStyle(selected ? Color.primary : Color.secondary)
+                        .padding(.horizontal, 12)
+                        .frame(height: 26)
+                        .background(selected ? Color.primary.opacity(0.09) : hovered == tab ? Color.primary.opacity(0.05) : .clear,
+                                    in: RoundedRectangle(cornerRadius: 8))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .onHover { hovered = $0 ? tab : (hovered == tab ? nil : hovered) }
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text("标签页"))
     }
 }
 
@@ -399,8 +426,13 @@ struct StatusBanner: View {
         let running = model.runner.runningJob(for: detail.meeting.id!)
         switch status {
         case .queued:
-            let kind = detail.latestJob?.kind
-            return AnyView(Label(kind == .transcribe ? "排队等待转录" : "排队等待整理", systemImage: "clock"))
+            guard detail.latestJob?.kind == .transcribe else { return AnyView(Label("排队等待整理", systemImage: "clock")) }
+            // 排第几（R122.3、design §96.3）：不算正在转的那场
+            switch model.queuePosition(detail.meeting.id!) {
+            case 0?: return AnyView(Label("排队等待转录，下一个就轮到这场", systemImage: "clock"))
+            case let ahead?: return AnyView(Label("排队等待转录，前面还有 \(ahead) 场在排队", systemImage: "clock"))
+            case nil: return AnyView(Label("排队等待转录", systemImage: "clock"))
+            }
         case .transcribing(_, _) where running?.server?.waiting == true:
             // 在等企业服务器（连不上、登录失效，R50.5）：不显示百分比
             return AnyView(Label(running?.server?.text ?? "", systemImage: "clock").lineLimit(2))
@@ -444,6 +476,12 @@ struct StatusBanner: View {
         case .transcribing where model.runner.runningJob(for: detail.meeting.id!)?.server != nil:
             // 企业服务器在排队、连不上时，可以改在这台 Mac 转录（R50.5）
             Button("改在这台电脑转录") { model.runner.transcribeLocally(meetingId: detail.meeting.id!) }
+            // 云端的额度用完（R136.7）
+            if model.runner.runningJob(for: detail.meeting.id!)?.server?.quota == true { Button("升级方案…") { model.openCloudPricing() } }
+            Button("取消") { model.cancelJobs() }
+        case .queued where (model.queuePosition(detail.meeting.id!) ?? 0) > 0:
+            // 先转录这场（R122.3、design §96.3）：已经是下一个时不放
+            Button("先转录这场") { model.prioritizeTranscription([detail.meeting.id!], announce: false) }
             Button("取消") { model.cancelJobs() }
         case .queued, .transcribing, .summarizing: Button("取消") { model.cancelJobs() }
         case .failed(let kind, let message):
@@ -465,6 +503,8 @@ struct StatusBanner: View {
                         ?? String(localized: "重新登录 \(AppSettings.provider.shortLabel)")
                     Button(title) { CLILogin.openLogin(AppSettings.provider) }
                 }
+                // 云端的整理次数用完（R136.7）
+                if kind != .transcribe, detail.latestJob?.errorKind == "LLMError.quota" { Button("升级方案…") { model.openCloudPricing() } }
                 Button("重试") { model.retry() }
             }
         case .cancelled: Button("重新转录") { model.retry() }
@@ -599,26 +639,25 @@ private struct AutoSpeakerName: View {
 
     var body: some View {
         HStack(spacing: 3) {
-            Menu {
+            // 自己画的菜单（R105.5、design §79）
+            FloatingMenuDropdown(name: name, chevron: false, entries: {
+                var items: [MenuEntry] = []
                 if !others.isEmpty {
-                    Section("是别人：") {
-                        ForEach(others, id: \.self) { other in
-                            Button(other) { model.renameSpeaker(idx, to: other) }
-                        }
-                    }
+                    items.append(.header(String(localized: "是别人：")))
+                    items += others.map { other in .action(other) { model.renameSpeaker(idx, to: other) } }
+                    items.append(.divider)
                 }
-                Button("其他人…（到逐字稿改名）") { model.tab = .transcript }
-                Divider()
-                Button("不是\(name)（不知道是谁）") { model.rejectVoiceprintMatch(idx) }
-            } label: {
-                Text(name).foregroundStyle(Color.speaker(idx))
+                items.append(.action(String(localized: "其他人…（到逐字稿改名）")) { model.tab = .transcript })
+                items += [.divider, .action(String(localized: "不是\(name)（不知道是谁）")) { model.rejectVoiceprintMatch(idx) }]
+                return items
+            }) {
+                Text(name)
             }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            // 菜单按钮在画面上只画标题的文字（标签里的背景会被拿掉），「自动」标记要放在菜单外面
+            .foregroundStyle(.secondary)   // 名字是灰字，颜色只在头像（R128.3）
+            .padding(.horizontal, -6).padding(.vertical, -3)   // 抵掉按钮的内距：名字跟其他与会者对齐，滑过的底照样有
             Text("自动")
                 .font(.caption2)
+                .fixedSize()   // 信息列挤的时候不能被压成半个字
                 .padding(.horizontal, 4)
                 .padding(.vertical, 1)
                 .background(Color.secondary.opacity(0.15), in: Capsule())

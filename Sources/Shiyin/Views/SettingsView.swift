@@ -21,7 +21,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .glossary: String(localized: "词汇表")
         case .general: String(localized: "一般")
         case .ai: String(localized: "AI 工具")
-        case .enterprise: String(localized: "企业服务器")
+        case .enterprise: String(localized: "账号")
         case .status: String(localized: "检查与更新")
         }
     }
@@ -37,7 +37,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .glossary: "character.book.closed.fill"
         case .general: "gearshape.fill"
         case .ai: "puzzlepiece.extension.fill"
-        case .enterprise: "building.2.fill"
+        case .enterprise: "person.crop.circle.fill"
         case .status: "checkmark.seal.fill"
         }
     }
@@ -73,21 +73,23 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .recording:
             [String(localized: "录音来源"), String(localized: "麦克风"), String(localized: "麦克风权限设置"), String(localized: "系统录音权限设置"),
              String(localized: "检测到在线会议时提醒录音"), String(localized: "会议结束时自动停止录音"), String(localized: "在屏幕上方显示录音岛"),
-             String(localized: "提醒与快捷键"), "Zoom", "Teams", "Google Meet"]
+             String(localized: "提醒与快捷键"), String(localized: "字幕"), "Zoom", "Teams", "Google Meet"]
         case .transcription:
             [String(localized: "正式转录"), String(localized: "转录时识别说话者"), String(localized: "说话者识别的模型"),
+             String(localized: "转录前消除喇叭的回音"),
              String(localized: "录音中显示实时逐字稿"), String(localized: "默认会议语言"), String(localized: "实时转录引擎"),
-             String(localized: "自动检测会议语言"), "Breeze", "Qwen", "Whisper", "Nemotron"]
+             String(localized: "自动检测会议语言"), String(localized: "翻译"), String(localized: "显示方式"), "Breeze", "Qwen", "Whisper", "Nemotron"]
         case .models:
             [String(localized: "模型"), String(localized: "保存空间"), String(localized: "资料位置"),
              String(localized: "转录完成后把录音压缩成 m4a（约每小时 10～30 MB）"), "Breeze", "Qwen", "Whisper"]
         case .speakers: [String(localized: "记住说话者的声音，之后的会议自动带入名字"), String(localized: "我的声音"), String(localized: "认识的人")]
         case .glossary: [String(localized: "添加词汇")]
         case .general:
-            [String(localized: "会议内容的文字大小"), String(localized: "分享画面时藏起拾音的窗口"), String(localized: "重新显示首次使用引导"),
+            [String(localized: "会议内容的文字大小"), String(localized: "分享画面时藏起拾音的窗口"), String(localized: "在 Dock 显示拾音"),
+             String(localized: "菜单列"), String(localized: "重新显示首次使用引导"),
              String(localized: "重建搜索索引"), String(localized: "匿名使用统计")]
         case .ai: [String(localized: "让 AI 工具读取会议"), "MCP", "Claude Code", "Claude Desktop", "Codex"]
-        case .enterprise: [String(localized: "网址"), String(localized: "登录")]
+        case .enterprise: [String(localized: "网址"), String(localized: "登录"), String(localized: "企业服务器"), String(localized: "拾音云端"), String(localized: "方案"), String(localized: "退出登录")]
         case .status: [String(localized: "更新"), String(localized: "检查更新"), String(localized: "目前版本"), String(localized: "环境检查")]
         }
     }
@@ -220,7 +222,7 @@ struct SettingsPageView: View {
         case .glossary: Form { Section { GlossarySettings() } }.formStyle(.grouped)
         case .general: AdvancedSettings(part: .general)
         case .ai: Form { Section { MCPSettings() } }.formStyle(.grouped)
-        case .enterprise: Form { Section { EnterpriseServerSettings() } }.formStyle(.grouped)
+        case .enterprise: AccountSettings()
         case .status: AdvancedSettings(part: .status)
         }
     }
@@ -530,7 +532,8 @@ struct ProviderSettings: View {
         case .notInstalled?, .notLoggedIn?: return String(localized: "设置好之前不会自动整理。")
         case .missingKey?: return String(localized: "还没有存 API key：粘贴之后按「保存 key」。设置好之前不会自动整理。")
         case .incomplete?: return String(localized: "还没有填网址或模型。设置好之前不会自动整理。")
-        case .enterpriseSignedOut?: return String(localized: "公司的服务器还没登录或登录已失效：到「企业服务器」那一页登录。设置好之前不会自动整理。")
+        case .enterpriseSignedOut?: return EnterpriseServer.named(String(localized: "公司的服务器还没登录或登录已失效：到「账号」那一页登录。设置好之前不会自动整理。"),
+                                                                  cloud: String(localized: "拾音云端还没登录或登录已失效：到「账号」那一页登录。设置好之前不会自动整理。"))
         case .enterpriseNoModels?: return String(localized: "公司的服务器还没有提供整理用的模型：请管理者在服务器后台的「整理模型」加上模型。")
         case .paused(_, let detail)?:
             let reason = MeetingLanguage.uiStored(detail.trimmingCharacters(in: CharacterSet(charactersIn: "。. ")))   // l10n-skip
@@ -655,10 +658,13 @@ struct ProviderSettings: View {
 
     /// 可以从清单选模型：API 要有存 key，OpenAI 兼容 API 要有网址，agy 要已安装
     private var canListModels: Bool {
-        current == .openaiCompatible ? OpenAICompatibleAPI.normalized(baseURL) != nil
-            : current == .enterprise ? EnterpriseServer.shared.isSignedIn
-            : current == .agy ? Paths.findTool("agy") != nil
-            : current.usesAPIKey && keySaved
+        switch current {
+        case .openaiCompatible: OpenAICompatibleAPI.normalized(baseURL) != nil
+        case .enterprise: EnterpriseServer.shared.isSignedIn
+        // agy 的模型清单问它自己（agy models，R121.6）
+        case .agy: Paths.findTool("agy") != nil
+        default: current.usesAPIKey && keySaved
+        }
     }
 
     /// 「选择」用的模型清单；取的时候换了整理工具就不用。
@@ -765,7 +771,7 @@ struct ProviderSettings: View {
                                     .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
-                            .background(name == modelName ? Color.celadon.opacity(0.15) : .clear, in: RoundedRectangle(cornerRadius: 5))
+                            .background(name == modelName ? Color.primary.opacity(0.09) : .clear, in: RoundedRectangle(cornerRadius: 5))
                         }
                     }
                     .padding(6)
@@ -792,6 +798,9 @@ struct ProviderSettings: View {
         case .enterprise:
             // 送到公司的服务器，再由公司设置的模型整理（R51.4、design §36.5）
             let host = EnterpriseServer.shared.host
+            if EnterpriseServer.shared.kind == .cloud {
+                return String(localized: "整理、提问、猜说话者时会把逐字稿文字、你的笔记、词汇表和会议基本资料送到拾音云端整理，不会留着。录音档不会因为整理而送出。")
+            }
             return host.isEmpty
                 ? String(localized: "整理、提问、猜说话者时会把逐字稿文字、你的笔记、词汇表和会议基本资料送到公司的服务器，再由公司设置的模型整理。录音档不会因为整理而送出。")
                 : String(localized: "整理、提问、猜说话者时会把逐字稿文字、你的笔记、词汇表和会议基本资料送到 \(host)（公司的服务器），再由公司设置的模型整理。录音档不会因为整理而送出。")
@@ -1211,184 +1220,6 @@ struct VoiceEnrollmentSheet: View {
     }
 }
 
-/// 词汇表（沿用第二版）。是 Form 的一个 Section 的内容（R44.5）：词汇一条一列，不用 List
-struct GlossarySettings: View {
-    @Environment(AppModel.self) private var model
-    @State private var newTerm = ""
-    /// 搜索（R94.2）、勾选（R94.3）
-    @State private var query = ""
-    @State private var selected: Set<Int64> = []
-    @State private var confirmDelete = false
-    /// 就地改一个词（R100）：双击、右键「重命名…」
-    @State private var editingTerm: Int64?
-    @State private var termText = ""
-    @FocusState private var termFocused: Bool
-
-    /// 勾选里还在词汇表的（勾了之后被单独删掉的不算）
-    private var checked: Set<Int64> { selected.intersection(model.glossary.compactMap(\.id)) }
-
-    /// 目前列出来的词（搜索时只有搜到的）
-    private var shown: [GlossaryTerm] {
-        let q = query.trimmingCharacters(in: .whitespaces)
-        return q.isEmpty ? model.glossary : model.glossary.filter { $0.term.range(of: q, options: .caseInsensitive) != nil }
-    }
-
-    var body: some View {
-        Text("系统名、产品名、人名的正确写法。转录时会当成提示（最多约 150 字），整理时也会参考。实验显示，有没有词汇提示，专有名词的正确率差很多。")
-            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-        // 一次粘贴好几个也可以（R94.1）：换行、逗号、顿号、分号分开
-        HStack(alignment: .top) {
-            TextField("添加词汇", text: $newTerm, prompt: Text("产品名、人名；可以一次粘贴好几个"), axis: .vertical)
-                .lineLimit(1...4)
-                .textFieldStyle(.roundedBorder)
-                .onSubmit(add)
-            Button("添加", action: add).disabled(newTerm.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-        }
-        // 导入、导出（R117、design §91）：导入一律合并
-        HStack(spacing: 14) {
-            Button("从文件导入…", action: importFile).buttonStyle(.link)
-                .help("加进文字档里的词（.txt、.csv），已经有的跳过，原本的词不会被删掉")
-            Button("导出…", action: exportFile).buttonStyle(.link)
-                .disabled(model.glossary.isEmpty)
-                .help(model.glossary.isEmpty ? String(localized: "还没有词汇可以导出") : String(localized: "存成文字档，一行一个词"))
-            Spacer()
-        }
-        .font(.callout)
-        // 词汇表建议（design §17.5）：最多 12 个
-        if !model.glossarySuggestions.isEmpty {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("建议加入：从参加者、说话者名字、校正过的字、会议标题找到的").font(.caption).foregroundStyle(.secondary)
-                ForEach(model.glossarySuggestions) { suggestion in
-                    HStack(spacing: 8) {
-                        Text(suggestion.term)
-                        Text(suggestion.sourceLabel).font(.caption).foregroundStyle(.secondary)
-                        Spacer()
-                        Button("忽略") { model.dismissGlossarySuggestion(suggestion.term) }.buttonStyle(.link)
-                        Button("加入") { model.addTerm(suggestion.term) }.buttonStyle(.link)
-                    }
-                }
-            }
-            .padding(10)
-            .background(Color.signal.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
-        }
-        if model.glossary.isEmpty {
-            Text("还没有词汇。用词修正时勾选「加进词汇表」也会加到这里。").font(.callout).foregroundStyle(.secondary)
-        }
-        // 搜索（R94.2）：超过 10 个才出现
-        if model.glossary.count > 10 {
-            TextField("搜索词汇", text: $query, prompt: Text("输入要找的字")).textFieldStyle(.roundedBorder)
-        }
-        // 全选、删除勾选的（R94.3）
-        if !shown.isEmpty {
-            HStack {
-                let ids = Set(shown.compactMap(\.id))
-                if ids.isSubset(of: selected) {
-                    Button("取消勾选") { selected.subtract(ids) }.buttonStyle(.link)
-                } else {
-                    Button(query.isEmpty ? "全选" : "全选搜到的 \(ids.count) 个") { selected.formUnion(ids) }.buttonStyle(.link)
-                }
-                Spacer()
-                if !checked.isEmpty {
-                    Button("删除勾选的 \(checked.count) 个…", role: .destructive) { confirmDelete = true }
-                }
-            }
-            .font(.callout)
-        }
-        ForEach(shown) { term in
-            HStack {
-                if editingTerm == term.id {
-                    TextField("词汇", text: $termText)
-                        .textFieldStyle(.roundedBorder)
-                        .focused($termFocused)
-                        .onSubmit { saveTerm(term) }
-                        .onExitCommand { editingTerm = nil }
-                    Button("取消") { editingTerm = nil }.buttonStyle(.link)
-                    Button("保存") { saveTerm(term) }.buttonStyle(.link)
-                } else {
-                    Toggle(isOn: Binding(get: { selected.contains(term.id ?? -1) },
-                                         set: { if let id = term.id { if $0 { selected.insert(id) } else { selected.remove(id) } } })) {
-                        Text(term.term)
-                            .onTapGesture(count: 2) { startEditing(term) }
-                            .help("双击可以修改")
-                    }
-                    .toggleStyle(.checkbox)
-                    Spacer()
-                    Button { startEditing(term) } label: { Image(systemName: "pencil") }
-                        .buttonStyle(.borderless).help("修改「\(term.term)」")
-                    Button { model.deleteTerm(term.id!) } label: { Image(systemName: "trash") }
-                        .buttonStyle(.borderless).help("删除「\(term.term)」")
-                }
-            }
-            .contextMenu {
-                Button("重命名…") { startEditing(term) }
-                Divider()
-                DestructiveMenuButton(String(localized: "删除")) { model.deleteTerm(term.id!) }
-            }
-        }
-        if shown.isEmpty && !model.glossary.isEmpty {
-            Text("没有含「\(query)」的词汇").font(.callout).foregroundStyle(.secondary)
-        }
-        // 公司词汇表（R53.3）：唯读，接在自己的词后面
-        if !model.companyGlossary.isEmpty {
-            DisclosureGroup {
-                Text(model.companyGlossary.joined(separator: MeetingLanguage.ui(zh: "、", en: ", ")))
-                    .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-            } label: {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("公司的词汇（\(model.companyGlossary.count) 个）")
-                    Text("由\(EnterpriseServer.shared.account?.serverName ?? String(localized: "公司"))的管理者维护，接在你的词后面一起用。")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-            }
-        }
-        Text(String(localized: "目前的转录提示：\(WhisperEngine.prompt(glossary: CompanyGlossary.merge(model.glossary.map(\.term), model.companyGlossary), language: AppSettings.defaultMeetingLanguage))"))
-            .font(.caption).foregroundStyle(.tertiary).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-            // 打开这页时更新公司词汇表（R53.1）
-            .task { await EnterpriseServer.shared.refreshGlossary() }
-            .confirmationDialog("删除勾选的 \(checked.count) 个词汇？", isPresented: $confirmDelete) {
-                Button("删除", role: .destructive) {
-                    model.deleteTerms(Array(checked))
-                    selected = []
-                }
-            }
-    }
-
-    private func add() {
-        model.addTerms(newTerm)
-        newTerm = ""
-    }
-
-    private func importFile() {
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.plainText, .commaSeparatedText, .tabSeparatedText]
-        panel.allowsMultipleSelection = false
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        model.importGlossary(from: url)
-    }
-
-    private func exportFile() {
-        let panel = NSSavePanel()
-        panel.nameFieldStringValue = String(localized: "拾音词汇表.txt")
-        panel.allowedContentTypes = [.plainText]
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        model.exportGlossary(to: url)
-    }
-
-    private func startEditing(_ term: GlossaryTerm) {
-        termText = term.term
-        editingTerm = term.id
-        termFocused = true
-    }
-
-    /// 改成已经有的词时合并（R100）
-    private func saveTerm(_ term: GlossaryTerm) {
-        let text = termText.trimmingCharacters(in: .whitespacesAndNewlines)
-        editingTerm = nil
-        guard let id = term.id, !text.isEmpty, text != term.term else { return }
-        model.renameTerm(id, to: text)
-    }
-}
-
 // MARK: 录音与转录（R1、R4、R10.3；R44.5 分成四组）
 
 struct RecordingSettings: View {
@@ -1402,7 +1233,8 @@ struct RecordingSettings: View {
     private var engineDescription: String {
         switch engine {
         case "server":
-            return String(localized: "录音会送到 \(EnterpriseServer.shared.host)（公司的服务器）转录，转完就删；说话者识别和声纹在这台 Mac 上做，声纹不会送出。会参考词汇表。连不上时会等，也可以改在这台 Mac 转录。")
+            return EnterpriseServer.named(String(localized: "录音会送到 \(EnterpriseServer.shared.host)（公司的服务器）转录，转完就删；说话者识别和声纹在这台 Mac 上做，声纹不会送出。会参考词汇表。连不上时会等，也可以改在这台 Mac 转录。"),
+                                          cloud: String(localized: "录音会送到拾音云端转录，转完就删，扣方案的云端转录分钟；说话者识别和声纹在这台 Mac 上做，声纹不会送出。会参考词汇表。连不上时会等，也可以改在这台 Mac 转录。"))
         case "system":
             return String(localized: "不用下载模型，速度快很多；但不参考词汇表，英文专有名词、人名比较容易错。")
         case "qwen":
@@ -1426,8 +1258,11 @@ struct RecordingSettings: View {
     @AppStorage(AppSettings.inputDeviceKey) private var device = ""
     @AppStorage(AppSettings.liveTranscriptionKey) private var live = true
     @AppStorage(AppSettings.liveTranscriptionEngineKey) private var liveEngine = "system"
+    @AppStorage(AppSettings.liveTranslationKey) private var translating = false
+    @AppStorage(AppSettings.translationDisplayKey) private var translationDisplay: TranslationDisplay = .translationFirst
     @AppStorage(AppSettings.autoDetectLanguageKey) private var autoDetect = true
     @AppStorage(AppSettings.diarizeKey) private var diarize = true
+    @AppStorage(AppSettings.echoCancellationKey) private var echoCancellation = true
     @AppStorage(AppSettings.diarizationModelKey) private var diarizationModel = Diarizer.Model.standard.rawValue
     @AppStorage(AppSettings.globalHotKeyKey) private var hotKey = true
     @AppStorage(AppSettings.meetingDetectionKey) private var meetingDetection = true
@@ -1436,6 +1271,8 @@ struct RecordingSettings: View {
     @AppStorage(AppSettings.idleStopKey) private var idleStop = true
     @AppStorage(AppSettings.bookmarkHotKeyKey) private var bookmarkHotKey = true
     @AppStorage(AppSettings.screenshotHotKeyKey) private var screenshotHotKey = true
+    @AppStorage(AppSettings.subtitleHotKeyKey) private var subtitleHotKey = true
+    @AppStorage(AppSettings.micHotKeyKey) private var micHotKey = true
     @State private var mutedApps: [String] = []
     @State private var hotKeyFailed = false
 
@@ -1517,6 +1354,16 @@ struct RecordingSettings: View {
                 .onChange(of: screenshotHotKey) { _, enabled in
                     GlobalHotKey.shared.setScreenshotEnabled(enabled && model.recorder.isRecording)
                 }
+            // 暂停麦克风（R116.6、design §90.1）
+            Toggle("录音中按 \(GlobalHotKey.micDisplay) 暂停或继续录麦克风（在其他 app 里也能用）", isOn: $micHotKey)
+                .onChange(of: micHotKey) { _, enabled in
+                    GlobalHotKey.shared.setMicEnabled(enabled && model.recorder.isRecording)
+                }
+            // 字幕窗口（R132.7、design §106.5）
+            Toggle("录音中按 \(GlobalHotKey.subtitleDisplay) 打开或收起字幕窗口（在其他 app 里也能用）", isOn: $subtitleHotKey)
+                .onChange(of: subtitleHotKey) { _, enabled in
+                    GlobalHotKey.shared.setSubtitleEnabled(enabled && model.recorder.isRecording)
+                }
             if screenshotHotKey && model.recorder.isRecording && !GlobalHotKey.shared.isScreenshotRegistered {
                 Text("这组按键被别的 app 占用了，可以用录音岛或录音画面上的「截屏」。")
                     .font(.caption).foregroundStyle(.red)
@@ -1528,10 +1375,12 @@ struct RecordingSettings: View {
     private var transcriptionSections: some View {
         Section("转录") {
             // 正式转录引擎（R4.1、design §6.2.1、D11；Qwen3-ASR 见 §32.6）
-            Picker("正式转录", selection: $engine) {
-                // 企业服务器（R50.1）：登录过才有
-                if let account = EnterpriseServer.shared.account {
-                    Text("企业服务器（\(account.serverName)）").tag("server")
+            // 存着 server、公司却不提供转录时（R50.9，只有启动参数这种情况）：显示实际会用的 Breeze
+            Picker("正式转录", selection: Binding(get: { engine == "server" && !EnterpriseServer.shared.transcribes ? "breeze" : engine },
+                                               set: { engine = $0 })) {
+                // 企业服务器（R50.1）：登录过、公司没有关掉服务器转录（R50.9）才有
+                if EnterpriseServer.shared.transcribes {
+                    Text(EnterpriseServer.shared.displayName).tag("server")
                 }
                 Text("Breeze ASR 25（联发科，建议）").tag("breeze")
                 Text("Qwen3-ASR 1.7B（阿里巴巴）").tag("qwen")
@@ -1557,6 +1406,10 @@ struct RecordingSettings: View {
                 Text("NVIDIA 的模型，最多分 8 人。英文会议的测试（AMI）中，没被插话的句子标对 77% → 90%；中文会议会分出比较多人，还在观察。超过 8 人的会议、模型还没下载好时用标准的。")
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
+            // 喇叭的回音（design §97、R123）
+            Toggle("转录前消除喇叭的回音", isOn: $echoCancellation)
+            Text("录「麦克风＋电脑声音」时，用喇叭开会的话麦克风也会收到对方的声音。转录前先拿电脑声音把这些回音扣掉，对方说的话比较不会听错；戴耳机、没有回音时不会改动。录音档保留原本的声音。")
+                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             Toggle("录音中显示实时逐字稿", isOn: $live)
             Picker("实时转录引擎", selection: $liveEngine) {
                 Text("macOS 系统识别（低延迟）").tag("system")
@@ -1603,6 +1456,15 @@ struct RecordingSettings: View {
                 }
             }
             Text("开始录音后听约 10 秒，判断是哪一种语言（\(MeetingLanguage.uiNames(MeetingLanguage.detectable))）；跟会议语言不同而且有把握时会自动切换，录音画面可以改回来。需要 60 MB 的语言检测模型。")
+                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
+        // 翻译（R132、design §106.2）：同录音画面、会议页的「翻译」菜单
+        Section(MeetingLanguage.ui(zh: "翻译", en: "Translation")) {
+            Toggle("外语会议翻译成\(LiveTranslator.targetName)", isOn: Binding(get: { translating }, set: { model.setTranslation($0) }))
+            Picker("显示方式", selection: $translationDisplay) {
+                ForEach(TranslationDisplay.allCases) { Text($0.label).tag($0) }
+            }
+            Text("会议语言跟界面语言不同时，录音中的实时逐字稿、字幕窗口和会议页的逐字稿都翻成\(LiveTranslator.targetName)。用这台 Mac 内置的翻译，不会送出去；粤语没有系统翻译。")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -1754,6 +1616,7 @@ struct AdvancedSettings: View {
     @Environment(AppModel.self) private var model
     @AppStorage(AppSettings.textSizeKey) private var textSize = 0
     @AppStorage(AppSettings.hideFromScreenSharingKey) private var hideFromScreenSharing = false
+    @AppStorage(AppSettings.showDockIconKey) private var showDockIcon = true
     @AppStorage("hasCompletedOnboarding") private var hasCompletedOnboarding = false
     @AppStorage(Updater.urlKey) private var updateURL = ""
     @State private var showingUsageStats = false
@@ -1773,6 +1636,10 @@ struct AdvancedSettings: View {
                     // 分享画面时藏起拾音的窗口（design §53、R77）
                     Toggle("分享画面时藏起拾音的窗口", isOn: $hideFromScreenSharing)
                     Text("打开后，用 Zoom、Teams、Google Meet 分享整个屏幕时，别人看不到拾音（例如其他会议的记录）。截屏、屏幕录像也拍不到拾音。")
+                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    // 只在菜单列（design §113、R141）
+                    Toggle("在 Dock 显示拾音", isOn: $showDockIcon)
+                    Text("关掉后，没有开着拾音的窗口时 Dock 上不会有拾音，从菜单列的图标打开；打开主窗口或设置时才暂时出现在 Dock。")
                         .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
                 Section {

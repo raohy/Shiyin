@@ -1,4 +1,5 @@
 import SwiftUI
+import Translation
 
 /// 录音中的画面（design §5.4、R2）：实时逐字稿＋我的笔记＋重点
 struct RecordingPanel: View {
@@ -9,6 +10,10 @@ struct RecordingPanel: View {
     @State private var followLatest = true
     @State private var liveFollow = LiveFollow()
     @State private var screenDropTargeted = false
+    // 实时翻译（R132、design §106.4）：开关、问过了没、显示方式
+    @AppStorage(AppSettings.liveTranslationKey) private var translating = false
+    @AppStorage(AppSettings.liveTranslationAskedKey) private var translationAsked = false
+    @AppStorage(AppSettings.translationDisplayKey) private var display: TranslationDisplay = .translationFirst
 
     var body: some View {
         #if DEBUG
@@ -23,7 +28,24 @@ struct RecordingPanel: View {
                 HStack(spacing: 12) {
                     Label("听起来是\(change.to.uiName)，实时逐字稿和会议语言已经改成\(change.to.uiName)", systemImage: "globe")
                     Spacer()
+                    // 翻译还关着、新的语言能翻（R132.6）
+                    if translationAsked && !translating && LiveTranslator.pair(for: change.to) != nil {
+                        Button("翻译成\(LiveTranslator.targetName)") { model.setTranslation(true) }
+                    }
                     Button("改回\(change.from.uiName)") { recorder.switchLanguage(to: change.from) }
+                }
+                .font(.callout)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+                .background(Color.signal.opacity(0.12))
+            }
+            if !translationAsked && LiveTranslator.pair(for: recorder.language) != nil && model.liveTranslator.status != .unavailable {
+                // 第一次录外语会议（R132.6、design §106.4）：问一次，选了就记住
+                HStack(spacing: 12) {
+                    Label("这场是\(recorder.language.uiName)会议，要实时翻译成\(LiveTranslator.targetName)吗？", systemImage: "translate")
+                    Spacer()
+                    Button("不用") { model.setTranslation(false) }
+                    Button("翻译") { model.setTranslation(true) }
                 }
                 .font(.callout)
                 .padding(.horizontal, 16)
@@ -119,7 +141,11 @@ struct RecordingPanel: View {
             Divider()
             // 不用 HSplitView：它在 NavigationSplitView 里会把内容撑到窗口的默认宽度，窗口窄的时候左右被切掉
             HStack(spacing: 0) {
-                Isolated { liveTranscript(recorder) }
+                VStack(spacing: 0) {
+                    // 「实时逐字稿」和「翻译」菜单（R132、design §106.4）
+                    LiveTranscriptHeader(recorder: recorder)
+                    Isolated { liveTranscript(recorder) }
+                }
                     .frame(minWidth: 300, maxWidth: .infinity)
                     // 拖进来的图片是这个时间点的画面（design §83.3）；其他文件照主窗口的规则（参考文件、导入）
                     .dropDestination(for: URL.self) { urls, _ in
@@ -190,7 +216,7 @@ struct RecordingPanel: View {
             ViewThatFits(in: .horizontal) {
                 actionButtons(recorder).labelStyle(.titleAndIcon)
                 HStack(spacing: 14) {
-                    HStack(spacing: 14) { pauseButton(recorder); bookmarkButton(recorder); screenshotButton }.labelStyle(.iconOnly)
+                    HStack(spacing: 14) { pauseButton(recorder); bookmarkButton(recorder); screenshotButton; subtitleButton }.labelStyle(.iconOnly)
                     stopButton(recorder).labelStyle(.titleAndIcon)
                 }
                 .fixedSize()
@@ -238,6 +264,7 @@ struct RecordingPanel: View {
             pauseButton(recorder)
             bookmarkButton(recorder)
             screenshotButton
+            subtitleButton
             stopButton(recorder)
         }
         .fixedSize()
@@ -264,6 +291,14 @@ struct RecordingPanel: View {
             .help("截下光标所在的屏幕（⇧⌘S；在其他 app 里按 \(GlobalHotKey.screenshotDisplay)），整理时会一起参考")
     }
 
+    /// 字幕窗口（R132.7、design §106.4）：开着时图标填满、加淡灰底
+    private var subtitleButton: some View {
+        Button("字幕", systemImage: model.subtitlesVisible ? "captions.bubble.fill" : "captions.bubble") { model.toggleSubtitles() }
+            .background(Color.primary.opacity(model.subtitlesVisible ? 0.1 : 0), in: RoundedRectangle(cornerRadius: 6))
+            .help("浮动的字幕窗口，开其他 app、全屏幕时也看得到（\(GlobalHotKey.subtitleDisplay)）")
+            .accessibilityValue(model.subtitlesVisible ? MeetingLanguage.ui(zh: "已打开", en: "On") : MeetingLanguage.ui(zh: "已关闭", en: "Off"))
+    }
+
     private func stopButton(_ recorder: Recorder) -> some View {
         Button("停止并转录", systemImage: "stop.fill") { recorder.stop() }
             .buttonStyle(.borderedProminent)
@@ -288,6 +323,11 @@ struct RecordingPanel: View {
         let starred = Set(detail.bookmarks.compactMap { mark in recorder.liveLines.last(where: { $0.start <= mark.time })?.id })
         // 截好的画面插在当下的位置（选了「插在实时逐字稿里」，design §83.4）
         let placement = ScreenPlacement.place(detail.screens, starts: recorder.liveLines.map(\.start))
+        // 麦克风暂停的时段（R116.7）：还没继续的那段也放
+        let pauses = MicPausePlacement.place(recorder.micPauses, starts: recorder.liveLines.map(\.start))
+        // 翻好的句子（R132.1）：一句翻完才变一次；翻译关着时不放
+        let translations = translating ? model.liveTranslator.translations : [:]
+        let display = display
         return ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 8) {
@@ -299,16 +339,23 @@ struct RecordingPanel: View {
                         if let screens = placement.before[index] {
                             ForEach(screens) { ScreenRow(screen: $0, compact: true) }
                         }
-                        LiveTranscriptLineView(line: line, starred: starred.contains(line.id))
+                        if let paused = pauses.before[index] {
+                            ForEach(paused, id: \.start) { MicPauseRow(pause: $0, timeWidth: 52, spacing: 12, inset: 0) }
+                        }
+                        LiveTranscriptLineView(line: line, starred: starred.contains(line.id),
+                                               translation: translations[line.id], display: display)
                         .id(line.id)
                     }
                     ForEach(placement.trailing) { ScreenRow(screen: $0, compact: true) }
+                    ForEach(pauses.trailing, id: \.start) { MicPauseRow(pause: $0, timeWidth: 52, spacing: 12, inset: 0) }
                     // 还没定稿的文字一直在变，只让这一行重算，不拖着整份实时逐字稿（design §21.12）
                     Isolated {
                         if !recorder.volatileText.isEmpty {
                             HStack(alignment: .firstTextBaseline, spacing: 12) {
                                 Text("…").frame(width: 52 * scale, alignment: .trailing).foregroundStyle(.tertiary)
-                                Text(recorder.volatileText).foregroundStyle(.secondary).meetingText()
+                                // 识别中的那一行也先翻（R132.4），整行淡一点
+                                LiveLineText(text: recorder.volatileText, translation: translating ? model.liveTranslator.volatile?.text : nil, display: display)
+                                    .opacity(0.6)
                             }
                             .id("volatile")
                             .onChange(of: recorder.volatileText.count) { _, _ in
@@ -448,18 +495,19 @@ struct UserNotesDisclosure: View {
                 }
                 .buttonStyle(.plain)
                 if !detail.bookmarks.isEmpty {
-                    // 每个标记：跳过去、重命名、删除（R100）
-                    Menu("重点标记 \(detail.bookmarks.count)") {
-                        ForEach(detail.bookmarks) { bookmark in
-                            Menu("\(TimeFormat.string(bookmark.time)) \(bookmark.label)") {
-                                Button("跳到这里") { model.player.seek(to: bookmark.time) }
-                                Button("重命名…") { if let id = bookmark.id { model.renameTarget = .bookmark(id) } }
-                                Divider()
-                                DestructiveMenuButton(String(localized: "删除")) { if let id = bookmark.id { model.deleteBookmark(id) } }
-                            }
+                    // 每个标记：跳过去、重命名、删除（R100）；自己画的菜单（R105.5）
+                    let title = String(localized: "重点标记 \(detail.bookmarks.count)")
+                    FloatingMenuDropdown(title, bordered: true) { [model, bookmarks = detail.bookmarks] in
+                        bookmarks.map { bookmark in
+                            .submenu("\(TimeFormat.string(bookmark.time)) \(bookmark.label)", icon: "star", [
+                                .action(String(localized: "跳到这里"), icon: "play") { model.player.seek(to: bookmark.time) },
+                                .action(String(localized: "重命名…"), icon: "pencil") { if let id = bookmark.id { model.renameTarget = .bookmark(id) } },
+                                .divider,
+                                .action(String(localized: "删除"), icon: "trash", destructive: true) { if let id = bookmark.id { model.deleteBookmark(id) } },
+                            ])
                         }
                     }
-                    .fixedSize()
+                    .font(.callout)
                 }
             }
             .padding(.horizontal, 20)
@@ -488,12 +536,14 @@ struct LiveTranscriptLineView: View {
     @Environment(\.textScale) private var scale
     let line: LiveTranscriptDisplay.Line
     let starred: Bool
+    var translation: String? = nil
+    var display: TranslationDisplay = .translationFirst
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             Text(TimeFormat.string(line.start)).contentFont(.callout, monospacedDigit: true).foregroundStyle(Color.celadon)
                 .frame(width: 52 * scale, alignment: .trailing)
-            Text(line.text).textSelection(.enabled).fixedSize(horizontal: false, vertical: true).meetingText()
+            LiveLineText(text: line.text, translation: translation, display: display).textSelection(.enabled)
             if line.reviewed { Text("已复核").font(.caption2).foregroundStyle(.secondary) }
             if starred { Image(systemName: "star.fill").foregroundStyle(Color.signal).contentFont(.caption) }
         }
@@ -548,45 +598,63 @@ struct Isolated<Content: View>: View {
     var body: some View { content() }
 }
 
-/// 录音画面的麦克风名称（design §38.3、R58.2）：写出实际在收音的那一支，点一下从清单换，录音不中断
+/// 录音画面的麦克风名称（design §38.3、R58.2）：写出实际在收音的那一支，点一下从清单换，录音不中断。
+/// 自己画的菜单（R105.5）；名字放不下时从中间截掉（窗口窄的时候先缩这个），所以不用固定大小的 FloatingMenuDropdown
 struct MicrophoneMenu: View {
     @Environment(AppModel.self) private var model
     let recorder: Recorder
+    @State private var box = MenuAnchorBox()
+    @State private var hovering = false
 
     var body: some View {
-        let monitor = MicrophoneMonitor.shared
         let current = recorder.micDevice
-        Menu {
-            // 单独暂停麦克风、电脑声音照录（design §90、R116）
-            if recorder.canPauseMic {
-                Button(recorder.micPaused ? "继续录麦克风" : "暂停麦克风（只录电脑声音）") { recorder.setMicPaused(!recorder.micPaused) }
-                Divider()
-            }
-            Button {
-                model.switchMicrophone("")
-            } label: {
-                Text(monitor.defaultInput.map { String(localized: "系统默认（\($0.name)）") } ?? String(localized: "系统默认"))
-            }
-            Divider()
-            ForEach(monitor.inputs) { device in
-                Button {
-                    model.switchMicrophone(device.uid)
-                } label: {
-                    if device.uid == current?.uid { Label(device.name, systemImage: "checkmark") } else { Text(device.name) }
-                }
-            }
+        Button {
+            if let view = box.view { FloatingMenuController.shared.show(entries(), below: view) }
         } label: {
-            Text(current?.name ?? String(localized: "麦克风")).lineLimit(1).truncationMode(.middle)
+            HStack(spacing: 4) {
+                Text(current?.name ?? String(localized: "麦克风")).lineLimit(1).truncationMode(.middle)
+                Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold)).foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 6)
+            .padding(.vertical, 3)
+            .background(Color.primary.opacity(hovering ? 0.06 : 0), in: RoundedRectangle(cornerRadius: 6))
+            .contentShape(Rectangle())
+            .background(MenuAnchor(box: box))
         }
-        .menuStyle(.borderlessButton)
+        .buttonStyle(.borderless)
+        .onHover { hovering = $0 }
         .help(current.map { String(localized: "正在用「\($0.name)」收音，点一下可以换") } ?? String(localized: "点一下可以换麦克风"))
         .accessibilityLabel(String(localized: "麦克风：\(current?.name ?? "")"))
+        #if DEBUG
+        .onAppear { FloatingMenuDropdownRegistry.shared.add(String(localized: "麦克风"), box: box, entries: entries) }
+        #endif
+    }
+
+    /// 暂停麦克风、系统默认、每一支麦克风（正在用的打勾）
+    private func entries() -> [MenuEntry] {
+        let monitor = MicrophoneMonitor.shared, recorder = recorder, model = model
+        var items: [MenuEntry] = []
+        // 单独暂停麦克风、电脑声音照录（design §90、R116）
+        if recorder.canPauseMic {
+            items.append(.action(recorder.micPaused ? String(localized: "继续录麦克风") : String(localized: "暂停麦克风（只录电脑声音）"),
+                                 icon: recorder.micPaused ? "mic" : "mic.slash") { recorder.setMicPaused(!recorder.micPaused) })
+            items.append(.divider)
+        }
+        items.append(.action(monitor.defaultInput.map { String(localized: "系统默认（\($0.name)）") } ?? String(localized: "系统默认")) {
+            model.switchMicrophone("")
+        })
+        items.append(.divider)
+        let current = recorder.micDevice?.uid
+        items += monitor.inputs.map { device in
+            .action(device.name, icon: device.uid == current ? "checkmark" : nil) { model.switchMicrophone(device.uid) }
+        }
+        return items
     }
 }
 
 // MARK: - 定时停止（design §84、R110）
 
-/// 定时停止的菜单内容：录音画面、「文件」菜单、菜单列的小窗口共用
+/// 定时停止的菜单内容：「文件」菜单、菜单列的小窗口（系统菜单）；录音画面用同样内容的 `entries`（自己画的菜单）
 struct StopTimerMenuItems: View {
     let model: AppModel
     /// 「指定时间…」要先打开主窗口（从菜单列、「文件」菜单）；录音画面本来就在主窗口里，不用（也不抢前景）
@@ -609,6 +677,23 @@ struct StopTimerMenuItems: View {
             Button("取消定时停止") { model.setStopTimer(nil) }
         }
     }
+
+    /// 同上的内容给自己画的菜单（录音画面，R105.5）
+    @MainActor
+    static func entries(_ model: AppModel, opensWindow: Bool) -> [MenuEntry] {
+        var items: [MenuEntry] = []
+        if let stopAt = model.recorder.stopAt {
+            items += [.header(String(localized: "\(StopTimer.label(stopAt)) 自动停止录音")), .divider]
+        }
+        items += StopTimer.presets.map { preset in .action(preset.title) { model.setStopTimer(minutes: preset.minutes) } }
+        items.append(.action(String(localized: "指定时间…"), icon: "clock") {
+            if opensWindow { model.openStopTimerSheet() } else { model.showStopTimerSheet = true }
+        })
+        if model.recorder.stopAt != nil {
+            items += [.divider, .action(String(localized: "取消定时停止"), icon: "xmark.circle") { model.setStopTimer(nil) }]
+        }
+        return items
+    }
 }
 
 /// 录音画面计时旁边的菜单：没设置时写「定时停止」，设置了写「15:30 停止」；放不下时只留图标（说明在滑过提示）
@@ -624,19 +709,16 @@ struct StopTimerMenu: View {
 
     private var menu: some View {
         let stopAt = model.recorder.stopAt
-        return Menu {
-            StopTimerMenuItems(model: model, opensWindow: false)
-        } label: {
+        let help = stopAt.map { String(localized: "\(StopTimer.label($0)) 自动停止录音（还有 \(StopTimer.remaining($0))），点一下可以改或取消") }
+            ?? String(localized: "时间到自动停止录音并转录")
+        return FloatingMenuDropdown(name: String(localized: "定时停止"), help: help,
+                                    entries: { [model] in StopTimerMenuItems.entries(model, opensWindow: false) }) {
             Label {
                 if let stopAt { Text("\(StopTimer.label(stopAt)) 停止") } else { Text("定时停止") }
             } icon: {
                 Image(systemName: "timer")
             }
         }
-        .menuStyle(.borderlessButton)
-        .fixedSize()
-        .help(stopAt.map { String(localized: "\(StopTimer.label($0)) 自动停止录音（还有 \(StopTimer.remaining($0))），点一下可以改或取消") }
-              ?? String(localized: "时间到自动停止录音并转录"))
         .accessibilityLabel(stopAt.map { String(localized: "\(StopTimer.label($0)) 自动停止录音") } ?? String(localized: "定时停止"))
     }
 }
@@ -692,5 +774,74 @@ struct StopTimerSheet: View {
     private func save(_ time: (hour: Int, minute: Int)) {
         model.setStopTimer(StopTimer.next(hour: time.hour, minute: time.minute, after: Date()))
         dismiss()
+    }
+}
+
+/// 实时逐字稿上方一列（R132.1、design §106.4）：左边「实时逐字稿」，右边能翻时是「翻译」菜单。
+/// 翻译的开始、新的句子跟著录音走（AppModel，§106.3），这里只放语言下载的系统确认
+struct LiveTranscriptHeader: View {
+    @Environment(AppModel.self) private var model
+    @AppStorage(AppSettings.liveTranslationKey) private var on = false
+    let recorder: Recorder
+
+    var body: some View {
+        let translator = model.liveTranslator
+        // 标题同右边的「我的笔记」，两栏的标题对齐
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Text("实时逐字稿").font(.songti(16))
+            Spacer(minLength: 0)
+            if LiveTranslator.pair(for: recorder.language) != nil && translator.status != .unavailable {
+                Group {
+                    if case .failed(let reason) = translator.status {
+                        Text("翻译暂时无法使用：\(reason)").lineLimit(1).truncationMode(.tail)
+                    } else if on && translator.downloadConfiguration != nil {
+                        Text("正在准备翻译的语言…")
+                    }
+                }
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                TranslationMenu().font(.callout)
+            }
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 16)
+        .frame(maxWidth: .infinity)
+        // 语言还没下载：打开开关时跳出系统的下载确认（design §106.3）
+        .translationTask(translator.downloadConfiguration) { session in
+            do {
+                try await session.prepareTranslation()
+                translator.downloadFinished(true)
+            } catch {
+                translator.downloadFinished(false)
+            }
+        }
+    }
+}
+
+/// 实时逐字稿的一句（design §106.4）：照显示方式排原文和译文；原文用会议语言的字体
+struct LiveLineText: View {
+    let text: String
+    let translation: String?
+    let display: TranslationDisplay
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            if let translation {
+                switch display {
+                case .translationFirst:
+                    Text(translation).fixedSize(horizontal: false, vertical: true)
+                    Text(text).contentFont(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).meetingText()
+                case .originalFirst:
+                    Text(text).fixedSize(horizontal: false, vertical: true).meetingText()
+                    Text(translation).contentFont(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                case .translationOnly:
+                    Text(translation).fixedSize(horizontal: false, vertical: true)
+                }
+            } else {
+                // 还没有译文：原文照常（只看翻译时灰色），译文来了再换
+                Text(text).foregroundStyle(display == .translationOnly ? .secondary : .primary)
+                    .fixedSize(horizontal: false, vertical: true).meetingText()
+            }
+        }
     }
 }

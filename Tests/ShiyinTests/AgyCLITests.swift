@@ -118,6 +118,10 @@ final class AgyCLITests: XCTestCase {
         XCTAssertEqual(structuredObj["title"] as? String, "例会")
         XCTAssertEqual(structuredObj["ok"] as? Bool, true)
 
+        let streamOutput = Data(#"{"event":"result","result":{"status":"SUCCESS","structured_output":{"ok":true}}}"#.utf8)
+        let streamData = try AgyCLI.parseJSONOutput(stdout: streamOutput, stderrTail: "", result: okResult)
+        XCTAssertEqual((try JSONSerialization.jsonObject(with: streamData) as? [String: Bool])?["ok"], true)
+
         let fencedStdout = Data(#"{"status":"SUCCESS","response":"```json\n{\"ok\":true}\n```"}"#.utf8)
         let fencedData = try AgyCLI.parseJSONOutput(stdout: fencedStdout, stderrTail: "", result: okResult)
         let fencedObj = try XCTUnwrap(JSONSerialization.jsonObject(with: fencedData) as? [String: Any])
@@ -142,6 +146,27 @@ final class AgyCLITests: XCTestCase {
     }
 
     @MainActor
+    func testConversationCleanupOnlyRemovesTheMatchingSession() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let id = UUID().uuidString
+        let other = UUID().uuidString
+        for name in [id, other] {
+            let conversation = root.appendingPathComponent("conversations/\(name).db")
+            let brain = root.appendingPathComponent("brain/\(name)")
+            try FileManager.default.createDirectory(at: conversation.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try FileManager.default.createDirectory(at: brain, withIntermediateDirectories: true)
+            try Data().write(to: conversation)
+        }
+        XCTAssertEqual(AgyCLI.conversationID(in: "{\"conversation_id\":\"\(id)\"}"), id)
+        XCTAssertNil(AgyCLI.conversationID(in: "{\"conversation_id\":\"../invalid\"}"))
+        AgyCLI.removeConversation(id, root: root)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent("conversations/\(id).db").path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent("brain/\(id)").path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: root.appendingPathComponent("conversations/\(other).db").path))
+    }
+
+    @MainActor
     func testAgyCLIWithMockToolEndToEnd() async throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("agy-mock-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -158,6 +183,7 @@ final class AgyCLITests: XCTestCase {
         }
 
         let argsRecord = dir.appendingPathComponent("recorded-args.json")
+        let stdinRecord = dir.appendingPathComponent("recorded-input.json")
         let scriptURL = dir.appendingPathComponent("agy")
         let script = """
         #!/usr/bin/env python3
@@ -169,7 +195,13 @@ final class AgyCLITests: XCTestCase {
             sys.exit(0)
         with open(\(String(reflecting: argsRecord.path)), "w", encoding="utf-8") as f:
             json.dump(sys.argv[1:], f, ensure_ascii=False)
-        print(json.dumps({"status": "SUCCESS", "structured_output": {"answer": "mocked"}}))
+        if "--input-format" in sys.argv:
+            message = json.loads(sys.stdin.readline())
+            with open(\(String(reflecting: stdinRecord.path)), "w", encoding="utf-8") as f:
+                json.dump(message, f)
+            print(json.dumps({"event": "result", "result": {"status": "SUCCESS", "structured_output": {"answer": "mocked"}}}))
+        else:
+            print(json.dumps({"status": "SUCCESS", "structured_output": {"answer": "mocked"}}))
         """
         try script.write(to: scriptURL, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: scriptURL.path)
@@ -193,6 +225,7 @@ final class AgyCLITests: XCTestCase {
         let recorded = try XCTUnwrap(JSONSerialization.jsonObject(with: recordedData) as? [String])
         XCTAssertTrue(recorded.contains("--output-format"))
         XCTAssertTrue(recorded.contains("--disable-slash-commands"))
+        XCTAssertTrue(recorded.contains("--settings"))
         XCTAssertTrue(recorded.contains("--json-schema"))
         if let modelIdx = recorded.firstIndex(of: "--model") {
             XCTAssertEqual(recorded[modelIdx + 1], "gemini-3.8-flash")
@@ -205,5 +238,16 @@ final class AgyCLITests: XCTestCase {
             XCTFail("Missing --effort flag")
         }
         XCTAssertTrue(recorded.contains("--print=SYSTEM\n\nUSER"))
+
+        let longPrompt = String(repeating: "x", count: 100_001)
+        let longData = try await backend.generateJSON(system: "SYSTEM", prompt: longPrompt, format: format, onStart: { _ in })
+        XCTAssertEqual((try JSONSerialization.jsonObject(with: longData) as? [String: String])?["answer"], "mocked")
+        let longArgs = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: argsRecord)) as? [String])
+        XCTAssertTrue(longArgs.contains("stream-json"))
+        XCTAssertTrue(longArgs.contains("--effort"))
+        XCTAssertFalse(longArgs.contains { $0.hasPrefix("--print=") })
+        let input = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: stdinRecord)) as? [String: Any])
+        let message = try XCTUnwrap(input["message"] as? [String: String])
+        XCTAssertTrue(message["content"]?.contains(longPrompt) == true)
     }
 }

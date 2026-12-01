@@ -105,10 +105,48 @@ def quit_app():
     time.sleep(.7)
 
 
+def downgrade_to_v15(connection):
+    # 测试使用的是最新建的临时数据库：先按实际顺序撤销 v16～v25，
+    # 才能得到可重复升级的历史夹具，不修改用户的数据库。
+    connection.executescript("""
+        DROP TABLE mic_pauses;
+        ALTER TABLE speakers DROP COLUMN learn_voice;
+        ALTER TABLE meetings DROP COLUMN shared_id;
+        DROP TABLE meeting_shares;
+        ALTER TABLE meetings DROP COLUMN shared_from;
+        DROP TABLE glossary_group_terms;
+        DROP TABLE glossary_groups;
+        ALTER TABLE jobs DROP COLUMN priority;
+
+        DROP INDEX meetings_folder;
+        ALTER TABLE meetings ADD COLUMN folder TEXT NOT NULL DEFAULT '';
+        UPDATE meetings SET folder = COALESCE((SELECT name FROM folders WHERE folders.id = meetings.folder_id), '');
+        ALTER TABLE meetings DROP COLUMN folder_id;
+        ALTER TABLE folder_rules RENAME TO folder_rules_v19;
+        ALTER TABLE folders RENAME TO folders_v19;
+        CREATE TABLE folders (name TEXT PRIMARY KEY, created_at TEXT NOT NULL);
+        INSERT INTO folders (name, created_at) SELECT name, created_at FROM folders_v19;
+        CREATE TABLE folder_rules (
+          folder TEXT PRIMARY KEY, keywords TEXT NOT NULL DEFAULT '[]', people TEXT NOT NULL DEFAULT '[]',
+          template_id TEXT, series_id INTEGER REFERENCES series(id) ON DELETE SET NULL, created_at TEXT NOT NULL
+        );
+        INSERT INTO folder_rules (folder, keywords, people, template_id, series_id, created_at)
+          SELECT f.name, r.keywords, r.people, r.template_id, r.series_id, r.created_at
+          FROM folder_rules_v19 r JOIN folders_v19 f ON f.id = r.folder_id;
+        DROP TABLE folder_rules_v19;
+        DROP TABLE folders_v19;
+
+        ALTER TABLE notes_versions DROP COLUMN template_id;
+        ALTER TABLE meetings DROP COLUMN notes_template;
+        ALTER TABLE documents DROP COLUMN at;
+        DROP TABLE meeting_edits;
+        DELETE FROM grdb_migrations WHERE identifier IN
+          ('v16','v17','v18','v19','v20','v21','v22','v23','v24','v25');
+        """)
+
+
 def remove_organizing_migrations(connection):
-    # 仅用于临时夹具：还原为本 fork 同步前的数据库结构。
-    connection.execute('DROP TABLE meeting_edits')
-    connection.execute("DELETE FROM grdb_migrations WHERE identifier='v16'")
+    downgrade_to_v15(connection)
     connection.execute('DROP INDEX meetings_series')
     connection.execute('ALTER TABLE meetings DROP COLUMN series_id')
     connection.execute('ALTER TABLE meetings DROP COLUMN folder_decided')
@@ -373,8 +411,7 @@ try:
     v15_home.mkdir()
     with sqlite3.connect(home / 'shiyin.sqlite') as source, sqlite3.connect(v15_home / 'shiyin.sqlite') as target:
         source.backup(target)
-        target.execute('DROP TABLE meeting_edits')
-        target.execute("DELETE FROM grdb_migrations WHERE identifier='v16'")
+        downgrade_to_v15(target)
     launch(v15_home)
     check(query('SELECT state FROM meeting_assistance WHERE meeting_id=?', (failure_id,), target_home=v15_home)[0][0]
           == original_preparation, 'v15 升级保留助手状态')

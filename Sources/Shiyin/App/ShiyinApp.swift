@@ -10,6 +10,7 @@ struct ShiyinApp: App {
                 .environment(AppModel.shared)
                 .frame(minWidth: 960, minHeight: 620)
                 .chineseGlyphs()
+                .dockIconWindow()
         }
         .defaultSize(width: 1180, height: 780)
         .defaultLaunchBehavior(.presented)
@@ -19,6 +20,7 @@ struct ShiyinApp: App {
             OnboardingView()
                 .environment(AppModel.shared)
                 .chineseGlyphs()
+                .dockIconWindow()
         }
         .windowResizability(.contentSize)
         .defaultLaunchBehavior(.suppressed)
@@ -28,6 +30,7 @@ struct ShiyinApp: App {
                 .tint(.celadon)
                 .frame(minWidth: 520, minHeight: 480)
                 .chineseGlyphs()
+                .dockIconWindow()
         }
         .defaultSize(width: 680, height: 780)
         .defaultLaunchBehavior(.suppressed)
@@ -37,6 +40,7 @@ struct ShiyinApp: App {
             ReportProblemView()
                 .environment(AppModel.shared)
                 .chineseGlyphs()
+                .dockIconWindow()
         }
         .windowResizability(.contentSize)
         .defaultLaunchBehavior(.suppressed)
@@ -46,6 +50,7 @@ struct ShiyinApp: App {
             AskAllView()
                 .environment(AppModel.shared)
                 .chineseGlyphs()
+                .dockIconWindow()
         }
         .defaultSize(width: 680, height: 720)
         .defaultLaunchBehavior(.suppressed)
@@ -55,6 +60,7 @@ struct ShiyinApp: App {
             SettingsView()
                 .environment(AppModel.shared)
                 .chineseGlyphs()
+                .dockIconWindow()
         }
         .windowResizability(.contentMinSize)
         .defaultSize(width: 820, height: 620)
@@ -92,6 +98,9 @@ struct AppCommands: Commands {
             // 主窗口关着时先打开，不然对话框要等到下次打开主窗口才会跳出来
             Button("导入…") { model.openMainWindow?(); model.showFileImporter = true }
                 .keyboardShortcut("o")
+            // 粘贴分享的网址导入（R135）
+            Button("从链接导入…") { model.showLinkImport() }
+                .keyboardShortcut("o", modifiers: [.command, .shift])
             // 建一个空的文件夹（R104、design §78）
             Button("新文件夹…") { model.openMainWindow?(); model.renameTarget = .newFolder([]) }
                 .keyboardShortcut("n", modifiers: [.command, .shift])

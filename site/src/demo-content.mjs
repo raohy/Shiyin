@@ -162,7 +162,7 @@ const zh = {
     title: 'Lumio 秋季新品上市時程會議',
     language: '中文',
     speakers: ['說話者 1', '說話者 2', '說話者 3'],
-    others: [['遙控器介面與外觀設計討論', '10/15', '待確認 6 題'], ['外帶顧客需求訪談紀錄', '10/09', '待確認 2 題']],
+    others: [['Lumio 秋季新品上市規劃會議', '09/21', '待確認 2 題'], ['外帶顧客需求訪談', '10/09', '待確認 1 題']],
     live: [
       { at: 0, who: 'mic', chunks: [['好，今天主要對一下 ', '好，今天主要對一下 '], ['Lumio 秋季新品的 launch time line', 'Lumio 秋季新品的 launch timeline。'], ['第一，桂花拿鐵的配方已經定按', '第一，桂花拿鐵的配方已經定案，'], ['包裝設計小美下週三前給', '包裝設計小美下週三前給。']] },
       { at: 13, who: 'sys', chunks: [['第二，上市日期我們決定從十月一號', '第二，上市日期我們決定從 10 月 1 號'], ['延到十月十五號', '延到 10 月 15 號，'], ['讓門市有時間做員工 training', '讓門市有時間做員工 training。']] },
@@ -206,7 +206,7 @@ const zh = {
   chapters: ['錄音', '草稿', '正式版', '待確認', '提問'],
   captions: [
     '按「錄音」就開始。逐字稿邊講邊出現，Zoom、Meet 裡對方的聲音也錄得到；筆記每換一行，會自動記下當時的錄音時間。',
-    '停止後，馬上用錄音中的即時逐字稿整理出草稿：摘要、決議和待辦。整理用你選的 Claude、ChatGPT 或 Gemini，送出去的只有文字。',
+    '停止後，馬上用錄音中的即時逐字稿整理出草稿：摘要、決議和待辦。整理用你選的 Claude、ChatGPT 或 Gemini，錄音檔不會送出去。',
     '同時在 Mac 上用 Breeze ASR 25 重新轉錄、分出說話者，錄音不上傳。認得的聲音自動帶入名字，其他人從對話猜，你按「套用」才改。',
     '沒把握的人名、日期會先問你。回答完，再依你的答案修正會議紀錄。',
     '對這場會議直接提問，回答附上時間點。點一下就從那裡播，逐字稿會標出正在播的那一段。',
@@ -223,7 +223,7 @@ const en = {
     title: 'Lumio Fall Lineup Launch Timeline',
     language: 'English',
     speakers: ['Speaker 1', 'Speaker 2', 'Speaker 3'],
-    others: [['Remote Control Design Discussion', '10/15', '6 questions to confirm'], ['Takeout Customer Interviews', '10/09', '2 questions to confirm']],
+    others: [['Lumio Fall Launch Planning', '09/21', '2 questions to confirm'], ['Takeaway customer needs interview', '10/09', '1 question to confirm']],
     live: [
       { at: 0, who: 'mic', chunks: [['Okay, let’s go over the launch timeline for Lumio’s fall line up. ', 'Okay, let’s go over the launch timeline for Lumio’s fall lineup. '], ['The awesome thus latte recipe is final, ', 'The osmanthus latte recipe is final, '], ['and Mia has the packaging by next Wednesday', 'and Mia has the packaging by next Wednesday.']] },
       { at: 13, who: 'sys', chunks: [['Second, we’re pushing the launch from October first ', 'Second, we’re pushing the launch from October 1 '], ['to October fifteenth, ', 'to October 15, '], ['so stores have time for staff training', 'so stores have time for staff training.']] },
@@ -263,7 +263,7 @@ const en = {
   chapters: ['Record', 'Draft', 'Final', 'Confirm', 'Ask'],
   captions: [
     'Press Record and the transcript appears as people talk, including the other side of a Zoom or Meet call. Each new line in your notes gets the current recording time.',
-    'Stop, and a draft is ready right away: the summarizer you choose, Claude, ChatGPT or Gemini, writes it from the live transcript. Only text is sent.',
+    'Stop, and a draft is ready right away: the summarizer you choose, Claude, ChatGPT or Gemini, writes it from the live transcript. Your recording is never sent.',
     'Meanwhile your Mac transcribes it again with Breeze ASR 25, uploading nothing. Voices it knows get their names; others are guessed from the conversation, and change only when you apply them.',
     'Names and dates it isn’t sure about become questions. Answer them, and the notes are revised to match.',
     'Ask the meeting a question, and the answer comes with timestamps. Click one to play from there, and the transcript highlights the part that’s playing.',
@@ -321,7 +321,7 @@ const ja = {
   chapters: ['録音', '下書き', '正式版', '確認', '質問'],
   captions: [
     '「Record」を押せば録音開始。話しているそばから文字起こしが表示され、Zoom や Meet の相手の声も録音できます。メモは改行するたびに録音時間が付きます。',
-    '止めるとすぐ、録音中の文字起こしから下書きができます。まとめるのは選んだ要約ツール（Claude、ChatGPT、Gemini）で、送られるのはテキストだけです。',
+    '止めるとすぐ、録音中の文字起こしから下書きができます。まとめるのは選んだ要約ツール（Claude、ChatGPT、Gemini）で、録音ファイルは送られません。',
     '同時に Mac の中で Whisper を使って文字起こしし直します。録音はアップロードされません。聞き覚えのある声には名前が入り、ほかの人は会話から推測して「Apply」で反映します。',
     '自信のない名前や日付は質問になります。答えると、その内容で議事録が直されます。',
     '会議に質問すると、答えにタイムスタンプが付きます。クリックするとそこから再生され、文字起こしでは再生中の段落がハイライトされます。',

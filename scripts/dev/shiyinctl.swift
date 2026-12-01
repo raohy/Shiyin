@@ -8,7 +8,9 @@ guard !args.isEmpty else {
     FileHandle.standardError.write(Data("用法：shiyinctl <指令> [參數…]\n".utf8))
     exit(1)
 }
+// SHIYIN_DEBUG_CHANNEL：只送给用同一个值启动的 DEBUG 版（好几个测试版同时开着时分开）
+let channel = ProcessInfo.processInfo.environment["SHIYIN_DEBUG_CHANNEL"].map { "com.weiwei.shiyin.debug." + $0 } ?? "com.weiwei.shiyin.debug"
 DistributedNotificationCenter.default().postNotificationName(
-    Notification.Name(ProcessInfo.processInfo.environment["SHIYIN_DEBUG_CHANNEL"] ?? "com.weiwei.shiyin.debug"), object: args.joined(separator: "\u{1F}"),
+    Notification.Name(channel), object: args.joined(separator: "\u{1F}"),
     userInfo: nil, deliverImmediately: true)
 RunLoop.current.run(until: Date().addingTimeInterval(0.2))

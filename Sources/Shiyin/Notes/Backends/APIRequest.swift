@@ -72,6 +72,13 @@ enum APIRequest {
     static func serverError(_ response: Response) -> LLMError? {
         guard let error = response.object["error"] as? [String: Any], error["kind"] is String,
               let message = error["message"] as? String, !message.isEmpty else { return nil }
+        // 云端的额度用完（design §109.4）：自己组字（用了多少、哪天重算），不是 key 的问题
+        if error["kind"] as? String == "quota_exceeded" { return LLMError.quota(EnterpriseServer.Quota.parse(error).text) }
+        // 不再是那个工作区的成员（design §109.2）：清掉选的工作区，EnterpriseAPI 收到 rejected 会再送一次
+        if error["kind"] as? String == "workspace_forbidden" {
+            UserDefaults.standard.removeObject(forKey: CloudService.workspaceKey)
+            return LLMError.rejected(message)
+        }
         switch response.status {
         case 401, 403: return LLMError.rejected(message)
         case 429: return LLMError.limited(message)

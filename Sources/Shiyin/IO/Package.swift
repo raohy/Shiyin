@@ -63,7 +63,9 @@ enum MeetingPackage {
         }
     }
 
-    static func export(_ b: ExportBundle, to url: URL) throws {
+    /// progress：完成的比例（R120、design §94）：复制录音 0～10%，压缩时照写出来的大小估 10～99%；
+    /// 在 Task 里跑时每一步看取消，压缩中取消就停掉 ditto、删掉写到一半的文件
+    static func export(_ b: ExportBundle, to url: URL, progress: ((Double) -> Void)? = nil) throws {
         let dir = try Paths.makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: dir) }
         let m = b.meeting
@@ -96,12 +98,21 @@ enum MeetingPackage {
             }
             try encoder.encode(entries).write(to: dir.appendingPathComponent("documents.json"))
         }
-        try? FileManager.default.removeItem(at: url)
-        try ditto(["-c", "-k", "--norsrc", "--noextattr", "--noqtn", dir.path, url.path])
+        try Task.checkCancellation()
+        progress?(0.1)
+        let total = folderSize(dir)
+        // 先写暂存档、成功才换掉（R120.2）：取消时存档时选了取代的原本那份照样在
+        try ExportFile.replacing(url) { out in
+            try ditto(["-c", "-k", "--norsrc", "--noextattr", "--noqtn", dir.path, out.path], watching: out) { written in
+                progress?(0.1 + 0.89 * min(1, Double(written) / Double(max(1, total))))
+            }
+        }
+        progress?(1)
     }
 
     /// folder：封包没带文件夹时放进的文件夹（目前正在看的那个）。封包带的是名字（R118），找同名的、没有就建一个。在背景执行（design §21.13）
-    static func importPackage(_ url: URL, db: AppDatabase, folder: Int64? = nil) throws -> Meeting {
+    /// shared：从企业服务器的分享导入时，分享者和分享 id（design §99.4），跟会议一起写进去
+    static func importPackage(_ url: URL, db: AppDatabase, folder: Int64? = nil, shared: (from: String, id: String)? = nil) throws -> Meeting {
         let accessing = url.startAccessingSecurityScopedResource()
         defer { if accessing { url.stopAccessingSecurityScopedResource() } }
         let dir = try Paths.makeTempDirectory()
@@ -151,7 +162,8 @@ enum MeetingPackage {
             title: info.title, titleLocked: info.titleLocked, meetingDate: info.meetingDate, participants: info.participants,
             sourceFilename: info.sourceFilename, durationSeconds: info.durationSeconds, notesBy: info.notesBy,
             templateId: info.templateId, userNotes: info.userNotes, source: "package", channels: info.channels,
-            folderId: try info.folder.flatMap { $0.isEmpty ? nil : $0 }.map { try db.createFolder($0) } ?? folder, language: info.language ?? "zh"),
+            folderId: try info.folder.flatMap { $0.isEmpty ? nil : $0 }.map { try db.createFolder($0) } ?? folder, language: info.language ?? "zh",
+            sharedFrom: shared?.from, sharedId: shared?.id),
             audioExtension: audioExt)
         do {
             if let audioName {
@@ -188,14 +200,33 @@ enum MeetingPackage {
         return meeting
     }
 
-    private static func ditto(_ arguments: [String]) throws {
+    /// watching：每 0.2 秒回报这个文件写了多大（导出封包的进度）；在 Task 里跑时取消就停掉 ditto、删掉这个文件
+    private static func ditto(_ arguments: [String], watching output: URL? = nil, written: ((Int64) -> Void)? = nil) throws {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
         process.arguments = arguments
         process.standardError = FileHandle.nullDevice
         try process.run()
+        if let output {
+            while process.isRunning {
+                if Task.isCancelled {
+                    process.terminate()
+                    process.waitUntilExit()
+                    try? FileManager.default.removeItem(at: output)
+                    throw CancellationError()
+                }
+                written?(Int64((try? output.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0))
+                Thread.sleep(forTimeInterval: 0.2)
+            }
+        }
         process.waitUntilExit()
         guard process.terminationStatus == 0 else { throw PackageError.invalid(String(localized: "压缩档读写失败")) }
+    }
+
+    /// 文件夹里所有文件的大小（封包的进度用）
+    private static func folderSize(_ dir: URL) -> Int64 {
+        let files = FileManager.default.enumerator(at: dir, includingPropertiesForKeys: [.fileSizeKey])?.allObjects as? [URL] ?? []
+        return files.reduce(0) { $0 + Int64((try? $1.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) }
     }
 }
 

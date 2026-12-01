@@ -36,6 +36,9 @@ public sealed class TranscriptTab
     readonly DispatcherTimer draftTimer = new() { Interval = TimeSpan.FromMilliseconds(800) };
     MeetingDetail? detail;
     List<Segment> visible = [];
+    /// <summary>麥克風暫停的時段（R116.7、M§90.2）：放在哪一段的前面、最後一段的後面；只放在原文（精簡不放，同 Mac）</summary>
+    Dictionary<Segment, List<MicPause>> pausesBefore = new(ReferenceEqualityComparer.Instance);
+    List<MicPause> pausesAfter = [];
     List<long> matches = [];
     int matchCursor;
     int? filter;
@@ -69,6 +72,7 @@ public sealed class TranscriptTab
         {
             if (updating || viewBar.SelectedItem?.Tag is not string code || code == host.Settings.TranscriptView) return;
             host.Settings.Set(AppSettings.TranscriptViewKey, code);
+            Ui.QuietTabs(viewBar);
             if (detail is not null) Rebind();
         };
         root.Children.Add(top);
@@ -201,6 +205,7 @@ public sealed class TranscriptTab
         }
         updating = true;
         foreach (var item in viewBar.Items) if ((string)item.Tag == host.Settings.TranscriptView) viewBar.SelectedItem = item;
+        Ui.QuietTabs(viewBar);   // 同「條列｜心智圖｜人物」的文字按鈕樣子（R128.6）
         updating = false;
         viewBar.IsEnabled = detail.Segments.Count > 0;
         AddToSearchRow(viewBar, GridLength.Auto);
@@ -272,6 +277,9 @@ public sealed class TranscriptTab
         // 精簡：整句都是贅字的那句不顯示（R96.1）
         var segments = CleanShown ? d.Segments.Where(s => s.Id is not long id || !d.CleanLines.TryGetValue(id, out var t) || t.Length > 0).ToList() : d.Segments;
         visible = filter is int f ? segments.Where(s => s.Speaker == f).ToList() : segments;
+        var (before, after) = MicPausePlacement.Place(Clean ? [] : d.MicPauses, [.. visible.Select(s => s.Start)]);
+        pausesBefore = new(before.Select(p => KeyValuePair.Create(visible[p.Key], p.Value)), ReferenceEqualityComparer.Instance);
+        pausesAfter = after;
         UpdateMatches();
         cleanKey = null;
         if (d.Segments.Count == 0)
@@ -379,7 +387,7 @@ public sealed class TranscriptTab
     /// <summary>一列的內容，加上螢幕閱讀器、UI Automation 讀的名稱（沒設時是資料的型別名稱「Shiyin.Model.Segment」）</summary>
     void Bind(Microsoft.UI.Xaml.Controls.Primitives.SelectorItem container, ContentControl slot, Segment segment)
     {
-        slot.Content = Row(segment);
+        slot.Content = WithPauses(segment, Row(segment));
         var speaker = segment.Speaker is int idx ? detail?.SpeakerName(idx) : null;
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(container,
             string.Join(" ", new[] { TimeFormat.String(segment.Start), speaker, DisplayText(segment) }.Where(t => !string.IsNullOrEmpty(t))));
@@ -416,6 +424,19 @@ public sealed class TranscriptTab
 
     // MARK: 一段
 
+    /// <summary>這一段前面（最後一段還有後面）的麥克風暫停（R116.7）：時間欄跟段落對齊</summary>
+    FrameworkElement WithPauses(Segment segment, FrameworkElement row)
+    {
+        var before = pausesBefore.GetValueOrDefault(segment) ?? [];
+        var after = visible.Count > 0 && ReferenceEquals(segment, visible[^1]) ? pausesAfter : [];
+        if (before.Count == 0 && after.Count == 0) return row;
+        var panel = new StackPanel();
+        foreach (var pause in before) panel.Children.Add(MicPauseRow.Make(pause, 58, 14, new Thickness(10, 4, 10, 4)));
+        panel.Children.Add(row);
+        foreach (var pause in after) panel.Children.Add(MicPauseRow.Make(pause, 58, 14, new Thickness(10, 4, 10, 4)));
+        return panel;
+    }
+
     FrameworkElement Row(Segment segment)
     {
         var d = detail!;
@@ -439,7 +460,9 @@ public sealed class TranscriptTab
             grid.BorderBrush = segment.Id == currentId ? Ui.Celadon : Ui.Primary;
             grid.BorderThickness = new Thickness(segment.LowConfidence ? 3 : 2, 2, 2, 2);
         }
-        var time = (FrameworkElement)Ui.Time(TimeFormat.String(segment.Start), host.Player.IsLoaded ? s => host.Player.Seek(s) : null, segment.Start, Ui.C(13));
+        // 正在播放的那一段，時間點用強調色（M§101.2、R127.4）；其他段灰字
+        var time = (FrameworkElement)Ui.Time(TimeFormat.String(segment.Start), host.Player.IsLoaded ? s => host.Player.Seek(s) : null, segment.Start, Ui.C(13),
+            active: segment.Id == currentId);
         time.HorizontalAlignment = HorizontalAlignment.Right;
         // 時間、說話者對齊第一行（同 Mac 的 firstTextBaseline）：預設是上下置中，長的段落、有校正建議時會對不齊
         time.VerticalAlignment = VerticalAlignment.Top;
@@ -571,16 +594,31 @@ public sealed class TranscriptTab
         var flyout = new Flyout();
         // 同彈窗的元件（R106.4、design-windows §11.39）：標題粗體、同一種框、圓角按鈕
         var name = Sheet.TextField(d.SpeakerName(idx) ?? "", L.T("例如：小明"));
+        // 「用這段聲音認得他」（R130.1）：顯示的時候上面的說明不寫「記住這個人的聲音」（同 Mac 的 RenameSpeakerForm）
+        var learn = new LearnVoiceToggle(d.SpeakerVoice.TryGetValue(idx, out var voice) ? voice : null);
         void Save()
         {
             flyout.Hide();
-            host.Controller.RenameSpeaker(meeting, idx, name.Text);
+            host.Controller.RenameSpeaker(meeting, idx, name.Text, learnVoice: learn.Value);
         }
         name.KeyDown += (_, e) => { if (e.Key == Windows.System.VirtualKey.Enter) Save(); };
         var panel = Ui.Column(12, Ui.Text(L.T("說話者名字"), 18, bold: true), name);
         var automatic = d.SpeakerSources.GetValueOrDefault(idx) == "voiceprint";
         if (automatic) panel.Children.Add(Ui.Caption(L.T("這個名字是拾音認出聲音後自動帶入的。不對的話直接改名，或按「不是他」。")));
-        panel.Children.Add(Ui.Caption(L.T("整場逐字稿和之後的會議紀錄都會用這個名字；拾音也會記住這個人的聲音，之後的會議自動帶入。")));
+        var plain = Ui.Caption(L.T("整場逐字稿和之後的會議紀錄都會用這個名字。"));
+        var remember = Ui.Caption(L.T("整場逐字稿和之後的會議紀錄都會用這個名字；拾音也會記住這個人的聲音，之後的會議自動帶入。"));
+        void UpdateLearn()
+        {
+            learn.Update(name.Text);
+            var shown = learn.IsShown(name.Text);
+            plain.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
+            remember.Visibility = shown ? Visibility.Collapsed : Visibility.Visible;
+        }
+        name.TextChanged += (_, _) => UpdateLearn();
+        UpdateLearn();
+        panel.Children.Add(plain);
+        panel.Children.Add(remember);
+        panel.Children.Add(learn.View);
         var buttons = Ui.Row(8);
         if (automatic) buttons.Children.Add(Sheet.Pill(L.T("不是他"), click: () => { flyout.Hide(); host.Controller.RejectVoiceprintMatch(meeting, idx); }));
         var others = d.Speakers.Keys.Order().Where(k => k != idx).ToList();

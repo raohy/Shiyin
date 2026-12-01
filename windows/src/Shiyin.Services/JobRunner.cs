@@ -150,6 +150,8 @@ public sealed class JobRunner
             try
             {
                 if (lane != JobLane.Transcribe || PrepareTranscription()) job = db.ClaimNext(lane);
+                // 本機的模型還沒好：公司關掉伺服器轉錄前已經送出去的先去伺服器拿，不用等下載（R50.9）
+                else if (CollectsUploaded) job = db.ClaimNextUploadedTranscribe();
             }
             catch (Exception e) { Log.Error($"claim failed: {e.GetType().Name}"); }
             if (job is not null)
@@ -286,7 +288,7 @@ public sealed class JobRunner
     }
 
     /// <summary>payload 的 JSON（跟 Mac 的 Codable 相同的欄位）。不用反射的序列化，修剪過的 app 也能用</summary>
-    static T? Decode<T>(string? json) where T : class
+    internal static T? Decode<T>(string? json) where T : class
     {
         try
         {
@@ -348,8 +350,20 @@ public sealed class JobRunner
         return Enterprise is { } enterprise ? enterprise.Glossary.Merged(own) : [.. own];
     }
 
+    /// <summary>轉錄用的詞彙表（R124、M§98.3）：跟這場有關的詞排前面，提示放不下的才是不相關的詞；log 不寫詞</summary>
+    List<string> TranscriptionGlossary(long meetingId)
+    {
+        var terms = GlossaryTerms();
+        if (terms.Count <= 1) return terms;
+        var started = System.Diagnostics.Stopwatch.StartNew();
+        var ranked = GlossaryOrder.Rank(terms, db.GlossaryContext(meetingId), db.GlossaryGroupsOf(terms));
+        Log.Info($"transcribe glossary: {terms.Count} terms, {ranked.Related} related, {started.ElapsedMilliseconds} ms");
+        return ranked.Terms;
+    }
+
     /// <summary>正式轉錄用企業伺服器（R50.1）：選了而且登入過（登入失效也算，工作停著等重新登入）</summary>
-    public bool UsesEnterprise => Enterprise is { HasAccount: true } && settings.TranscriptionEngine == "server";
+    /// <summary>公司關掉伺服器轉錄時（R50.9）照本機轉，舊的設定還沒換掉也一樣</summary>
+    public bool UsesEnterprise => Enterprise is { Transcribes: true } && settings.TranscriptionEngine == "server";
 
     /// <summary>企業伺服器連不上連續多久就自動改在這台電腦轉錄（R93）；DEBUG 的 --set serverAutoLocalSeconds 改短</summary>
     public TimeSpan ServerAutoLocalAfter { get; init; } = ServerTranscriber.DefaultAutoLocalAfter;
@@ -370,12 +384,22 @@ public sealed class JobRunner
 
     bool IsLocal(Job job) { lock (gate) return job.Id is long id && localJobs.Contains(id); }
 
+    /// <summary>
+    /// 這場用企業伺服器轉錄：設定是伺服器而且公司有提供；或公司後來關掉伺服器轉錄、這場已經送出去（有 RemoteId）：照樣去拿、不再上傳
+    /// （CollectsUploaded），伺服器的訊息照 R50.5 顯示（R50.9）。公司照樣提供、使用者自己改成這台電腦時照本機轉；按了「改在這台電腦轉錄」的不算
+    /// </summary>
+    internal bool TranscribesOnServer(Job job, TranscribePayload payload) =>
+        (UsesEnterprise || payload.RemoteId is not null && CollectsUploaded) && !IsLocal(job);
+
+    /// <summary>公司關掉了伺服器轉錄、帳號還在：之前送出去的轉錄照樣去伺服器拿（R50.9）</summary>
+    bool CollectsUploaded => Enterprise is { HasAccount: true, Transcribes: false };
+
     void Transcribe(Job job, RunningJob state, CancellationToken cancel)
     {
         if (db.Meeting(job.MeetingId) is not { } meeting) return;
         var startedAt = DateTime.UtcNow;
         var payload = Decode<TranscribePayload>(job.Payload) ?? new TranscribePayload(null);
-        var options = TranscriptionOptions.Current(settings, models, meeting.MeetingLanguage, GlossaryTerms(),
+        var options = TranscriptionOptions.Current(settings, models, meeting.MeetingLanguage, TranscriptionGlossary(job.MeetingId),
             meeting.Channels, meeting.MinSpeakers);
         // 沒人說話太久而自動停止的錄音：只轉錄到最後說話後 15 秒，錄音檔不動（M§35.3、R48.3）
         var until = payload.Until;
@@ -386,7 +410,7 @@ public sealed class JobRunner
         var onServer = false;
         try
         {
-            if (UsesEnterprise && !IsLocal(job))
+            if (TranscribesOnServer(job, payload))
             {
                 try
                 {
@@ -412,6 +436,7 @@ public sealed class JobRunner
                     Stage = s => state.Stage = s,
                     Progress = p => state.Progress = p,
                     ShouldContinue = () => IsStillRunning(job),
+                    MakeTempDirectory = paths.MakeTempDirectory,
                 };
                 ran = pipeline.Run(trimmed ?? paths.AudioPath(meeting), cancel);
             }
@@ -484,6 +509,7 @@ public sealed class JobRunner
                 ShouldContinue = () => IsStillRunning(job),
                 SwitchToLocal = () => IsLocal(job),
                 AutoLocalAfter = ServerAutoLocalAfter,
+                CollectOnly = !UsesEnterprise,
                 OnServer = note => { state.Server = note; Changed?.Invoke(); },
                 OnRemoteId = remoteId => { if (job.Id is long id) db.SetJobPayload(id, Encode(payload with { RemoteId = remoteId })); },
             };
@@ -545,9 +571,11 @@ public sealed class JobRunner
             }
             db.ReassignSpeakers(job.MeetingId, segments.Select((s, i) => (s.Id!.Value, assigned[i])).ToList(), voices, inherited);
             db.SetSpeakerCheck(job.MeetingId, output.Quality?.MergeRisk);
-            // 沿用使用者取的名字：用新的、比較乾淨的分群重新學聲紋（自動帶入的名字本來就不學）
+            // 沿用使用者取的名字：用新的、比較乾淨的分群重新學聲紋（自動帶入的名字本來就不學）。
+            // 使用者說過不要用這個人的聲音（R130.2）：照名字（不分大小寫）沿用那個選擇，不偷偷學回去（M§104.1，同 Mac）
+            var declined = old.Where(s => !s.LearnVoice).Select(s => s.Name.ToLowerInvariant()).ToHashSet();
             foreach (var (idx, item) in inherited.Where(p => p.Value.Source != "voiceprint"))
-                db.LearnVoiceprint(job.MeetingId, idx, item.Name, item.Source);
+                db.LearnVoiceprint(job.MeetingId, idx, item.Name, item.Source, learn: !declined.Contains(item.Name.ToLowerInvariant()));
             if (settings.Voiceprints) db.MatchVoiceprints(job.MeetingId);
             if (settings.SummarizerReady && db.Speakers(job.MeetingId).Any(s => s.NameSource == "default"))
                 db.Enqueue(job.MeetingId, JobKind.NameSpeakers);

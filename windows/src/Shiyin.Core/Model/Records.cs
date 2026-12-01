@@ -45,6 +45,10 @@ public sealed class Meeting
     public bool SpeakerHintDismissed { get; set; }
     /// <summary>v12（M§72）：資料夾已經決定了（自動放過、自己移過、建議按了不用）。定期會議的 series_id 欄位留著不用（D177）</summary>
     public bool FolderDecided { get; set; }
+    /// <summary>v21（R125、M§99.3）：匯入的分享是誰分享的（名字，沒有名字時是信箱），顯示用；不是分享來的是 null</summary>
+    public string? SharedFrom { get; set; }
+    /// <summary>v21：匯入的是哪一個分享（再匯入時找之前那份，M§99.4）</summary>
+    public string? SharedId { get; set; }
 
     public MeetingLanguage MeetingLanguage => MeetingLanguages.Parse(Language) ?? MeetingLanguage.Zh;
 
@@ -99,6 +103,8 @@ public sealed class SpeakerName
     public string? SuggestedName { get; set; }
     public string? SuggestionReason { get; set; }
     public string? SuggestionTime { get; set; }
+    /// <summary>v23（M§104.1）：false 是使用者說不要用這場這位說話者的聲音認人（R130.2）</summary>
+    public bool LearnVoice { get; set; } = true;
 }
 
 public sealed class Bookmark
@@ -108,6 +114,9 @@ public sealed class Bookmark
     public double Time { get; set; }
     public string Label { get; set; } = "";
 }
+
+/// <summary>麥克風暫停的一段（R116.7、M§90.2）：錄音中還沒繼續時 End 是 null，存進資料庫的都有 End</summary>
+public sealed record MicPause(double Start, double? End);
 
 /// <summary>逐字稿校正建議（M§17.4）：pending、accepted、rejected</summary>
 public sealed class Correction
@@ -207,7 +216,12 @@ public sealed class Job
     public int Crashes { get; set; }
     /// <summary>失敗的種類，不含內容（M§21.9）</summary>
     public string? ErrorKind { get; set; }
+    /// <summary>排隊的順序（migration v19、M§96.1）：大的先拿，一樣的照 id；平常是 0</summary>
+    public int Priority { get; set; }
 }
+
+/// <summary>詞彙表的群組（R126、M§100.1）：像標籤，一個詞可以在好幾組</summary>
+public sealed record GlossaryGroup(long Id, string Name, string CreatedAt);
 
 public sealed class GlossaryTerm
 {

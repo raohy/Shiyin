@@ -19,7 +19,10 @@ struct RootView: View {
                 model.openWindowById = { open(id: $0) }
                 // 第一次使用：打开引导（R10.2）
                 if !hasCompletedOnboarding { openWindow(id: "onboarding") }
+                model.promptAccountIfNeeded()
             }
+            // 录音中不跳账号的弹窗（R136.4），录完再跳
+            .onChange(of: model.recorder.isRecording) { _, recording in if !recording { model.promptAccountIfNeeded() } }
             .fileImporter(isPresented: $model.showFileImporter,
                           allowedContentTypes: Importer.contentTypes + Importer.otherTypes,
                           allowsMultipleSelection: true) { result in
@@ -27,6 +30,9 @@ struct RootView: View {
             }
             .sheet(isPresented: $model.showImportSheet) { ImportSheet(urls: model.pendingImport) }
             .sheet(isPresented: $model.showExportSheet) { ExportSheet() }
+            .sheet(item: $model.shareTarget) { ShareSheet(meetingId: $0.meetingId, startWithEmail: $0.email) }
+            .sheet(item: $model.linkImport, onDismiss: { model.linkImport = nil }) { ImportLinkSheet(state: $0) }
+            .sheet(isPresented: $model.showAccountSheet) { AccountSheet() }
             .sheet(isPresented: $model.showRediarizeSheet) { RediarizeSheet() }
             .sheet(isPresented: $model.showPreparationSheet) { MeetingPreparationEditor(meetingId: model.preparationMeetingId) }
             .sheet(isPresented: $model.showStopTimerSheet) { StopTimerSheet() }
@@ -122,7 +128,10 @@ struct MainView: View {
     /// 右边那一栏：人物页、多选、会议页或空白页
     @ViewBuilder
     private var detailContent: some View {
-        if model.sidebarMode == .people && !model.showTrash && model.searchQuery.trimmingCharacters(in: .whitespaces).isEmpty {
+        if model.sidebarMode == .glossary && !model.showTrash && model.searchQuery.trimmingCharacters(in: .whitespaces).isEmpty {
+            // 词汇表（R129、design §103）
+            GlossaryPage()
+        } else if model.sidebarMode == .people && !model.showTrash && model.searchQuery.trimmingCharacters(in: .whitespaces).isEmpty {
             // 人物页（design §60.2）
             if let person = model.peopleOverview.first(where: { $0.id == model.selectedPerson }) {
                 PersonPage(person: person).id(person.id)
@@ -131,6 +140,9 @@ struct MainView: View {
             }
         } else if model.multiSelected.count > 1 {
             MultiSelectionView(ids: model.multiSelected).toolbar { SettingsToolbarItem() }
+        } else if model.selection == nil, let id = model.selectedShared, let item = model.sharedWithMe.first(where: { $0.id == id }) {
+            // 与我分享的预览（R125.5、design §99.4）
+            SharedPreview(item: item).id(item.id).toolbar { SettingsToolbarItem() }
         } else if let detail = model.detail {
             MeetingDetailView(detail: detail)
                 .id(detail.meeting.id)
@@ -204,6 +216,7 @@ struct MainView: View {
 struct SettingsToolbarItem: ToolbarContent {
     var body: some ToolbarContent {
         ToolbarItem(placement: .primaryAction) { SettingsButton() }
+            .sharedBackgroundVisibility(.hidden)   // 不画玻璃胶囊（design §102.1）
     }
 
     private struct SettingsButton: View {
@@ -220,6 +233,14 @@ struct MultiSelectionView: View {
     @Environment(AppModel.self) private var model
     let ids: [Int64]
 
+    /// 右键菜单里「移到文件夹 ›」的那几项（别的文件夹、新文件夹、移出）
+    private var folderEntries: [MenuEntry] {
+        for entry in model.meetingMenu(ids) {
+            if case .submenu(let items) = entry.kind, entry.title == String(localized: "移到文件夹") { return items }
+        }
+        return []
+    }
+
     var body: some View {
         ContentUnavailableView {
             Label("已选中 \(ids.count) 场会议", systemImage: "square.stack")
@@ -231,8 +252,13 @@ struct MultiSelectionView: View {
                     Button("还原") { model.restore(ids) }
                     Button("永久删除…", role: .destructive) { model.confirmPurge = ids }
                 } else {
-                    FolderMenu(meetingIds: ids, current: model.commonFolder(ids))
-                        .fixedSize()
+                    // 先转录这几场（R122.3、design §96.3）：同菜单的第一项
+                    if let title = model.prioritizeTitle(ids) {
+                        Button(title) { model.prioritizeTranscription(ids, announce: true) }
+                    }
+                    // 同右键的「移到文件夹 ›」（自己画的菜单，R105.5）
+                    FloatingMenuDropdown(String(localized: "移到文件夹"), systemImage: "folder", bordered: true) { folderEntries }
+                        .foregroundStyle(Color.primary)   // 这个画面的按钮默认是强调色，不用（R128.6）
                     Button("移到垃圾桶…", role: .destructive) {
                         model.deleteTargets = ids
                         model.confirmDelete = true
@@ -293,12 +319,20 @@ struct SidebarView: View {
                     .foregroundStyle(.secondary)
                     .disabled(model.trash.isEmpty)
                 } else {
-                    Button { model.showFileImporter = true } label: {
-                        Label("导入", systemImage: "square.and.arrow.down")
+                    // 点字＝导入文件；旁边的箭头是自己画的菜单，还有「从链接导入…」（R135、R105.5）
+                    HStack(spacing: 0) {
+                        Button { model.showFileImporter = true } label: {
+                            Label("导入", systemImage: "square.and.arrow.down")
+                        }
+                        .buttonStyle(.borderless)
+                        FloatingMenuDropdown(name: String(localized: "更多导入方式"), entries: {
+                            [.action(String(localized: "导入录音或文件…"), icon: "square.and.arrow.down", shortcut: "⌘O") { model.showFileImporter = true },
+                             .action(String(localized: "从链接导入…"), icon: "link", shortcut: "⇧⌘O") { model.showLinkImport() }]
+                        }) { EmptyView() }
                     }
-                    .buttonStyle(.borderless)
+                    .fixedSize()
                     .foregroundStyle(.secondary)
-                    .help("导入录音、视频、逐字稿或 .shiyin 封包（⌘O）")
+                    .help("导入录音、视频、逐字稿或 .shiyin 封包（⌘O）；箭头里可以粘贴分享的网址（⇧⌘O）")
                 }
             }
             .font(.callout)
@@ -321,6 +355,7 @@ struct SidebarView: View {
                     .help("问所有会议，回答附上是哪一场会议、哪个时间点")
                 }
             }
+            .sharedBackgroundVisibility(.hidden)   // 不画玻璃胶囊（design §102.1）
         }
     }
 
@@ -338,6 +373,11 @@ struct SidebarView: View {
             FolderRow(name: String(localized: "人物"), count: model.peopleOverview.count, symbol: "person.2", selected: people) {
                 model.sidebarMode = .people
                 model.reloadPeopleOverview()
+            }
+            // 词汇表（R129、design §103）：下面的列表照旧是会议
+            FolderRow(name: MeetingLanguage.ui(zh: "词汇", en: "Glossary"), count: model.glossary.count, symbol: "character.book.closed",
+                      selected: model.sidebarMode == .glossary, countLabel: String(localized: "\(model.glossary.count) 个词")) {
+                model.sidebarMode = .glossary
             }
         }
         // 段落可以收起；每个文件夹可以在原地展开最近的会议（R101、design §75）。一直显示，标题右边「+」建空的文件夹（R104、design §78）
@@ -362,6 +402,24 @@ struct SidebarView: View {
                     .accessibilityAddTraits(.isButton)
                     .accessibilityLabel(Text("新文件夹"))
                     .accessibilityAction { model.renameTarget = .newFolder([]) }
+            }
+        }
+        // 与我分享（R125.5、design §99.4）：有东西时才出现
+        if !model.sharedWithMe.isEmpty {
+            Section {
+                if model.isSectionExpanded("shared") {
+                    ForEach(model.sharedWithMe) { item in
+                        let selected = model.selection == nil && model.selectedShared == item.id
+                        SharedRow(item: item)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
+                            .sidebarClick { model.selectShared(item.id) }
+                            .floatingRowMenu(selected: selected) { model.sharedMenu(item) }
+                            .sidebarSelectableRow(selected: selected)
+                    }
+                }
+            } header: {
+                SidebarSectionHeader(title: String(localized: "与我分享"), key: "shared")
             }
         }
     }
@@ -486,6 +544,8 @@ struct FolderRow: View {
     /// 收拖过来的会议、文件夹（排序）、文件（R103）
     var drop: SidebarRowDrop? = nil
     var menu: (() -> [MenuEntry])? = nil
+    /// 辅助功能念的数量（默认「N 场」；词汇是「N 个词」）
+    var countLabel: String? = nil
     let action: () -> Void
     @State private var hovering = false
     @State private var dropState: SidebarDropState?
@@ -493,7 +553,7 @@ struct FolderRow: View {
 
     /// 辅助功能的值：展开了没、几场（右边不显示场数）
     private var accessibilityState: String {
-        let meetings = String(localized: "\(count) 场")
+        let meetings = countLabel ?? String(localized: "\(count) 场")
         guard let folder else { return meetings }
         return String(localized: "\(folder.expanded ? String(localized: "已展开") : String(localized: "已收起"))、\(meetings)")
     }
@@ -733,6 +793,7 @@ struct RecordingControls: View {
     @Environment(AppModel.self) private var model
     @AppStorage(AppSettings.recordSourceKey) private var source = "mic"
     @AppStorage(AppSettings.defaultMeetingLanguageKey) private var language: MeetingLanguage = .systemDefault
+    @AppStorage(AppSettings.liveTranslationKey) private var translating = false
     @AppStorage(AppSettings.inputDeviceKey) private var device = ""
 
     var body: some View {
@@ -782,6 +843,10 @@ struct RecordingControls: View {
                         ForEach(MeetingLanguage.allCases) { Text($0.name).tag($0) }
                     }
                     .pickerStyle(.inline)
+                    // 实时翻译（R132.1、design §106.4）：选的会议语言能翻时才有
+                    if LiveTranslator.pair(for: language) != nil {
+                        Toggle("实时翻译成\(LiveTranslator.targetName)", isOn: Binding(get: { translating }, set: { model.setTranslation($0) }))
+                    }
                 } label: {
                     Label("录音选项", systemImage: "chevron.down")
                 }

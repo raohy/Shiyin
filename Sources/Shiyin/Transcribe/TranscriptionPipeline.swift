@@ -19,6 +19,8 @@ struct TranscriptionOptions: Codable {
     /// 双声道录音（麦克风、电脑声音）分开转录（design §17.3）；还在评估，设置里没有开关
     var splitChannels = false
     var echo: Echo = .dedupe
+    /// 转录前消除喇叭的回音（design §97、R123）：录「麦克风＋电脑声音」的会议才做
+    var echoCancel = false
     /// 评估用：换一个 whisper 模型档（design §18.2 比较日文引擎）；nil 依会议语言选
     var model: String?
     /// 没分声道时声纹记成哪种收音（design §21.4）：mic、system，双声道混在一起是 mix
@@ -31,6 +33,8 @@ struct TranscriptionOptions: Codable {
     var splitSegments = false
     /// 评估用：whisper 解码参数和提示词的写法（design §17.1）；nil 用 app 的默认值。正式转录不设
     var tuning: DecoderTuning?
+    /// 只去服务器拿已经送出的工作、不重新上传（公司后来关掉服务器转录，R50.9）
+    var collectOnly = false
 
     /// whisper 解码的实验开关（只有 transcribe-eval 会设）：每一项 nil 就用 whisper.cpp 或 app 的默认值
     struct DecoderTuning: Codable {
@@ -64,10 +68,12 @@ struct TranscriptionOptions: Codable {
     /// 写进 meetings.transcribed_with（design §21.17）
     var transcribedWith: String { engine == .system ? "system" : engine == .qwen ? "qwen" : language.usesTurbo ? "japanese" : "breeze" }
 
-    /// local：用户在这一场按了「改在这台电脑转录」（R50.5），不用企业服务器
+    /// local：用户在这一场按了「改在这台电脑转录」（R50.5），不用企业服务器。
+    /// uploaded：已经送到服务器、还没拿到结果的工作（有 remoteId）：公司后来关掉服务器转录时照样去拿、不再上传，服务器的消息照 R50.5 显示（R50.9）。
+    /// 公司照样提供、用户自己改成这台电脑时照本机转
     @MainActor
     static func current(language: MeetingLanguage, glossary: [String], channels: String, minSpeakers: Int? = nil,
-                        local: Bool = false) -> TranscriptionOptions {
+                        local: Bool = false, uploaded: Bool = false) -> TranscriptionOptions {
         var options = TranscriptionOptions()
         options.minSpeakers = minSpeakers
         // 这个语言的模型还没下载好时，这一场先用 macOS 内置识别（design §21.17、D35）；
@@ -75,7 +81,11 @@ struct TranscriptionOptions: Codable {
         // 固定用 Qwen3-ASR 的语言（粤语）不用 Breeze，先用内置（design §41.3）
         let wanted = ModelStore.transcription(for: language)
         // 企业服务器（R50.1）：登录失效时也照样选它，工作停着等重新登录（R49.4）
-        if AppSettings.usesEnterpriseTranscription && !local { options.engine = .server }
+        let collect = uploaded && EnterpriseServer.shared.hasAccount && !EnterpriseServer.shared.transcribes
+        if (AppSettings.usesEnterpriseTranscription || collect) && !local {
+            options.engine = .server
+            options.collectOnly = collect
+        }
         else if AppSettings.useSystemTranscriber { options.engine = .system }
         else if ModelStore.isDownloaded(wanted) { options.engine = wanted == .qwen ? .qwen : .breeze }
         else if wanted == .qwen && language.profile.transcription.engineSetting && ModelStore.isDownloaded(.breeze) { options.engine = .breeze }
@@ -85,6 +95,7 @@ struct TranscriptionOptions: Codable {
         options.diarize = AppSettings.diarize
         // 只有录音时选了「麦克风＋电脑声音」的会议才分声道；导入的双声道文件（音乐、视频）照旧混成一轨
         options.splitChannels = AppSettings.splitChannels && channels == "both"
+        options.echoCancel = AppSettings.echoCancellation && channels == "both"
         options.audioSource = channels == "both" ? "mix" : channels
         options.splitSegments = SystemTranscriber.phoneStyle
         return options
@@ -99,6 +110,7 @@ struct TranscriptionOptions: Codable {
         diarize = try c.decodeIfPresent(Bool.self, forKey: .diarize) ?? true
         splitChannels = try c.decodeIfPresent(Bool.self, forKey: .splitChannels) ?? false
         echo = try c.decodeIfPresent(Echo.self, forKey: .echo) ?? .dedupe
+        echoCancel = try c.decodeIfPresent(Bool.self, forKey: .echoCancel) ?? false
         model = try c.decodeIfPresent(String.self, forKey: .model)
         audioSource = try c.decodeIfPresent(String.self, forKey: .audioSource) ?? "mix"
         chunkSeconds = try c.decodeIfPresent(Double.self, forKey: .chunkSeconds) ?? 600
@@ -162,6 +174,30 @@ struct TranscriptionPipeline {
     }
 
     private func runEngine(_ audio: URL) async throws -> TranscriptionResult? {
+        guard options.echoCancel else { return try await runFile(audio) }
+        // 喇叭的回音（design §97）：先做一份扣掉回音的暂存档，后面的转录、说话者识别都读它；没有回音时照原本的录音
+        stage(String(localized: "消除回音"))
+        let folder = try Paths.makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let cleaned = folder.appendingPathComponent("echo-free.wav")
+        let task = Task.detached(priority: .userInitiated) { try await EchoCanceller.process(audio, to: cleaned) { Task.isCancelled } }
+        setCancel { task.cancel() }
+        var input = audio
+        do {
+            let report = try await task.value
+            if report.echoFound { input = cleaned }
+            log.info("echo cancellation: \(report.echoFound ? "echo found" : "no echo", privacy: .public), \(report.confident)/\(report.windows) windows, \(report.segments.count) segments, \(String(format: "%.1f", report.seconds), privacy: .public)s")
+        } catch is CancellationError {
+            return nil
+        } catch {
+            // 只是辅助：做不出来就照原本的录音转录
+            log.error("echo cancellation failed: \(error.localizedDescription, privacy: .public)")
+        }
+        guard shouldContinue() else { return nil }
+        return try await runFile(input)
+    }
+
+    private func runFile(_ audio: URL) async throws -> TranscriptionResult? {
         if options.engine == .server { return try await runServer(audio) }
         if options.engine == .qwen {
             guard ModelStore.isDownloaded(.qwen) else { throw WhisperError.modelMissing }

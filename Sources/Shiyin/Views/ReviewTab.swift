@@ -10,6 +10,8 @@ struct ReviewTab: View {
     var embedded = false
 
     private var items: [MeetingNotes.ReviewItem] { detail.notes?.reviewItems ?? [] }
+    /// 列出来的题号：修正中的题目不列（R41.3、design §31.2），题号照记录里的顺序，送出时对得上
+    private var shownIndexes: [Int] { items.indices.filter { !detail.revisingReviewItems.contains($0) } }
     private var speakerItems: [(idx: Int, suggestion: SpeakerNaming.Suggestion)] {
         detail.speakerSuggestions.sorted { $0.key < $1.key }.map { ($0.key, $0.value) }
     }
@@ -17,7 +19,7 @@ struct ReviewTab: View {
     var body: some View {
         if detail.notes == nil && speakerItems.isEmpty {
             NotesPlaceholder(detail: detail)
-        } else if items.isEmpty && speakerItems.isEmpty {
+        } else if shownIndexes.isEmpty && speakerItems.isEmpty {
             ReadingColumn {
                 Label("没有待确认的项目", systemImage: "checkmark.circle.fill")
                     .foregroundStyle(Color.celadon)
@@ -55,24 +57,25 @@ struct ReviewTab: View {
     /// 说明、全部略过、说话者的题目、记录的题目
     @ViewBuilder private func rows(_ draft: ReviewDraft) -> some View {
         let speakerIdxs = speakerItems.map(\.idx)
+        let shown = shownIndexes
         HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Text(items.contains(where: \.yesNo) || !speakerItems.isEmpty
+            Text(shown.contains { items[$0].yesNo } || !speakerItems.isEmpty
                  ? "以下是整理时不确定的地方。按「是」「不是」或直接回答就好；看不懂或不重要的可以略过。"
                  : "以下是整理时不确定的地方。直接回答就好；看不懂或不重要的可以略过。")
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
             // 全部略过（R41.5）：还没回答的都标成略过，已经有回答的不动
-            Button("全部略过") { draft.skipAllUnanswered(questionCount: items.count, speakers: speakerIdxs) }
+            Button("全部略过") { draft.skipAllUnanswered(questions: shown, speakers: speakerIdxs) }
                 .buttonStyle(SheetPillButtonStyle(.secondary, compact: true))
-                .disabled(!draft.hasUnanswered(questionCount: items.count, speakers: speakerIdxs))
+                .disabled(!draft.hasUnanswered(questions: shown, speakers: speakerIdxs))
                 .help("还没回答的题目都标成略过，送出后直接移除")
         }
         ForEach(speakerItems, id: \.idx) { item in
             speakerRow(item.idx, item.suggestion, draft: draft)
         }
-        ForEach(Array(items.enumerated()), id: \.offset) { index, item in
-            ReviewQuestionRow(index: index, item: item, language: language, draft: draft)
+        ForEach(shown, id: \.self) { index in
+            ReviewQuestionRow(index: index, number: detail.reviewNumber(index), item: items[index], language: language, draft: draft)
         }
     }
 
@@ -120,12 +123,12 @@ struct ReviewTab: View {
                 if choice.isYes == false {
                     HStack(spacing: 10) {
                         if !others.isEmpty {
-                            Menu("是…") {
-                                ForEach(others, id: \.self) { name in
-                                    Button(name) { draft.speakerAnswers[idx] = YesNoAnswer(isYes: false, correction: name).text(language) }
+                            // 自己画的菜单（R105.5、design §79）
+                            FloatingMenuDropdown(String(localized: "是…"), bordered: true) {
+                                others.map { name in
+                                    .action(name) { draft.speakerAnswers[idx] = YesNoAnswer(isYes: false, correction: name).text(language) }
                                 }
                             }
-                            .fixedSize()
                         }
                         TextField("是谁？（可以不填）", text: Binding(get: { choice.correction }, set: { text in
                             draft.speakerAnswers[idx] = YesNoAnswer(isYes: false, correction: text).text(language)
@@ -153,6 +156,8 @@ struct ReviewTab: View {
 /// 是非题（R32）给「是」「不是」，选了「不是」才要填正确的答案；旧的草稿认不出来时照旧用输入框
 struct ReviewQuestionRow: View {
     let index: Int
+    /// 画面上的题号（修正中的题目不算，`MeetingDetail.reviewNumber`）
+    let number: Int
     let item: MeetingNotes.ReviewItem
     let language: MeetingLanguage
     let draft: ReviewDraft
@@ -161,7 +166,7 @@ struct ReviewQuestionRow: View {
         let isDismissed = draft.dismissed.contains(index)
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text("\(index + 1)")
+                Text("\(number)")
                     .contentFont(.callout, weight: .semibold, monospacedDigit: true)
                     .foregroundStyle(Color.signal)
                 TimeButton(time: item.time)
@@ -225,15 +230,10 @@ struct YesNoPicker: View {
     let set: (String) -> Void
 
     var body: some View {
-        Picker("回答", selection: Binding(get: { choice.isYes }, set: { yes in
+        QuietSegmentedPicker(name: String(localized: "回答"), options: [(Bool?.some(true), String(localized: "是")), (Bool?.some(false), String(localized: "不是"))],
+                             selection: Binding(get: { choice.isYes }, set: { yes in
             set(YesNoAnswer(isYes: yes, correction: yes == false ? choice.correction : "").text(language))
-        })) {
-            Text("是").tag(Bool?.some(true))
-            Text("不是").tag(Bool?.some(false))
-        }
-        .pickerStyle(.segmented)
-        .labelsHidden()
-        .fixedSize()
+        }))
         .disabled(disabled)
     }
 }

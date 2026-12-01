@@ -100,13 +100,13 @@ struct AskInputBar: View {
                     .buttonStyle(SheetPillButtonStyle(.primary))
                     .disabled(busy || question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || model.askUnavailableReason != nil)
                 if let onClear {
-                    Menu {
-                        DestructiveMenuButton(String(localized: "清除问答记录"), action: onClear)
-                    } label: { Image(systemName: "ellipsis.circle") }
-                    .menuStyle(.borderlessButton)
-                    .menuIndicator(.hidden)
-                    .fixedSize()
-                    .help("更多")
+                    // 自己画的菜单（R105.5）：「⋯」不加圈，同其他地方的「⋯」
+                    FloatingMenuDropdown(name: String(localized: "更多"), chevron: false, help: String(localized: "更多"), entries: {
+                        [.action(String(localized: "清除问答记录"), icon: "trash", destructive: true, onClear)]
+                    }) {
+                        Image(systemName: "ellipsis").frame(width: 18, height: 18)
+                    }
+                    .foregroundStyle(.secondary)
                     .disabled(busy)
                 }
             }
@@ -135,6 +135,11 @@ struct AskRequestView: View {
                 Text(request.phase.label).foregroundStyle(.secondary)
                     .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
             }
+            if request.target == .all, request.phase.isRunning,
+               case .answering(let keywords, let count) = model.askPhase {
+                Text("用\(SearchTrail.wordList(keywords))找到 \(count) 场会议")
+                    .contentFont(.caption).foregroundStyle(.secondary)
+            }
             if request.phase.isRunning {
                 TimelineView(.periodic(from: request.startedAt, by: 1)) { context in
                     Text("使用 \(request.providerLabel) · 已用时 \(TimeFormat.string(max(0, context.date.timeIntervalSince(request.startedAt))))")
@@ -160,7 +165,8 @@ struct AskRequestView: View {
     }
 }
 
-/// 一组问答：问题、回答、出处（时间点，跨会议时加上会议名称）
+/// 一组问答（R139、design §111）：问题，回答分结论、重点（后面接来源的序号）、来源（跨会议照会议分组）；
+/// 问所有会议的最下面是「查了什么」（R133.1）
 struct QuestionView: View {
     @Environment(AppModel.self) private var model
     let record: QuestionRecord
@@ -170,55 +176,275 @@ struct QuestionView: View {
 
     var body: some View {
         let answer = record.decoded
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 10) {
             Text(record.question).fontWeight(.semibold).textSelection(.enabled)
             if let answer {
-                // 回答常用 **粗体**：解析行内的 Markdown，保留换行和「- 」列点
-                Text((try? AttributedString(markdown: answer.answer, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
-                     ?? AttributedString(answer.answer))
-                    .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-                    .foregroundStyle(answer.found ? .primary : .secondary)
-                if !answer.citations.isEmpty {
-                    VStack(alignment: .leading, spacing: 4) {
-                        ForEach(Array(answer.citations.enumerated()), id: \.offset) { _, citation in
-                            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                                if let id = citation.meetingId, let onMeetingCitation {
-                                    Button {
-                                        onMeetingCitation(id, citation.time)
-                                    } label: {
-                                        Text("\(meetingTitle?(id) ?? String(localized: "会议")) \(citation.time)")
-                                            .contentFont(.callout, monospacedDigit: true)
-                                            .foregroundStyle(Color.celadon)
-                                    }
-                                    .buttonStyle(.plain)
-                                    .help("打开这场会议，从 \(citation.time) 开始")
-                                } else if citation.time.isEmpty {
-                                    // 参考文档的出处（design §39.3）：没有录音的时间点，quote 开头写了文档名称和页数
-                                    Image(systemName: "paperclip")
-                                        .contentFont(.callout)
-                                        .foregroundStyle(.secondary)
-                                        .help("出自这场会议的参考文档")
-                                } else {
-                                    Button(citation.time) { onCitation(citation.time) }
-                                        .buttonStyle(.plain)
-                                        .contentFont(.callout, monospacedDigit: true)
-                                        .foregroundStyle(Color.celadon)
-                                        .help("从 \(citation.time) 开始播放")
-                                }
-                                Text(citation.quote).contentFont(.callout).foregroundStyle(.secondary).lineLimit(2).meetingText()
-                            }
-                        }
-                    }
+                let content = AnswerContent(answer, meetingTitle: meetingTitle) { id in model.meetings.first { $0.id == id }?.meeting.meetingDate }
+                // 结论
+                if !content.conclusion.isEmpty {
+                    Text(Self.markdown(content.conclusion))
+                        .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                        .foregroundStyle(answer.found ? .primary : .secondary)
                 }
-                if let ids = answer.meetingIds, record.meetingId == nil {
-                    Text(ids.isEmpty ? String(localized: "没有找到相关的会议") : String(localized: "参考了 \(ids.count) 场会议"))
-                        .contentFont(.caption).foregroundStyle(.tertiary)
+                if !content.points.isEmpty { pointsView(content) }
+                if !content.note.isEmpty {
+                    Text(Self.markdown(content.note)).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                }
+                if !content.groups.isEmpty { sourcesView(content) }
+                // 问所有会议：用哪些词、哪段期间找到哪几场（R133.1、R139.4）；没存关键词的旧问答、单场的提问不显示
+                if record.meetingId == nil, let keywords = answer.keywords, !keywords.isEmpty || answer.dateFrom != nil {
+                    SearchTrail(keywords: keywords, meetingIds: answer.meetingIds ?? [], dateFrom: answer.dateFrom, dateTo: answer.dateTo)
+                        .padding(.top, 2)
                 }
             }
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: 10))
+    }
+
+    /// 重点：「•」、一句话、右边依据的来源序号（点了同点那个来源）
+    private func pointsView(_ content: AnswerContent) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            sectionTitle(String(localized: "重点"))
+            ForEach(Array(content.points.enumerated()), id: \.offset) { _, point in
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text("•").foregroundStyle(.secondary)
+                    Text(Self.markdown(point.text)).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 10)
+                    HStack(spacing: 2) {
+                        ForEach(point.sources, id: \.self) { n in
+                            if let source = content.source(n) { numberButton(source) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func numberButton(_ source: AnswerContent.Source) -> some View {
+        Button { open(source) } label: { Text(AnswerContent.circled(source.number)).monospacedDigit() }
+            .buttonStyle(.plain)
+            .foregroundStyle(.secondary)
+            .help(source.citation.time.isEmpty ? String(localized: "出自这场会议的参考文件") : String(localized: "从 \(source.citation.time) 开始"))
+    }
+
+    /// 来源：跨会议照会议分组（会议名字和日期，点了打开那场），下面每个「① 时间 原文」，点了跳到那一刻
+    private func sourcesView(_ content: AnswerContent) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            sectionTitle(String(localized: "来源"))
+            ForEach(content.groups) { group in
+                VStack(alignment: .leading, spacing: 4) {
+                    if let id = group.meetingId { groupHeader(id: id, group: group) }
+                    ForEach(group.sources, id: \.number) { source in sourceRow(source, indented: group.meetingId != nil) }
+                }
+            }
+        }
+        .contentFont(.callout)
+        .foregroundStyle(.secondary)
+    }
+
+    private func groupHeader(id: Int64, group: AnswerContent.Group) -> some View {
+        Button { model.openSearchedMeeting(id) } label: {
+            HStack(spacing: 0) {
+                Text(group.title).foregroundStyle(.primary).lineLimit(1).meetingText()
+                if !group.date.isEmpty { Text(" · \(group.date)").monospacedDigit() }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help("打开这场会议")
+    }
+
+    private func sourceRow(_ source: AnswerContent.Source, indented: Bool) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            if source.citation.time.isEmpty {
+                // 参考文件的出处（design §39.3）：没有录音的时间点，quote 开头写了文件名称和页数
+                Label(AnswerContent.circled(source.number), systemImage: "paperclip")
+                    .labelStyle(.titleAndIcon)
+                    .help("出自这场会议的参考文件")
+            } else {
+                Button { open(source) } label: { Text("\(AnswerContent.circled(source.number)) \(source.citation.time)").monospacedDigit() }
+                    .buttonStyle(.plain)
+                    .help(source.citation.meetingId == nil ? String(localized: "从 \(source.citation.time) 开始播放")
+                                                          : String(localized: "打开这场会议，从 \(source.citation.time) 开始"))
+            }
+            Text(source.citation.quote).lineLimit(2).meetingText()
+        }
+        .padding(.leading, indented ? 12 : 0)
+    }
+
+    private func sectionTitle(_ title: String) -> some View {
+        Text(title).contentFont(.callout).foregroundStyle(.secondary).padding(.top, 2)
+    }
+
+    private func open(_ source: AnswerContent.Source) {
+        guard !source.citation.time.isEmpty else { return }
+        if let id = source.citation.meetingId, let onMeetingCitation { onMeetingCitation(id, source.citation.time) }
+        else { onCitation(source.citation.time) }
+    }
+
+    /// 回答常用 **粗体**：解析行内的 Markdown
+    static func markdown(_ text: String) -> AttributedString {
+        (try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(text)
+    }
+}
+
+/// 画面上的回答（design §111）：结论、重点、照会议分组的来源。旧的存档（没有 points）从 answer 切出「- 」列点；
+/// 回答里的「【会议 N】」换成那场的标题（R139.2、R139.6）
+struct AnswerContent {
+    struct Point { var text: String; var sources: [Int] }
+    struct Source { var number: Int; var citation: AskPrompt.Citation }
+    struct Group: Identifiable {
+        var meetingId: Int64?
+        var title: String
+        var date: String
+        var sources: [Source]
+        var id: String { meetingId.map(String.init) ?? "-" }
+    }
+
+    var conclusion: String
+    var points: [Point]
+    /// 旧的存档里列点后面的字（例如「要更精确的日期请再问一次」），放在重点下面
+    var note = ""
+    var groups: [Group]
+    private var byNumber: [Int: Source]
+
+    init(_ answer: AskPrompt.Answer, meetingTitle: ((Int64) -> String?)?, meetingDate: @escaping (Int64) -> String? = { _ in nil }) {
+        let titles: (Int64) -> String? = { id in meetingTitle?(id) }
+        if let points = answer.points {
+            conclusion = Self.replacingMeetingNumbers(answer.answer, titles: titles)
+            self.points = points.map { Point(text: Self.replacingMeetingNumbers($0.text, titles: titles), sources: $0.sources) }
+        } else {
+            // 旧的存档：「- 」「• 」「* 」开头的行是列点，其他是结论
+            var lines: [String] = [], after: [String] = [], bullets: [Point] = []
+            for line in answer.answer.components(separatedBy: "\n") {
+                let trimmed = line.trimmingCharacters(in: .whitespaces)
+                if let marker = ["- ", "• ", "* ", "・"].first(where: { trimmed.hasPrefix($0) }) {
+                    bullets.append(Point(text: Self.replacingMeetingNumbers(String(trimmed.dropFirst(marker.count)), titles: titles), sources: []))
+                } else if !trimmed.isEmpty {
+                    if bullets.isEmpty { lines.append(trimmed) } else { after.append(trimmed) }
+                }
+            }
+            conclusion = Self.replacingMeetingNumbers(lines.joined(separator: "\n"), titles: titles)
+            points = bullets
+            note = Self.replacingMeetingNumbers(after.joined(separator: "\n"), titles: titles)
+        }
+        // 同一段原文只列一次（新的存档 validate 已经去重；旧的在这里去）
+        var seen: [AskPrompt.Citation] = []
+        var groups: [Group] = []
+        var byNumber: [Int: Source] = [:]
+        for citation in answer.citations where !seen.contains(citation) {
+            seen.append(citation)
+            let source = Source(number: seen.count, citation: citation)
+            byNumber[source.number] = source
+            if let i = groups.firstIndex(where: { $0.meetingId == citation.meetingId }) {
+                groups[i].sources.append(source)
+            } else {
+                let id = citation.meetingId
+                groups.append(Group(meetingId: id, title: id.flatMap(titles) ?? String(localized: "会议"),
+                                    date: id.flatMap(meetingDate) ?? "",
+                                    sources: [source]))
+            }
+        }
+        self.groups = groups
+        self.byNumber = byNumber
+    }
+
+    func source(_ n: Int) -> Source? { byNumber[n] }
+
+    /// ①～⑳，21 以上写 (21)
+    static func circled(_ n: Int) -> String {
+        guard (1...20).contains(n), let scalar = Unicode.Scalar(0x2460 + n - 1) else { return "(\(n))" }
+        return String(Character(scalar))
+    }
+
+    /// 「【会议 74】」「[Meeting 74]」「【会议 74】」：后面已经接着那场的标题就拿掉，不然换成标题；找不到标题的不动
+    static func replacingMeetingNumbers(_ text: String, titles: (Int64) -> String?) -> String {
+        guard let regex = try? NSRegularExpression(pattern: #"【會議\s*(\d+)】|【会議\s*(\d+)】|【会议\s*(\d+)】|\[Meeting\s*(\d+)\]"#) else { return text }   // l10n-skip
+        var result = text
+        for match in regex.matches(in: text, range: NSRange(text.startIndex..., in: text)).reversed() {
+            guard let whole = Range(match.range, in: result) else { continue }
+            let digits = (1..<match.numberOfRanges).compactMap { Range(match.range(at: $0), in: result).map { String(result[$0]) } }.first
+            guard let digits, let id = Int64(digits), let title = titles(id) else { continue }
+            let after = result[whole.upperBound...].trimmingCharacters(in: .whitespaces)
+            let replacement = after.hasPrefix(String(title.prefix(8))) ? "" : MeetingLanguage.ui(zh: "「\(title)」", en: "“\(title)”")
+            result.replaceSubrange(whole, with: replacement)
+            if replacement.isEmpty, result[whole.lowerBound...].hasPrefix(" ") { result.remove(at: whole.lowerBound) }
+        }
+        return result
+    }
+}
+
+/// 问所有会议的回答上方（R133.1、design §107）：用哪些词找到几场会议；点「N 场会议」展开清单，点一场打开它。
+/// 已经删掉、在垃圾桶的不算
+struct SearchTrail: View {
+    @Environment(AppModel.self) private var model
+    let keywords: [String]
+    let meetingIds: [Int64]
+    /// 照问题里的时间范围找的那段期间（R139.3）
+    var dateFrom: String? = nil
+    var dateTo: String? = nil
+    @State private var expanded = false
+
+    /// 「2026-11-16～2026-11-22 和「A」「B」」：日期范围接关键词
+    private var basis: String {
+        let range = dateFrom.map { from in dateTo.map { from == $0 ? from : "\(from)～\($0)" } ?? from }   // l10n-skip
+        let words = keywords.isEmpty ? nil : Self.wordList(keywords)
+        // 中文的日期前后空一格（「用 2026-11-16～2026-11-22 和「A」」），英文不用
+        return [range.map { MeetingLanguage.ui(zh: " \($0) ", en: $0) }, words].compactMap { $0 }.joined(separator: MeetingLanguage.ui(zh: "和", en: " and "))
+    }
+
+    /// 「A」「B」（英文 “A”, “B”）；最多列 5 个，多的写「等 N 个词」
+    static func wordList(_ keywords: [String]) -> String {
+        let shown = keywords.prefix(5).map { MeetingLanguage.ui(zh: "「\($0)」", en: "“\($0)”") }
+            .joined(separator: MeetingLanguage.ui(zh: "", en: ", "))
+        return keywords.count > 5 ? shown + String(localized: "等 \(keywords.count) 个词") : shown
+    }
+
+    var body: some View {
+        let rows = meetingIds.compactMap { id in model.meetings.first { $0.id == id } }
+        VStack(alignment: .leading, spacing: 6) {
+            if rows.isEmpty {
+                // 当时找到的会议后来都删掉了，不要写成没找到
+                Text(meetingIds.isEmpty ? String(localized: "用\(basis)找过，没有相关的会议")
+                     : String(localized: "用\(basis)找到的会议都已经删除"))
+            } else {
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Text("用\(basis)找到")
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.15)) { expanded.toggle() }
+                    } label: {
+                        HStack(spacing: 3) {
+                            Text("\(rows.count) 场会议").underline()
+                            Image(systemName: expanded ? "chevron.up" : "chevron.down").font(.system(size: 9, weight: .semibold))
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .help(expanded ? String(localized: "收起") : String(localized: "列出这几场会议"))
+                    .accessibilityValue(expanded ? String(localized: "已展开") : String(localized: "已收起"))
+                }
+                if expanded {
+                    VStack(alignment: .leading, spacing: 4) {
+                        ForEach(rows) { row in
+                            Button { model.openSearchedMeeting(row.id) } label: {
+                                HStack(spacing: 10) {
+                                    Text(row.meeting.meetingDate).monospacedDigit()
+                                    Text(row.meeting.displayTitle).foregroundStyle(.primary).lineLimit(1).meetingText()
+                                }
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .help("打开这场会议")
+                        }
+                    }
+                    .padding(.leading, 12)
+                }
+            }
+        }
+        .contentFont(.callout)
+        .foregroundStyle(.secondary)
+        .fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -234,13 +460,11 @@ struct AskAllView: View {
             HStack {
                 Text("问所有会议").font(.songti(20))
                 Spacer()
-                Picker("范围", selection: $scope) {
-                    ForEach(AskScope.allCases) { scope in
-                        if scope != .folder || model.folderFilter != nil { Text(scope.label).tag(scope) }
-                    }
-                }
-                .pickerStyle(.segmented)
-                .fixedSize()
+                // 范围（R139.4）：不用青瓷绿的分段控制
+                Text("范围").foregroundStyle(.secondary)
+                QuietSegmentedPicker(options: AskScope.allCases.filter { $0 != .folder || model.folderFilter != nil }.map { ($0, $0.label) },
+                                     selection: $scope)
+                    .accessibilityLabel(Text("范围"))
             }
             .padding(.horizontal, 24)
             .padding(.vertical, 14)

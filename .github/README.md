@@ -31,7 +31,10 @@ A meeting-notes app for macOS. Record a meeting (in person or online) and watch 
 5. **Ask Progress & Cancel/Retry (Mac)**: displays the submitted question, active stage, and elapsed time immediately for both single-meeting and cross-meeting Ask, with cancellation and preserved input for easy retry on failure or cancel.
 6. **Maintenance & Scope**: all fork enhancements target **macOS** (Windows remains upstream-aligned); developed on `main` without separate fork DMG releases (see [AGENTS.md](../AGENTS.md)).
 
-![Meeting notes](../docs/images/en/summary.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../docs/images/en/summary-dark.png">
+  <img src="../docs/images/en/summary.png" alt="Meeting notes">
+</picture>
 
 ## How it works
 
@@ -87,13 +90,22 @@ A meeting-notes app for macOS. Record a meeting (in person or online) and watch 
 - **Organize**: folders (by project or client) that open in place in the sidebar; drag meetings in or right-click to move them, or let rules file them automatically; full-text search across all meetings; Trash (restore within 30 days)
 - **Also**: playback at 0.75×–2×, Fix Wording (corrects a term in the transcript and the notes at once), recordings compressed to m4a after transcription, notifications when a meeting is done or fails, in-app updates, Help → Report a Problem… (includes the version and setup, never meeting content)
 
-![Transcript and speakers](../docs/images/en/transcript.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../docs/images/en/transcript-dark.png">
+  <img src="../docs/images/en/transcript.png" alt="Transcript and speakers">
+</picture>
 
-<sub>The demo meetings in these screenshots are excerpts from the [AMI Meeting Corpus](https://groups.inf.ed.ac.uk/ami/corpus/) (ES2004a, CC BY 4.0).</sub>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../docs/images/en/recording-dark.png">
+  <img src="../docs/images/en/recording.png" alt="Recording">
+</picture>
 
-![Recording](../docs/images/en/recording.png)
+<sub>The live transcript in the recording screenshot is an excerpt from the [AMI Meeting Corpus](https://groups.inf.ed.ac.uk/ami/corpus/) (ES2004a, CC BY 4.0).</sub>
 
-![Folders](../docs/images/en/organize.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../docs/images/en/organize-dark.png">
+  <img src="../docs/images/en/organize.png" alt="Folders">
+</picture>
 
 ## System requirements
 
@@ -327,6 +339,18 @@ Interface strings are written in Traditional Chinese in the code and looked up i
 - Japanese meetings: on a public expert hearing in the Japanese Diet (6 speakers), the character error rate with Whisper large-v3-turbo is about 8–9%. The reference is the official Diet record, which drops filler words, so the real error rate is lower.
 - Not yet: languages other than English, Chinese and Japanese, a Japanese interface, calendar integration, an iPhone version.
 
+## Development notes
+
+How Shiyin was built and where it got stuck, on the author’s blog [Wei Builds](https://www.weibuilds.com/projects/shiyin/) (in Traditional Chinese):
+
+- [Local Chinese meeting transcription on a Mac: Breeze ASR 25, Qwen3-ASR and the macOS transcriber measured](https://www.weibuilds.com/blog/shiyin-local-asr/)
+- [Speech recognition models: official scores vs. real meetings](https://www.weibuilds.com/blog/asr-benchmark-vs-meeting/)
+- [Removing echo from online meetings: four approaches](https://www.weibuilds.com/blog/shiyin-echo/)
+- [Fixing the macOS speech recognizer’s Traditional Chinese characters with OpenCC](https://www.weibuilds.com/blog/macos-speech-traditional-chinese/)
+- [How onScrollGeometryChange crashed Shiyin during long recordings](https://www.weibuilds.com/blog/swiftui-scroll-geometry-crash/)
+- [Testing AMD GPU acceleration on a CI runner without a GPU](https://www.weibuilds.com/blog/shiyin-vulkan-gpu/)
+- [A local MCP server for Shiyin: Gatekeeper and SQLite](https://www.weibuilds.com/blog/shiyin-local-mcp/)
+
 ## Open-source projects and models
 
 | Name | Used for | License |
@@ -349,4 +373,4 @@ Shiyin is a free, personal open-source project created by upstream author [juinw
 
 ## License
 
-[MIT](../LICENSE). The open-source projects and models above are under their own licenses.
+[GNU AGPL-3.0](../LICENSE): you're free to use, modify and share Shiyin; if you distribute a modified version, or let people use one over a network, you must release its source under the same license. Versions up to and including 5.5.0 were released under the MIT License, and those versions remain under MIT. The open-source projects and models above are under their own licenses.

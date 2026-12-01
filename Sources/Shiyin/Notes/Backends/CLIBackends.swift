@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 // claude / codex CLI（沿用第二版，design §8.4）。
 // 工作目录是一个空的暂存文件夹：不会读到任何项目的 CLAUDE.md，用完就删
@@ -134,7 +135,9 @@ struct AgyCLI: LLMBackend {
         ("-low", " (Low)", .low),
         ("-max", " (Max)", .max),
     ]
-    private static let maxInlinePromptBytes = 700_000
+    // 长提示词走 stdin，避免命令行长度限制和临时文件读取权限冲突。
+    private static let maxInlinePromptBytes = 100_000
+    private static let sessionSettings = #"{"toolPermission":"strict","agentMode":"","permissions":{"deny":["read_file(*)","write_file(*)","command(*)","unsandboxed(*)","read_url(*)","execute_url(*)","download_url(*)","mcp(*)"]}}"#
 
     let model: String
     var thinkingEffort: ThinkingEffort = .auto
@@ -235,7 +238,7 @@ struct AgyCLI: LLMBackend {
             return nil
         }()
 
-        guard let object = parsedObject else {
+        guard let parsedObject else {
             let combined = stderrTail + "\n" + text
             if LLMError.isLoginProblem(combined) { throw LLMError.notLoggedIn("agy") }
             if LLMError.isLimitProblem(combined) { throw LLMError.cliLimited(.agy, output: combined) }
@@ -243,6 +246,8 @@ struct AgyCLI: LLMBackend {
                                   cause: .cli(result))
         }
 
+        let object = (parsedObject["event"] as? String) == "result"
+            ? (parsedObject["result"] as? [String: Any] ?? parsedObject) : parsedObject
         let isErrorStatus = (object["status"] as? String)?.uppercased() == "ERROR"
         let errorText = (object["error"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         if isErrorStatus || !errorText.isEmpty {
@@ -275,25 +280,56 @@ struct AgyCLI: LLMBackend {
         guard let tool = Paths.locateTool("agy") else { throw LLMError.notInstalled("agy") }
         let dir = try Paths.makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: dir) }
+        let workspace = dir.appendingPathComponent("workspace", isDirectory: true)
+        try FileManager.default.createDirectory(at: workspace, withIntermediateDirectories: true)
         let schemaFile = dir.appendingPathComponent("schema.json")
+        let settingsFile = dir.appendingPathComponent("settings.json")
         try format.schema.write(to: schemaFile, atomically: true, encoding: .utf8)
+        try Self.sessionSettings.write(to: settingsFile, atomically: true, encoding: .utf8)
 
         let combined = system + "\n\n" + prompt
-        let promptArgument: String
+        var args: [String]
+        var input: Data?
         if combined.utf8.count <= Self.maxInlinePromptBytes {
-            promptArgument = combined
+            args = Self.buildArguments(schemaPath: schemaFile.path, model: model,
+                                      thinkingEffort: thinkingEffort, promptArgument: combined)
         } else {
-            let promptFile = dir.appendingPathComponent("prompt.txt")
-            try combined.write(to: promptFile, atomically: true, encoding: .utf8)
-            promptArgument = "Read the full instructions and input from prompt.txt in the current working directory, follow them strictly, and respond with only the required JSON."
+            args = ["--input-format", "stream-json", "--output-format", "stream-json",
+                    "--disable-slash-commands", "--json-schema", schemaFile.path]
+            let selected = Self.resolvedModelAndEffort(model: model, effort: thinkingEffort)
+            if !selected.model.isEmpty { args += ["--model", selected.model] }
+            if selected.effort != .auto { args += ["--effort", selected.effort.rawValue] }
+            let text = combined + "\n\nRespond with only a JSON object that matches this JSON schema, with no other text:\n" + format.schema
+            input = try JSONSerialization.data(withJSONObject: ["event": "user", "message": ["content": text]]) + Data("\n".utf8)
         }
-
-        let args = Self.buildArguments(schemaPath: schemaFile.path, model: model,
-                                       thinkingEffort: thinkingEffort, promptArgument: promptArgument)
-        let process = Subprocess(tool.url, args, environment: tool.environment, directory: dir)
+        if let printIndex = args.firstIndex(where: { $0.hasPrefix("--print=") }) {
+            args.insert(contentsOf: ["--settings", settingsFile.path], at: printIndex)
+        } else {
+            args += ["--settings", settingsFile.path]
+        }
+        let process = Subprocess(tool.url, args, environment: tool.environment, directory: workspace)
         onStart(process)
-        let result = try await process.run(timeout: LLMClient.timeout)
+        let conversation = OSAllocatedUnfairLock<String?>(initialState: nil)
+        defer { if let id = conversation.withLock({ $0 }) { Self.removeConversation(id) } }
+        let result = try await process.run(input: input, timeout: LLMClient.timeout, onLine: { line in
+            guard let id = Self.conversationID(in: line) else { return }
+            conversation.withLock { if $0 == nil { $0 = id } }
+        })
         return try Self.parseJSONOutput(stdout: result.stdout, stderrTail: result.stderrTail(500), result: result)
+    }
+
+    nonisolated static func conversationID(in line: String) -> String? {
+        guard line.contains("conversation_id"),
+              let match = line.firstMatch(of: #/"conversation_id"\s*:\s*"([0-9A-Fa-f-]{36})"/#),
+              UUID(uuidString: String(match.1)) != nil else { return nil }
+        return String(match.1)
+    }
+
+    static func removeConversation(_ id: String, root: URL? = nil) {
+        guard UUID(uuidString: id) != nil else { return }
+        let directory = root ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".gemini/antigravity-cli", isDirectory: true)
+        try? FileManager.default.removeItem(at: directory.appendingPathComponent("conversations/\(id).db"))
+        try? FileManager.default.removeItem(at: directory.appendingPathComponent("brain/\(id)", isDirectory: true))
     }
 
     @MainActor

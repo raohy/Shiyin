@@ -11,10 +11,17 @@ extension AppModel {
         }
         guard !ids.isEmpty else { return [] }
         var entries: [MenuEntry] = []
+        // 先转录这场（R122、design §96.3）：有排队等转录、还不在最前面时才有，放第一项
+        if let title = prioritizeTitle(ids) {
+            entries.append(.action(title, icon: "arrow.up.to.line") { self.prioritizeTranscription(ids, announce: true) })
+            entries.append(.divider)
+        }
         if ids.count == 1, let id = ids.first {
             entries.append(.action(String(localized: "重命名…"), icon: "pencil", shortcut: "↩") { self.requestRenameMeeting(id) })
             // 编辑会议（R107.1）；编辑过的会议多一项还原，写还剩几天（R107.8）
             entries.append(.action(String(localized: "编辑会议…"), icon: "scissors") { self.requestEditMeeting(id) })
+            // 分享（R125.1）
+            entries.append(.action(String(localized: "分享…"), icon: "square.and.arrow.up") { self.shareTarget = ShareTarget(meetingId: id) })
             if let record = try? db.editRecord(id) {
                 entries.append(.action(String(localized: "还原成编辑前的样子…"), icon: "arrow.uturn.backward",
                                        shortcut: String(localized: "还有 \(record.daysLeft()) 天")) { self.requestRestoreEdit(id) })

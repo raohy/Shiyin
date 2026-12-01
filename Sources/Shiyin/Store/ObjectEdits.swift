@@ -42,7 +42,8 @@ extension AppModel {
 
     /// Return：重命名。回传有没有处理
     func sidebarReturn() -> Bool {
-        guard !showTrash else { return false }
+        // 看着词汇表时右边不是会议，侧栏的 Return、Delete 不动看不到的那场（R129）
+        guard !showTrash, sidebarMode != .glossary else { return false }
         if sidebarMode == .people {
             guard let id = selectedPerson else { return false }
             renameTarget = .person(id)
@@ -61,6 +62,7 @@ extension AppModel {
 
     /// Delete：删除或移除（都先确认）
     func sidebarDelete() {
+        if sidebarMode == .glossary && !showTrash { return }
         if sidebarMode == .people && !showTrash {
             if let id = selectedPerson { confirmRemovePerson = id }
             return

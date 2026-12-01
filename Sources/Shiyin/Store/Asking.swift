@@ -158,11 +158,11 @@ extension AppModel {
                 let speaker = s.speaker.map { (names[$0] ?? language.defaultSpeaker($0)) + language.text(zh: "：", en: ": ", ja: "：") } ?? ""
                 return "[\(TimeFormat.string(s.start))] \(speaker)\(s.text)"
             }
-            let history = ((try? self.db.questions(meetingId: id)) ?? []).suffix(3).compactMap { q in q.decoded.map { (q.question, $0.answer) } }
+            let history = ((try? self.db.questions(meetingId: id)) ?? []).suffix(3).compactMap { q in q.decoded.map { (q.question, AskPrompt.historyText($0)) } }
             let documents = ((try? self.db.documents(id)) ?? []).map(DocumentText.init)
             let screens = ((try? self.db.screens(id)) ?? []).map(ScreenText.init)
             let prompt = AskPrompt.meetingPrompt(meeting: meeting, notes: meeting.decodedNotes, lines: lines, history: history, question: question,
-                                                 documents: documents, screens: screens)
+                                                 today: AskPrompt.today, documents: documents, screens: screens)
             let system = AskPrompt.meetingSystem(language, documents: !documents.isEmpty, screens: !screens.isEmpty)
             self.askRequest?.phase = .answering
             let raw = try await AskPrompt.generate(AskPrompt.Answer.self, provider: provider, model: model, thinkingEffort: effort,
@@ -186,54 +186,78 @@ extension AppModel {
         if let reason = askUnavailableReason { errorMessage = reason; return }
         let provider = AppSettings.provider, model = AppSettings.model, effort = AppSettings.thinkingEffort
         let language = MeetingLanguage.interface
+        let today = AskPrompt.today
+        askPhase = .keywords
         run(.all, question: question, scope: scope, folder: folder, providerLabel: provider.shortLabel) {
-            // 1. 抽关键词
             self.askRequest?.phase = .keywords
-            struct Keywords: Decodable { var keywords: [String] }
-            let keywords = try await AskPrompt.generate(Keywords.self, provider: provider, model: model, thinkingEffort: effort,
-                                                        system: AskPrompt.keywordsSystem(language),
-                                                        prompt: AskPrompt.keywordsPrompt(language, question: question),
-                                                        format: AskPrompt.keywordsFormat, onStart: { self.askProcess = $0 }).keywords
-                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { $0.count >= 2 }
+            // 1. 抽关键词；问题有时间范围时也抽日期（R139.3）
+            struct Keywords: Decodable {
+                var keywords: [String]
+                var dateFrom: String?
+                var dateTo: String?
+            }
+            let extracted = try await AskPrompt.generate(Keywords.self, provider: provider, model: model, thinkingEffort: effort, system: AskPrompt.keywordsSystem(language),
+                                                         prompt: AskPrompt.keywordsPrompt(language, question: question, today: today),
+                                                         format: AskPrompt.keywordsFormat, onStart: { self.askProcess = $0 })
+            let keywords = extracted.keywords.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { $0.count >= 2 }
+            let range = AskPrompt.dateRange(from: extracted.dateFrom, to: extracted.dateTo)
             try Task.checkCancellation()
-            // 2. 全文搜索，挑会议和片段
+            // 2. 那段期间的会议和全文搜索，挑会议和片段
             self.askRequest?.phase = .searching
-            let blocks = self.askBlocks(keywords: keywords, scope: scope, folder: folder)
+            let blocks = self.askBlocks(keywords: keywords, scope: scope, folder: folder, range: range)
+            self.askPhase = .answering(keywords: keywords, count: blocks.count)
             guard !blocks.isEmpty else {
-                let answer = AskPrompt.Answer(answer: String(localized: "找不到跟这个问题有关的会议。可以换个说法，或用会议里实际讲的词再问一次。"),
-                                              found: false, citations: [], keywords: keywords, meetingIds: [])
+                let answer = AskPrompt.Answer(answer: range == nil ? String(localized: "找不到跟这个问题有关的会议。可以换个说法，或用会议里实际讲的词再问一次。")
+                                                                   : String(localized: "\(range!.lowerBound)～\(range!.upperBound) 没有会议，也找不到跟这个问题有关的会议。"),
+                                              found: false, citations: [], keywords: keywords, meetingIds: [],
+                                              dateFrom: range?.lowerBound, dateTo: range?.upperBound)
                 return QuestionRecord(meetingId: nil, scope: scope.rawValue, question: question, answer: Self.json(answer), provider: provider.rawValue)
             }
             // 3. 回答
             self.askRequest?.phase = .answering
             let raw = try await AskPrompt.generate(AskPrompt.Answer.self, provider: provider, model: model, thinkingEffort: effort,
                                                    system: AskPrompt.allSystem(language),
-                                                   prompt: AskPrompt.allPrompt(language, blocks: blocks, question: question),
+                                                   prompt: AskPrompt.allPrompt(language, blocks: blocks, question: question, today: today),
                                                    format: AskPrompt.allFormat, onStart: { self.askProcess = $0 })
             var answer = AskPrompt.validate(raw, meetingIds: Set(blocks.map(\.id)))
             answer.keywords = keywords
             answer.meetingIds = blocks.map(\.id)
+            answer.dateFrom = range?.lowerBound
+            answer.dateTo = range?.upperBound
             return QuestionRecord(meetingId: nil, scope: scope.rawValue, question: question, answer: Self.json(answer), provider: provider.rawValue)
         }
     }
 
-    /// 用每个关键词搜索，依命中数、日期挑最多 8 场会议；每场带摘要、决议和命中的段落（前后各一段），总长 40,000 字以内
-    func askBlocks(keywords: [String], scope: AskScope, folder: Int64?) -> [AskPrompt.MeetingBlock] {
+    /// 问题有时间范围（R139.3）时那段期间的会议排前面（新到旧），再补用每个关键词搜索、依命中数和日期挑的；最多 8 场。
+    /// 每场带摘要、决议、待办和命中的段落（前后各一段），总长 40,000 字以内
+    func askBlocks(keywords: [String], scope: AskScope, folder: Int64?, range: ClosedRange<String>? = nil) -> [AskPrompt.MeetingBlock] {
         var hits: [Int64: [SearchHit]] = [:]
         for keyword in keywords {
             for hit in (try? db.search(keyword, limit: 300)) ?? [] { hits[hit.meetingId, default: []].append(hit) }
         }
         let cutoff = DateText.string(Date().addingTimeInterval(-30 * 86_400))
-        let candidates: [(meeting: Meeting, hits: [SearchHit])] = hits.compactMap { id, list in
-            guard let meeting = try? db.meeting(id), meeting.deletedAt == nil else { return nil }
+        func inScope(_ meeting: Meeting) -> Bool {
+            guard meeting.deletedAt == nil else { return false }
             switch scope {
-            case .all: break
-            case .folder: guard let folder, meeting.folderId == folder else { return nil }
-            case .recent: guard meeting.meetingDate >= cutoff else { return nil }
+            case .all: return true
+            case .folder: return folder != nil && meeting.folderId == folder
+            case .recent: return meeting.meetingDate >= cutoff
             }
+        }
+        let searched: [(meeting: Meeting, hits: [SearchHit])] = hits.compactMap { id, list in
+            guard let meeting = try? db.meeting(id), inScope(meeting) else { return nil }
             return (meeting, list)
         }
         .sorted { a, b in a.hits.count != b.hits.count ? a.hits.count > b.hits.count : a.meeting.meetingDate > b.meeting.meetingDate }
+        var candidates: [(meeting: Meeting, hits: [SearchHit])] = []
+        if let range {
+            // 清单里的会议没有带记录的内容：挑到的从数据库重读
+            candidates = meetings.filter { range.contains($0.meeting.meetingDate) }.compactMap { try? db.meeting($0.id) }.filter(inScope)
+                .sorted { $0.meetingDate != $1.meetingDate ? $0.meetingDate > $1.meetingDate : ($0.id ?? 0) > ($1.id ?? 0) }
+                .map { meeting in (meeting, hits[meeting.id ?? -1] ?? []) }
+        }
+        let picked = Set(candidates.compactMap(\.meeting.id))
+        candidates += searched.filter { !picked.contains($0.meeting.id ?? -1) }
         var blocks: [AskPrompt.MeetingBlock] = []
         var total = 0
         for (meeting, list) in candidates.prefix(Self.askMeetingLimit) {
@@ -241,6 +265,7 @@ extension AppModel {
             let language = meeting.meetingLanguage
             let notes = meeting.decodedNotes
             let summary = ((notes?.summary ?? []) + (notes?.decisions ?? [])).map { $0.time.isEmpty ? $0.text : "[\($0.time)] \($0.text)" }
+                + (notes?.actionItems ?? []).map { AskPrompt.actionLine($0, language: language) }
             let segments = (try? db.segments(id)) ?? []
             let names = Dictionary(uniqueKeysWithValues: ((try? db.speakers(id)) ?? []).map { ($0.idx, $0.name) })
             let index = Dictionary(segments.enumerated().compactMap { i, s in s.id.map { ($0, i) } }, uniquingKeysWith: { a, _ in a })
@@ -278,6 +303,7 @@ extension AppModel {
                 asking = nil
                 askTask = nil
                 askProcess = nil
+                askPhase = nil
             }
             do {
                 await Task.yield()
@@ -307,6 +333,14 @@ extension AppModel {
     }
 
     /// 点了回答里的出处：打开那场会议、切到逐字稿、从那个时间点播放
+    /// 问所有会议查到的那几场（R133.1）：打开那场会议，停在记录
+    func openSearchedMeeting(_ id: Int64) {
+        openMainWindow?()
+        showTrash = false
+        selection = id
+        tab = .summary
+    }
+
     func openCitation(meetingId: Int64, time: String) {
         openMainWindow?()
         showTrash = false
@@ -316,4 +350,12 @@ extension AppModel {
         player.seek(to: seconds, play: false)
         if let id = detail?.segmentId(at: seconds) { flashSegment(id) }
     }
+}
+
+/// 问所有会议的进度（R133.2、design §107）
+enum AskPhase: Equatable {
+    /// 请整理工具想要找什么（抽关键词）
+    case keywords
+    /// 用这些词找到几场，正在整理回答
+    case answering(keywords: [String], count: Int)
 }

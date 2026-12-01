@@ -67,11 +67,16 @@ public sealed class MainWindow : Window
     readonly Grid trashHeader;
     readonly Button emptyTrash;
     readonly PersonPage personPage;
+    /// <summary>側欄「詞彙」的頁面（R129、M§103）</summary>
+    readonly GlossaryPage glossaryPage;
+    public GlossaryEditor GlossaryEditor => glossaryPage.Editor;
     readonly StackPanel footer = new() { Spacing = 6, Margin = new Thickness(12, 6, 12, 10) };
     readonly Border detailHost = new();
     readonly InfoBar toast = new() { IsClosable = true, Severity = InfoBarSeverity.Informational, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 80), MaxWidth = 560 };
     readonly DispatcherTimer toastTimer = new() { Interval = TimeSpan.FromSeconds(3) };
     readonly DispatcherTimer progressTimer = new() { Interval = TimeSpan.FromSeconds(1) };
+    /// <summary>查新的分享（R125.5）：每 15 分鐘（還有打開時、回到前景）</summary>
+    readonly DispatcherTimer shareTimer = new() { Interval = TimeSpan.FromMinutes(15) };
     bool wasBusy;
     readonly DetailView detailView;
     /// <summary>待確認的回答（M§31.2）：DEBUG 的控制通道用</summary>
@@ -92,6 +97,7 @@ public sealed class MainWindow : Window
         Ui.ContentScale = TextSizes.Scale(host.Settings.TextSize);   // 會議內容的文字大小（R59）
         detailView = new DetailView(host, this);
         personPage = new PersonPage(host, this);
+        glossaryPage = new GlossaryPage(host, this);
         emptyTrash = Ui.Button(L.T("清空垃圾桶…"), () => _ = ConfirmEmptyTrash());
         emptyTrash.VerticalAlignment = VerticalAlignment.Center;
         // 垃圾桶裡也照排序（R97.4）：「顯示方式」只有排序那一段（Windows 沒有選單列，放在說明那一行）
@@ -159,9 +165,13 @@ public sealed class MainWindow : Window
         Activated += (_, e) =>
         {
             IsForeground = e.WindowActivationState != WindowActivationState.Deactivated;
-            // 回到前景時更新 claude、codex 的登入狀態（使用者可能剛在終端機登入，M§34.1）
+            // 回到前景時更新 claude、codex、agy 的登入狀態（使用者可能剛在終端機登入，M§34.1）
             if (IsForeground) _ = CliLogin.RefreshIfStale();
+            // 回到前景時查新的分享（R125.5、M§99.4）
+            if (IsForeground) _ = host.Controller.RefreshSharedWithMe();
         };
+        shareTimer.Tick += (_, _) => _ = host.Controller.RefreshSharedWithMe();
+        shareTimer.Start();
         // 整理工具準備好了沒變了（登入狀態、key、暫停、設定）：會議頁的提示和失敗橫幅跟著變（M§34.2）
         host.Settings.SummarizerChanged += () => host.Post(Refresh);
         host.Settings.Changed += key =>
@@ -202,6 +212,7 @@ public sealed class MainWindow : Window
         Ui.SetTheme(root.ActualTheme);
         restyle.ForEach(a => a());
         State.Reload();
+        _ = host.Controller.RefreshSharedWithMe();
     }
 
     public XamlRoot? XamlRoot => root.XamlRoot;
@@ -238,6 +249,7 @@ public sealed class MainWindow : Window
             if (scopes.SelectedItem is not ListViewItem { Tag: Scope scope }) return;
             detailView.FlushDrafts();
             if (scope.People) State.SetSidebar(SidebarMode.People);
+            else if (scope.Glossary) State.ShowGlossary();
             else State.ShowMeetings(scope.Folder);
         };
         Place(sidebar, list, 3);
@@ -351,6 +363,7 @@ public sealed class MainWindow : Window
         // 不然滑鼠停在視窗裡任何地方，上方都會跳出「Ctrl+O」（2026-10-21 在虛擬機看到）
         root.KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
         Accelerator(VirtualKey.O, VirtualKeyModifiers.Control, () => _ = PickAndImport());
+        Accelerator(VirtualKey.O, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, () => ShowLinkImport());
         Accelerator(VirtualKey.R, VirtualKeyModifiers.Control, () => host.Controller.ToggleRecording(State.CurrentFolder));
         Accelerator(VirtualKey.P, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, () =>
         {
@@ -363,7 +376,8 @@ public sealed class MainWindow : Window
             if (host.Controller.BookmarkRecording()) ShowNotice(L.F("已標記 %@ 為重點", TimeFormat.String(host.Recorder.Elapsed)));
         });
         Accelerator(VirtualKey.E, VirtualKeyModifiers.Control, () => { if (State.Detail is { } d) _ = Dialogs.Export(this, d.Meeting.Id!.Value); });
-        Accelerator(VirtualKey.F, VirtualKeyModifiers.Control, () => detailView.FocusSearch());
+        // Ctrl+F：看著詞彙表時搜尋詞彙（R129.4），不然是逐字稿的搜尋
+        Accelerator(VirtualKey.F, VirtualKeyModifiers.Control, () => { if (State.ShowsGlossary) glossaryPage.Editor.FocusSearch(); else detailView.FocusSearch(); });
         // F3、Shift+F3：逐字稿搜尋的下一個、上一個（R111.2），在逐字稿分頁才有作用
         Accelerator(VirtualKey.F3, VirtualKeyModifiers.None, () => { if (State.Detail is not null && State.Tab == DetailTab.Transcript) detailView.StepSearch(1); });
         Accelerator(VirtualKey.F3, VirtualKeyModifiers.Shift, () => { if (State.Detail is not null && State.Tab == DetailTab.Transcript) detailView.StepSearch(-1); });
@@ -375,7 +389,7 @@ public sealed class MainWindow : Window
         // Ctrl+Delete：選取的會議（多選時是全部，R88.1）移到垃圾桶
         Accelerator(VirtualKey.Delete, VirtualKeyModifiers.Control, () =>
         {
-            if (!State.ShowTrash && !State.ShowsPeople && SelectedMeetings() is { Count: > 0 } ids) _ = ConfirmTrash(ids);
+            if (!State.ShowTrash && !State.ShowsPeople && !State.ShowsGlossary && SelectedMeetings() is { Count: > 0 } ids) _ = ConfirmTrash(ids);
         });
         // 會議內容的文字大小（R59.1）：Ctrl+=（加號那顆，按不按 Shift 都算）、數字鍵盤的 +；Ctrl+-；Ctrl+0。
         // 不用 KeyboardAccelerator：游標在輸入框（搜尋框、筆記）時，TextBox 會把 Ctrl+- 當成「插入選擇性連字號」吃掉，
@@ -555,6 +569,14 @@ public sealed class MainWindow : Window
             detailStale = true;
             return;
         }
+        if (State.ShowsGlossary)
+        {
+            // 詞彙表（R129、M§103）：會議的內容先收起來（編輯中的存草稿），播放照常；捲動位置留著
+            if (ReferenceEquals(detailHost.Child, detailView.Root)) detailView.FlushDrafts();
+            glossaryPage.Show();
+            if (!ReferenceEquals(detailHost.Child, glossaryPage.Root)) detailHost.Child = glossaryPage.Root;
+            return;
+        }
         if (State.ShowsPeople)
         {
             // 人物頁（M§60.2）：會議的內容先收起來（編輯中的存草稿），播放照常
@@ -567,7 +589,8 @@ public sealed class MainWindow : Window
         if (!State.SearchActive && State.MultiSelected is { Count: > 1 } multi)
         {
             if (ReferenceEquals(detailHost.Child, detailView.Root)) detailView.FlushDrafts();
-            var signature = $"{State.ShowTrash}\u001F{string.Join(',', multi)}";
+            // 「先轉錄這幾場」出不出現、字（M§96.3）變了也重建
+            var signature = $"{State.ShowTrash}\u001F{string.Join(',', multi)}\u001F{PrioritizeTitle(multi)}";
             if (signature != multiSignature || multiPane is null)
             {
                 multiSignature = signature;
@@ -577,6 +600,14 @@ public sealed class MainWindow : Window
             return;
         }
         multiPane = null;
+        // 「與我分享」選到的一場（R125.5）：右邊是預覽
+        if (State.Detail is null && !State.SearchActive && State.SelectedShared is { } sharedId
+            && host.Controller.SharedWithMe.FirstOrDefault(i => i.Id == sharedId) is { } shared)
+        {
+            detailView.Clear();
+            detailHost.Child = SharedPreview(shared);
+            return;
+        }
         if (State.Detail is { } detail) detailView.Show(detail);
         else detailView.Clear();
         detailHost.Child = State.Detail is null ? EmptyDetail() : detailView.Root;
@@ -621,6 +652,9 @@ public sealed class MainWindow : Window
             menu.Opening += (_, _) => Ui.Guard(Fill);
             folder.Flyout = menu;
             buttons = Ui.Row(8, folder, Ui.Button(L.T("移到垃圾桶…"), () => _ = ConfirmTrash(ids)));
+            // 先轉錄這幾場（R122.3、M§96.3）：同選單的第一項
+            if (PrioritizeTitle(ids) is { } prioritize)
+                buttons.Children.Insert(0, Ui.Button(prioritize, () => host.Controller.PrioritizeTranscription(ids, announce: true)));
         }
         buttons.HorizontalAlignment = HorizontalAlignment.Center;
         buttons.Margin = new Thickness(0, 8, 0, 0);
@@ -707,8 +741,8 @@ public sealed class MainWindow : Window
         _ => L.T("只錄麥克風"),
     };
 
-    /// <summary>側欄導覽的一列：人物，或所有會議（Folder 是 null）、某個資料夾（id，R118）</summary>
-    sealed record Scope(bool People, long? Folder);
+    /// <summary>側欄導覽的一列：人物、詞彙（R129），或所有會議（Folder 是 null）、某個資料夾（id，R118）</summary>
+    sealed record Scope(bool People, long? Folder, bool Glossary = false);
 
     string? scopesSignature;
 
@@ -736,9 +770,11 @@ public sealed class MainWindow : Window
             if (expanded.Contains(SidebarCollapse.FolderKey(id))) peeks[SidebarCollapse.FolderKey(id)] = SidebarCollapse.PeekRows(State.Meetings, id);
         // 「資料夾」那一段的順序（R103.2）：拖曳排過的照 sidebarOrder，新的在後面
         var order = SidebarKeys();
-        var signature = string.Join('\u001F', [State.Meetings.Count.ToString(), State.People.Count.ToString(), Ui.ThemeKey, "order", .. order,
+        var glossaryCount = host.Db.Glossary().Count;
+        var signature = string.Join('\u001F', [State.Meetings.Count.ToString(), State.People.Count.ToString(), glossaryCount.ToString(), Ui.ThemeKey, "order", .. order,
             .. all.Select(f => $"{f.Id}\u001E{f.Name}\u001E{f.Count}\u001E{(State.RuleFor(f.Id) is { } rule ? RuleTip(rule) : "")}"),
-            "collapsed", collapsed.Contains("folders").ToString(),
+            "collapsed", collapsed.Contains("folders").ToString(), collapsed.Contains("shared").ToString(),
+            .. host.Controller.SharedWithMe.Select(i => $"{i.Id}\u001E{i.Title}\u001E{i.From.Display}\u001E{i.Meeting?.MeetingDate}\u001E{i.IsNew}\u001E{i.ImportedVersion}"),
             .. peeks.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => p.Key + "\u001E" + p.Value.Count + "\u001E" + string.Join('\u001E',
                 p.Value.Take(SidebarCollapse.PeekCount).Select(r => $"{r.Id}\u001D{r.Meeting.DisplayTitle}\u001D{r.Meeting.MeetingDate}\u001D{r.Meeting.Language}")))]);
         if (signature != scopesSignature)
@@ -747,8 +783,11 @@ public sealed class MainWindow : Window
             updatingSelection = true;
             scopes.Items.Clear();
             peekViews.Clear();
+            sharedViews.Clear();
             scopes.Items.Add(ScopeRow(L.T("所有會議"), State.Meetings.Count, new Scope(false, null), new SymbolIcon(Symbol.AllApps)));
             scopes.Items.Add(ScopeRow(L.T("人物"), State.People.Count, new Scope(true, null), new SymbolIcon(Symbol.People)));
+            // 詞彙表（R129、M§103）：同一種列，下面的列表照舊是會議；「詞彙」在字串表是輸入框的 Term，英文另外給
+            scopes.Items.Add(ScopeRow(MeetingLanguages.Ui("詞彙", "Glossary"), glossaryCount, new Scope(false, null, true), new FontIcon { Glyph = "\uE82D", FontSize = 18 }));
             // 「資料夾」一段（R101.3）：一直顯示，標題右邊「+」建空的資料夾（R104）
             {
                 var open = !collapsed.Contains("folders");
@@ -787,6 +826,13 @@ public sealed class MainWindow : Window
                     }
                 }
             }
+            // 「與我分享」（R125.5、M§99.4）：資料夾那一段下面，有東西時才出現
+            if (host.Controller.SharedWithMe.Count > 0)
+            {
+                var open = !collapsed.Contains("shared");
+                scopes.Items.Add(SectionItem("shared", L.T("與我分享"), open, top: 12));
+                if (open) foreach (var item in host.Controller.SharedWithMe) scopes.Items.Add(SharedRow(item));
+            }
             updatingSelection = false;
         }
         SyncScopeSelection();
@@ -823,8 +869,12 @@ public sealed class MainWindow : Window
     void SyncScopeSelection()
     {
         StylePeeks();
-        var people = State.Sidebar == SidebarMode.People;
-        var current = people ? new Scope(true, null) : new Scope(false, State.FolderFilter);
+        var current = State.Sidebar switch
+        {
+            SidebarMode.People => new Scope(true, null),
+            SidebarMode.Glossary => new Scope(false, null, true),
+            _ => new Scope(false, State.FolderFilter),
+        };
         var selected = scopes.Items.OfType<ListViewItem>().FirstOrDefault(i => i.Tag is Scope s && s == current);
         if (ReferenceEquals(scopes.SelectedItem, selected)) return;
         var was = updatingSelection;
@@ -881,6 +931,12 @@ public sealed class MainWindow : Window
     }
 
     readonly List<PeekView> peekViews = [];
+    /// <summary>「與我分享」的列：分享的 id、那一列、「⋯」重新判斷要不要顯示</summary>
+    sealed record SharedView(string Id, SidebarItem Item, Action UpdateMore)
+    {
+        public bool? Selected { get; set; }
+    }
+    readonly List<SharedView> sharedViews = [];
     /// <summary>用鍵盤收合、展開時焦點所在那一列的 AutomationId 和焦點的樣子：清單重建、選取換了之後找回來</summary>
     string? pendingFocus;
     FocusState pendingFocusState = FocusState.Keyboard;
@@ -1367,6 +1423,221 @@ public sealed class MainWindow : Window
             else peek.Item.Backplate(selected ? SidebarLook.Selected : null);
             peek.UpdateMore();
         }
+        foreach (var view in sharedViews)
+        {
+            var selected = SharedSelected(view.Id);
+            if (view.Selected == selected) continue;
+            view.Selected = selected;
+            view.Item.Backplate(selected && !Ui.HighContrast ? SidebarLook.Selected : null);
+            view.UpdateMore();
+        }
+    }
+
+    bool SharedSelected(string id) => State.Selection is null && State.SelectedShared == id && !State.ShowTrash;
+
+    /// <summary>
+    /// 「與我分享」的一列（R125.5，同 Mac 的 SharedRow）：圖示、標題、分享者・日期；沒匯入過或已更新的有圓點。
+    /// 點了右邊顯示預覽；右鍵和「⋯」同一份（匯入、從清單移除）
+    /// </summary>
+    SidebarItem SharedRow(EnterpriseShares.SharedItem item)
+    {
+        var id = item.Id;
+        var icon = new FontIcon { Glyph = "\uE896", FontSize = 16, Foreground = Ui.Secondary, Width = IconWidth, VerticalAlignment = VerticalAlignment.Center };
+        var title = Ui.Text(item.Title, 14, wrap: false);
+        var caption = Ui.Text($"{item.From.Display} · {item.Meeting?.MeetingDate ?? ""}", 12, color: Ui.Secondary, wrap: false);
+        var more = RowMore.Button(menu => FillSharedMenu(menu, id));
+        FrameworkElement right = more;
+        if (item.IsNew)
+        {
+            var dot = new Microsoft.UI.Xaml.Shapes.Ellipse { Width = 7, Height = 7, Fill = Ui.Celadon, VerticalAlignment = VerticalAlignment.Center };
+            ToolTipService.SetToolTip(dot, item.ImportedVersion is null ? L.T("還沒匯入") : L.T("已更新"));
+            right = Ui.Row(6, dot, more);
+        }
+        var bar = Ui.Bar(icon, Ui.Column(1, title, caption), right, 10);
+        bar.VerticalAlignment = VerticalAlignment.Center;
+        var row = SidebarLook.Row(new SidebarItem(() => { detailView.FlushDrafts(); State.SelectShared(id); })
+        {
+            Content = Ui.FollowForeground(bar), MinHeight = 44,
+        });
+        AutomationProperties.SetName(row, item.Title);
+        AutomationProperties.SetAutomationId(row, "shared:" + id);
+        AutomationProperties.SetHelpText(row, $"{item.From.Display} · {item.Meeting?.MeetingDate ?? ""}");
+        if (item.IsNew) AutomationProperties.SetItemStatus(row, item.ImportedVersion is null ? L.T("還沒匯入") : L.T("已更新"));
+        row.ContextFlyout = RowMore.Context(menu => FillSharedMenu(menu, id));
+        var update = RowMore.Attach(row, more, () => SharedSelected(id));
+        sharedViews.Add(new SharedView(id, row, update));
+        return row;
+    }
+
+    /// <summary>「與我分享」的右鍵和「⋯」（R125.5，同 Mac 的 sharedMenu）</summary>
+    void FillSharedMenu(MenuFlyout menu, string id)
+    {
+        menu.Items.Clear();
+        if (host.Controller.SharedWithMe.FirstOrDefault(i => i.Id == id) is not { } item) return;
+        // 只能看的分享（R137.2）：第一項換成「在網頁上看」
+        menu.Items.Add(item.ViewOnly ? Ui.Item(L.T("在網頁上看"), () => OpenSharedOnWeb(item), glyph: "\uE774")
+            : Ui.Item(item.ImportedVersion is null ? L.T("匯入") : L.T("再匯入一次"), () => ImportShared(item), glyph: "\uE896"));
+        menu.Items.Add(new MenuFlyoutSeparator());
+        menu.Items.Add(Ui.Item(L.T("從清單移除"), () => _ = host.Controller.HideShared(id), icon: Symbol.Remove));
+    }
+
+    /// <summary>
+    /// 選到「與我分享」的一場時右邊的預覽（R125.5，同 Mac 的 SharedPreview）：標題、分享者、日期、長度、大小、帶了哪些內容、到期日；匯入、從清單移除
+    /// </summary>
+    FrameworkElement SharedPreview(EnterpriseShares.SharedItem item)
+    {
+        var controller = host.Controller;
+        var language = MeetingLanguages.Parse(item.Meeting?.Language) ?? MeetingLanguage.Zh;
+        var title = Ui.Heading(item.Title, language, 26);
+        title.IsTextSelectionEnabled = true;
+        var from = Ui.Text(L.F("%@（%@）分享", item.From.Display, item.From.Email), 14, color: Ui.Secondary);
+        var grid = new Grid { ColumnSpacing = 16, RowSpacing = 6 };
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        void Row(string name, string value)
+        {
+            var label = Ui.Text(name, 13, color: Ui.Secondary, wrap: false);
+            var text = Ui.Text(value, 13);
+            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            Grid.SetRow(label, grid.RowDefinitions.Count - 1);
+            Grid.SetRow(text, grid.RowDefinitions.Count - 1);
+            Grid.SetColumn(text, 1);
+            grid.Children.Add(label);
+            grid.Children.Add(text);
+        }
+        if (item.Meeting?.MeetingDate is { Length: > 0 } date) Row(L.T("日期"), date);
+        if (item.Meeting?.DurationSeconds is int seconds) Row(L.T("長度"), L.Ui(TimeFormat.Duration(seconds, MeetingLanguages.Interface)));
+        Row(L.T("大小"), Shiyin.Services.Capture.Recorder.ByteCount(item.Bytes));
+        Row(L.T("內容"), ImportLinkDialog.ShareContentsText(item.Contents));
+        Row(L.T("到期"), item.ExpiresAt is { } stamp ? ShareDialog.Day(stamp) : L.T("不限期"));
+        if (item.ImportedVersion is not null) Row(L.T("狀態"), item.IsNew ? L.T("分享者更新過，可以再匯入一次") : L.T("已匯入"));
+        var note = Ui.Text(item.ViewOnly ? L.T("分享的人設定只能看，不能匯入；可以在網頁上看紀錄、逐字稿、聽錄音。")
+            : L.T("匯入後是你自己的一份，可以編輯、重新整理，跟分享者那份無關。"), 12, color: Ui.Secondary);
+        // 只能看（R137.2）：主要按鈕打開網頁版
+        var import = item.ViewOnly ? Sheet.Pill(L.T("在網頁上看"), Sheet.Kind.Primary, click: () => OpenSharedOnWeb(item))
+            : Sheet.Pill(item.ImportedVersion is null ? L.T("匯入") : L.T("再匯入一次"), Sheet.Kind.Primary, click: () => ImportShared(item));
+        var hide = Sheet.Pill(L.T("從清單移除"), click: () => _ = controller.HideShared(item.Id));
+        hide.IsEnabled = !controller.ShareBusy;
+        import.IsEnabled = item.ViewOnly || !controller.ShareBusy;
+        var buttons = Ui.Row(10, import, hide);
+        if (controller.ShareBusy && controller.ShareProgress is double progress)
+            buttons.Children.Add(new ProgressBar { Value = progress * 100, Maximum = 100, Width = 160, VerticalAlignment = VerticalAlignment.Center });
+        var content = Ui.Column(14, title, from, grid, note, buttons);
+        content.Padding = new Thickness(28);
+        AutomationProperties.SetName(content, item.Title);
+        return new ScrollViewer { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+    }
+
+    /// <summary>點了分享的通知（R125.5）：重新查一次，選到那一場</summary>
+    public async void ShowShared(string id)
+    {
+        await host.Controller.RefreshSharedWithMe(notify: false);
+        if (host.Controller.SharedWithMe.Any(i => i.Id == id)) State.SelectShared(id);
+    }
+
+    /// <summary>「匯入」「再匯入一次」（R125.5）：之前匯入的那份還在時先問取代或另存</summary>
+    /// async void：沒預期的例外在這裡接住顯示（WinUI 不會把 UI 執行緒上的例外交給 UnhandledException，程序直接結束）
+    public async void ImportShared(EnterpriseShares.SharedItem item)
+    {
+        try
+        {
+            if (item.ViewOnly) { OpenSharedOnWeb(item); return; }
+            if (host.Controller.IsShareBusy()) return;
+            var previous = host.Controller.PreviousImports(item.Id);
+            List<long> replacing = [];
+            if (previous.Count > 0)
+            {
+                if (await Dialogs.ChooseReimport(this, L.F("再匯入「%@」？", item.Title), null) is not { } replace) return;
+                if (replace) replacing = previous;
+            }
+            await host.Controller.ImportShared(item, State.CurrentFolder, replacing);
+        }
+        catch (Exception e)
+        {
+            Log.Error($"import shared failed: {e.GetType().Name}");
+            ShowError(e.Message);
+        }
+    }
+
+    /// <summary>「在網頁上看」（R137.2）：名單上的人的網頁版 /shares/&lt;id&gt;（要登入）</summary>
+    public void OpenSharedOnWeb(EnterpriseShares.SharedItem item)
+    {
+        if (host.Enterprise.SavedUrl is not { } server) return;
+        _ = Windows.System.Launcher.LaunchUriAsync(new EnterpriseShares.ShareLink(server, item.Id, null).WebUrl);
+    }
+
+    /// <summary>shiyin:share（網頁的「用拾音打開」，R125.6）：先拿標題、分享者，問過再匯入</summary>
+    public async void OpenShareLink(string url)
+    {
+        try { await OpenShareLinkAsync(url); }
+        catch (Exception e)
+        {
+            Log.Error($"open share link failed: {e.GetType().Name}");
+            ShowError(e.Message);
+        }
+    }
+
+    async Task OpenShareLinkAsync(string url)
+    {
+        if (EnterpriseShares.ParseShareLink(url, host.Enterprise.AllowLocalHttp) is not { } link)
+        {
+            ShowError(L.T("這個分享的連結不對"));
+            return;
+        }
+        if (host.Controller.IsShareBusy()) return;
+        EnterpriseShares.Summary summary;
+        try { summary = await host.Controller.ShareSummary(link); }
+        catch (EnterpriseException e) when (AppController.NeedsPassword(e))
+        {
+            // 密碼連結（R137.1）：改開「從連結匯入」，在那裡輸入密碼
+            ShowLinkImport(url);
+            return;
+        }
+        catch (Exception e) when (e is EnterpriseException or HttpRequestException)
+        {
+            ShowError(e.Message);
+            return;
+        }
+        // 只能看（R137.2）：不能匯入，改開「從連結匯入」（寫原因、「在網頁上看」）
+        if (summary.ViewOnly)
+        {
+            ShowLinkImport(url);
+            return;
+        }
+        if (host.Controller.PreviousImports(link.Id).Count == 0)
+        {
+            var ok = await Dialogs.Confirm(this, LinkImportQuestion(summary), L.F("來自 %@。匯入後是你自己的一份，可以編輯、重新整理。", EnterpriseServer.DisplayHost(link.Server)), L.T("匯入"));
+            if (!ok) return;
+        }
+        await ImportFromLink(link, summary);
+    }
+
+    /// <summary>連結的分享確認要匯入之後（shiyin:share 問過、「從連結匯入」按了「匯入」）：之前匯入的那份還在時問取代或另存（R125.5，同 Mac）</summary>
+    public async Task ImportFromLink(EnterpriseShares.ShareLink link, EnterpriseShares.Summary summary)
+    {
+        if (host.Controller.IsShareBusy()) return;
+        var previous = host.Controller.PreviousImports(link.Id);
+        List<long> replacing = [];
+        if (previous.Count > 0)
+        {
+            if (await Dialogs.ChooseReimport(this, LinkImportQuestion(summary), L.F("來自 %@。", EnterpriseServer.DisplayHost(link.Server))) is not { } replace) return;
+            if (replace) replacing = previous;
+        }
+        await host.Controller.ImportShare(link, summary.From.Display, summary.Bytes, summary.Version, State.CurrentFolder, replacing, viaLink: true);
+    }
+
+    /// <summary>「匯入王小明分享的「週會」？」</summary>
+    static string LinkImportQuestion(EnterpriseShares.Summary summary) => L.F("匯入%@分享的「%@」？", summary.From.Display, summary.Title);
+
+    /// <summary>打開「從連結匯入」（R135）</summary>
+    public async void ShowLinkImport(string text = "")
+    {
+        try { await ImportLinkDialog.Show(this, host, text); }
+        catch (Exception e)
+        {
+            Log.Error($"import link failed: {e.GetType().Name}");
+            ShowError(e.Message);
+        }
     }
 
     /// <summary>
@@ -1379,10 +1650,10 @@ public sealed class MainWindow : Window
         {
             Tag = scope, HorizontalContentAlignment = HorizontalAlignment.Stretch, MinHeight = 36,
             Content = Ui.FollowForeground(Ui.Bar(icon, Ui.Text(name, 14, wrap: false), null, 10)),
-        }, showSelected: scope.People);
+        }, showSelected: scope.People || scope.Glossary);
         AutomationProperties.SetName(item, name);
-        SidebarLook.Status(item, null, scope.People ? L.F("%lld 人", count) : L.F("%lld 場", count));
-        AutomationProperties.SetAutomationId(item, "scope:" + (scope.People ? "people" : "all"));
+        SidebarLook.Status(item, null, scope.People ? L.F("%lld 人", count) : scope.Glossary ? L.F("%lld 個詞", count) : L.F("%lld 場", count));
+        AutomationProperties.SetAutomationId(item, "scope:" + (scope.People ? "people" : scope.Glossary ? "glossary" : "all"));
         return item;
     }
 
@@ -1586,7 +1857,8 @@ public sealed class MainWindow : Window
     void SyncSelection()
     {
         var multi = State.MultiSelected;
-        var wanted = multi.Count > 1 ? multi.ToHashSet() : State.Selection is long id && rowViews.ContainsKey(id) ? [id] : new HashSet<long>();
+        // 看著詞彙表時列表沒有選到的（R129）：點哪一場（包括原本那場）都會回到會議
+        var wanted = State.ShowsGlossary ? [] : multi.Count > 1 ? multi.ToHashSet() : State.Selection is long id && rowViews.ContainsKey(id) ? [id] : new HashSet<long>();
         var current = list.SelectedItems.OfType<ListViewItem>().Select(i => i.Tag).OfType<long>().ToHashSet();
         if (current.SetEquals(wanted)) return;
         var was = updatingSelection;
@@ -1786,6 +2058,12 @@ public sealed class MainWindow : Window
             menu.Items.Add(MenuLook.Hint(Ui.DangerItem(L.T("永久刪除…"), () => _ = ConfirmPurge(ids)), MenuLook.Delete));
             return;
         }
+        // 先轉錄這場（R122、M§96.3）：有排隊等轉錄、還不在最前面時才有，放第一項
+        if (PrioritizeTitle(ids) is { } prioritize)
+        {
+            menu.Items.Add(Ui.Item(prioritize, () => host.Controller.PrioritizeTranscription(ids, announce: true), icon: Symbol.Up));
+            menu.Items.Add(new MenuFlyoutSeparator());
+        }
         // 一場：重新命名…（重新命名的對話框，R100、R102）
         if (ids.Count == 1)
         {
@@ -1801,10 +2079,24 @@ public sealed class MainWindow : Window
             : Ui.DangerItem(L.F("把 %lld 場會議移到垃圾桶…", ids.Count), () => _ = ConfirmTrash(ids)), MenuLook.Delete));
     }
 
+    /// <summary>「先轉錄這場」的字（選單、多選畫面的按鈕，同 Mac 的 prioritizeTitle）；不能做（沒有排隊的、已經在最前面）是 null</summary>
+    string? PrioritizeTitle(IReadOnlyList<long> ids)
+    {
+        var targets = AppController.PrioritizeTargets(State.TranscribeQueue, ids);
+        if (targets.Count == 0) return null;
+        if (ids.Count == 1) return L.T("先轉錄這場");
+        return targets.Count == ids.Count ? L.F("先轉錄這 %lld 場", targets.Count) : L.F("先轉錄其中排隊的 %lld 場", targets.Count);
+    }
+
     /// <summary>「編輯會議…」、編輯過的會議多「還原成編輯前的樣子…」（右邊「還有 N 天」）：右鍵、「⋯」、會議頁的「更多」共用</summary>
     public List<MenuFlyoutItem> EditMenuItems(long id)
     {
-        var items = new List<MenuFlyoutItem> { Ui.Item(L.T("編輯會議…"), () => OpenEditor(id), icon: Symbol.Cut) };
+        var items = new List<MenuFlyoutItem>
+        {
+            Ui.Item(L.T("編輯會議…"), () => OpenEditor(id), icon: Symbol.Cut),
+            // 分享（R125.1）：透過企業伺服器或用檔案
+            Ui.Item(L.T("分享…"), () => _ = ShareDialog.Show(this, id), icon: Symbol.Share),
+        };
         if (host.Db.EditRecord(id) is { } record)
             items.Add(MenuLook.Hint(Ui.Item(L.T("還原成編輯前的樣子…"), () => _ = ConfirmRestoreEdit(id), icon: Symbol.Undo), L.F("還有 %lld 天", record.DaysLeft())));
         return items;
@@ -1841,9 +2133,79 @@ public sealed class MainWindow : Window
         return items;
     }
 
+    // MARK: 匯出的進度、取消（R120、design-windows §11.53）
+
+    readonly ExportProgress exports = new();
+    /// <summary>
+    /// 側欄下方匯出的那一條：開始時建一次，之後只換字和進度。BuildFooter 每次都重建其他提示，這一條也重建的話
+    /// 字和進度條還在舊的 Row 裡，放進新的會丟 0x800F1000（同錄音的音量條、提問的輸入框）
+    /// </summary>
+    (FrameworkElement Row, TextBlock Text, ProgressBar Bar, HyperlinkButton Cancel)? exportRow;
+
+    /// <summary>正在匯出的檔名；沒有在匯出時是 null（匯出對話框用來擋第二個匯出）</summary>
+    public string? ExportingName => exports.Current?.Name;
+
+    /// <summary>
+    /// 開始匯出：側欄下方常駐「正在匯出 週會.m4a… 45%」、「取消」、進度條。回傳給匯出用的回報（在背景呼叫也可以），
+    /// 用完 Dispose 拿掉那一條；已經有一個在匯出時回傳 null
+    /// </summary>
+    public ExportHandle? StartExport(string name, CancellationTokenSource cancel)
+    {
+        if (exports.TryStart(name, cancel) is not { } run) return null;
+        var text = Ui.Text(ExportProgress.Status(run), 12, color: Ui.Secondary, wrap: false);
+        text.VerticalAlignment = VerticalAlignment.Center;
+        var link = Ui.Link(L.T("取消"), () => CancelExport(run.Id));
+        // 檔名長的時候字變成「…」，「取消」一直在右邊、不會被擠出側欄，也不會跟著百分比移動
+        var line = new Grid { ColumnSpacing = 8 };
+        line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        Grid.SetColumn(link, 1);
+        line.Children.Add(text);
+        line.Children.Add(link);
+        var bar = new ProgressBar { Maximum = 1, IsIndeterminate = true };
+        exportRow = (Ui.Column(2, line, bar), text, bar, link);
+        BuildFooter();
+        return new ExportHandle(this, run.Id);
+    }
+
+    void ReportExport(long id, double value)
+    {
+        if (!exports.Report(id, value) || exportRow is not { } row || exports.Current is not { } run) return;
+        row.Bar.IsIndeterminate = false;
+        row.Bar.Value = run.Value ?? 0;
+        row.Text.Text = ExportProgress.Status(run);
+    }
+
+    void CancelExport(long id)
+    {
+        if (!exports.Cancel(id) || exportRow is not { } row || exports.Current is not { } run) return;
+        row.Text.Text = ExportProgress.Status(run);
+        row.Bar.IsIndeterminate = true;
+        row.Cancel.IsEnabled = false;
+    }
+
+    void EndExport(long id)
+    {
+        if (!exports.End(id)) return;
+        exportRow = null;
+        BuildFooter();
+    }
+
+    /// <summary>一次匯出的回報：進度排回 UI 執行緒；Dispose（在 UI 執行緒）拿掉側欄下方那一條</summary>
+    public sealed class ExportHandle(MainWindow window, long id) : IProgress<double>, IDisposable
+    {
+        public void Report(double value) => window.host.Post(() => window.ReportExport(id, value));
+        public void Dispose() => window.EndExport(id);
+    }
+
     void BuildFooter()
     {
         footer.Children.Clear();
+        if (exportRow is { } export)
+        {
+            if (export.Row.Parent is Panel old) old.Children.Remove(export.Row);
+            footer.Children.Add(export.Row);
+        }
         if (host.Controller.ImportingCount > 0)
             footer.Children.Add(Ui.Row(8, new ProgressRing { Width = 16, Height = 16, IsActive = true },
                 Ui.Text(L.F("正在匯入 %lld 個檔案…", host.Controller.ImportingCount), 13, color: Ui.Secondary)));
@@ -1884,8 +2246,22 @@ public sealed class MainWindow : Window
                 host.Controller.MoveToTrash(ids);
             };
         }
-        var import = State.ShowTrash ? null : Ui.Link(L.T("匯入"), () => _ = PickAndImport());
-        if (import is not null) ToolTipService.SetToolTip(import, L.T("匯入錄音、影片、逐字稿或 .shiyin 封包（Ctrl+O）"));
+        FrameworkElement? import = null;
+        if (!State.ShowTrash)
+        {
+            // 點字＝匯入檔案；旁邊的箭頭還有「從連結匯入…」（R135，同 Mac 的 Menu(primaryAction:)）
+            var link = Ui.Link(L.T("匯入"), () => _ = PickAndImport());
+            ToolTipService.SetToolTip(link, L.T("匯入錄音、影片、逐字稿或 .shiyin 封包（Ctrl+O）"));
+            var more = new HyperlinkButton { Content = new FontIcon { Glyph = "\uE70D", FontSize = 10 }, Padding = new Thickness(4, 2, 4, 2) };
+            Ui.PlainLink(more);
+            AutomationProperties.SetName(more, L.T("更多匯入方式"));
+            ToolTipService.SetToolTip(more, L.T("更多匯入方式"));
+            var menu = new MenuFlyout { Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.TopEdgeAlignedRight };
+            menu.Items.Add(Ui.Item(L.T("匯入錄音或檔案…"), () => _ = PickAndImport(), glyph: "\uE8E5"));
+            menu.Items.Add(Ui.Item(L.T("從連結匯入…"), () => ShowLinkImport(), glyph: "\uE71B"));
+            more.Click += (_, _) => menu.ShowAt(more);
+            import = Ui.Row(2, link, more);
+        }
         footer.Children.Add(Ui.Bar(trash, null, import));
     }
 
@@ -2059,9 +2435,21 @@ public sealed class MainWindow : Window
     /// 側欄的 Enter／F2（R100、同 Mac 的 sidebarReturn）：人物模式選到人 → 重新命名那個人；選到一場會議（不是多選）→ 重新命名會議；
     /// 沒選會議而在看資料夾 → 重新命名它。垃圾桶、搜尋中不處理。回傳有沒有處理
     /// </summary>
+    /// <summary>設定頁的「打開詞彙表」（R129.2）：搜尋中先清掉搜尋（搜尋時右邊是結果），再選到「詞彙」</summary>
+    public void ShowGlossary()
+    {
+        if (State.SearchActive)
+        {
+            search.Text = "";
+            State.SetSearch("");
+        }
+        State.ShowGlossary();
+    }
+
     public bool SidebarRename()
     {
-        if (State.ShowTrash || State.SearchActive) return false;
+        // 看著詞彙表時右邊不是會議：側欄的 Enter、F2 不動看不到的那場（R129，同 Mac）
+        if (State.ShowTrash || State.SearchActive || State.ShowsGlossary) return false;
         if (State.ShowsPeople)
         {
             if (State.SelectedPerson is not long person) return false;
@@ -2082,6 +2470,8 @@ public sealed class MainWindow : Window
     public bool SidebarDelete()
     {
         if (State.SearchActive) return false;
+        // 看著詞彙表：Delete 刪勾選的詞（有勾選時，R129.4），不動看不到的那場
+        if (State.ShowsGlossary) return glossaryPage.Editor.DeleteChecked();
         if (State.ShowsPeople)
         {
             if (State.SelectedPerson is not long person) return false;
@@ -2234,6 +2624,15 @@ public sealed class MainWindow : Window
     }
 
     /// <summary>WinRT 的例外會把同一句錯誤描述再接在訊息後面一次：重複的行只留一行</summary>
-    public void ShowError(string message) => _ = Dialogs.Alert(this, L.T("出了一點問題"),
-        string.Join("\n", message.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Distinct()));
+    public void ShowError(string message)
+    {
+        // 分享對話框開著時寫在對話框裡（同時只能開一個 ContentDialog）
+        if (ShareDialog.Current is { } share)
+        {
+            share.ShowError(message);
+            return;
+        }
+        _ = Dialogs.Alert(this, L.T("出了一點問題"),
+            string.Join("\n", message.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Distinct()));
+    }
 }

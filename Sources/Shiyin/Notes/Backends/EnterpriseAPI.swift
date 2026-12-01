@@ -16,7 +16,8 @@ struct EnterpriseAPI: LLMBackend {
                                        }
                                        return token
                                    }, requiresModel: false,
-                                   name: String(localized: "公司的服务器"), plainServerErrors: true, session: EnterpriseServer.session)
+                                   name: EnterpriseServer.named(String(localized: "公司的服务器"), cloud: String(localized: "拾音云端")), plainServerErrors: true,
+                                   session: EnterpriseServer.session, extraHeaders: { EnterpriseServer.shared.workspaceHeaders })
     }
 
     func generateJSON(system: String, prompt: String, format: LLMClient.OutputFormat, images: [LLMImage],
@@ -26,7 +27,8 @@ struct EnterpriseAPI: LLMBackend {
             do {
                 return try await inner.generateJSON(system: system, prompt: prompt, format: format, images: [], onStart: onStart)
             } catch LLMError.rejected {
-                // access token 被撤销或过期（401、403）：换一次 token 再送；换不到就是登录失效、账号被禁用（R49.4）
+                // access token 被撤销或过期（401、403）：换一次 token 再送；换不到就是登录失效、账号被禁用（R49.4）。
+                // 云端的 workspace_forbidden 也走这里：serverError 已经清掉选的工作区，再送一次就算在默认的工作区
                 EnterpriseServer.shared.invalidateAccess()
                 _ = try await EnterpriseServer.shared.validAccessToken()
                 return try await inner.generateJSON(system: system, prompt: prompt, format: format, images: [], onStart: onStart)

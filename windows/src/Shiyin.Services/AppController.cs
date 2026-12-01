@@ -19,9 +19,11 @@ public interface IExportPlatform
     /// <summary>心智圖（M§42.4、design-windows §11.10）：PNG 是 2 倍、PDF 一頁跟圖一樣大</summary>
     Task MindMapPng(Notes.MindMap.Layout layout, MeetingLanguage language, string path, CancellationToken cancel);
     Task MindMapPdf(Notes.MindMap.Layout layout, MeetingLanguage language, string path, CancellationToken cancel);
-    /// <summary>錄音轉成 m4a 或 wav（同格式時直接複製）</summary>
-    /// <summary>mixChannels：「麥克風＋電腦聲音」的錄音，m4a 兩個聲道混在一起（R73.2）</summary>
-    Task Audio(string source, string format, string path, bool mixChannels, CancellationToken cancel);
+    /// <summary>
+    /// 錄音轉成 m4a 或 wav（同格式時直接複製）。mixChannels：「麥克風＋電腦聲音」的錄音，m4a 兩個聲道混在一起（R73.2）；
+    /// progress：完成的比例（R120），直接複製時不回報
+    /// </summary>
+    Task Audio(string source, string format, string path, bool mixChannels, IProgress<double>? progress, CancellationToken cancel);
 }
 
 public enum ExportItem { Notes, MindMap, Transcript, Audio, Package }
@@ -420,7 +422,7 @@ public sealed partial class AppController
     }
 
     /// <summary>DEBUG：用音訊檔模擬錄音（record-sim）</summary>
-    public long? StartSimulatedRecording(string file, double speed, bool both, long? folder, bool systemSilent = false)
+    public long? StartSimulatedRecording(string file, double speed, bool both, long? folder, bool systemSilent = false, bool stereo = false)
     {
         if (Recorder.IsRecording) return null;
         var meeting = Db.InsertMeeting(new Meeting
@@ -428,7 +430,7 @@ public sealed partial class AppController
             MeetingDate = DateText.String(Importer.Today), SourceFilename = L.T("模擬錄音"), Source = "recording",
             Channels = both ? "both" : "mic", FolderId = folder, Language = Settings.DefaultMeetingLanguage.Code(),
         }, null);
-        Recorder.StartSimulated(meeting.Id!.Value, file, speed, both, meeting.MeetingLanguage, decoder, systemSilent);
+        Recorder.StartSimulated(meeting.Id!.Value, file, speed, both, meeting.MeetingLanguage, decoder, systemSilent, stereo);
         Changed?.Invoke(null);
         Reveal?.Invoke(meeting.Id!.Value);
         return meeting.Id;
@@ -451,6 +453,9 @@ public sealed partial class AppController
                 Usage?.Failed(UsageStats.Failure.Recording);
             }
             if (Db.Meeting(result.MeetingId) is not { } meeting) return;
+            // 麥克風暫停的時段（R116.7）：逐字稿標示用；存不進去不影響錄音（同 Mac 的 try?）
+            if (result.MicPauses is { Count: > 0 } pauses)
+                try { Db.SetMicPauses(result.MeetingId, pauses); } catch (Microsoft.Data.Sqlite.SqliteException) { }
             // 只有檔案本身確實幾乎是空的（不到 0.5 秒的音訊）才當作沒錄到東西；不能只看 duration，萬一計算出錯會把整場錄音刪掉
             var bytes = result.File is { } f && File.Exists(f) ? new FileInfo(f).Length : 0;
             if (result.File is not { } file || bytes <= 44 + 16000)
@@ -668,6 +673,36 @@ public sealed partial class AppController
 
     public void CancelJobs(long id) => Runner.Cancel(id);
 
+    // MARK: 先轉錄這場（R122、M§96.2）
+
+    /// <summary>排隊等轉錄的會議 id，照轉錄的順序（不含正在轉的那場）</summary>
+    public List<long> TranscribeQueue() => Db.TranscriptionQueue().Where(j => j.Kind == JobKind.Transcribe).Select(j => j.MeetingId).ToList();
+
+    /// <summary>選到的會議裡排隊等轉錄的那幾場（照隊伍的順序）；它們已經是隊伍最前面那幾場（按了也不會變）時是空的（同 Mac 的 prioritizeTargets）</summary>
+    public static List<long> PrioritizeTargets(IReadOnlyList<long> queue, IEnumerable<long> ids)
+    {
+        var wanted = ids.ToHashSet();
+        var targets = queue.Where(wanted.Contains).ToList();
+        return queue.Take(targets.Count).ToHashSet().SetEquals(targets) ? [] : targets;
+    }
+
+    /// <summary>
+    /// 選到的會議排隊中的轉錄排到最前面：目前正在轉的不中斷，轉完接著轉這幾場。
+    /// announce：選單來的才提示（會議頁那一條本身會變）
+    /// </summary>
+    public void PrioritizeTranscription(IReadOnlyList<long> ids, bool announce)
+    {
+        var targets = PrioritizeTargets(TranscribeQueue(), ids);
+        if (targets.Count == 0) return;
+        try { Db.PrioritizeTranscription(targets); }
+        catch (Microsoft.Data.Sqlite.SqliteException e) { Error?.Invoke(e.Message); return; }
+        Changed?.Invoke(null);
+        Runner.Wake();
+        if (!announce) return;
+        Notice?.Invoke(targets.Count == 1 && Db.Meeting(targets[0]) is { } meeting
+            ? L.F("「%@」排在下一個轉錄", meeting.DisplayTitle) : L.F("這 %lld 場排到最前面，接著轉錄", targets.Count));
+    }
+
     public void Retry(long id)
     {
         if (Db.LatestJob(id) is not { Status: JobStatus.Failed or JobStatus.Cancelled } job) return;
@@ -850,20 +885,23 @@ public sealed partial class AppController
 
     public void DismissSpeakerHint(long id) => Perform(id, () => Db.DismissSpeakerHint(id));
 
-    /// <summary>source：manual（使用者改名）或 suggestion（套用 AI 猜的名字，M§21.5）</summary>
-    public void RenameSpeaker(long id, int idx, string name, string source = "manual")
+    /// <summary>source：manual（使用者改名）或 suggestion（套用 AI 猜的名字，M§21.5）。
+    /// learnVoice：要不要用這段聲音認他（R130.1）；null 照這位說話者上次的選擇（套用建議、待確認傳 true，R130.3）</summary>
+    public void RenameSpeaker(long id, int idx, string name, string source = "manual", bool? learnVoice = null)
     {
         if (Db.Meeting(id) is not { } meeting) return;
         var trimmed = name.Trim();
         // 清空就回到預設名稱，用會議語言（會帶進會議紀錄和匯出），不是介面語言
         var fallback = meeting.MeetingLanguage.DefaultSpeaker(idx);  // l10n-skip
         var newName = trimmed.Length == 0 ? fallback : trimmed;
-        var old = Db.Speakers(id).FirstOrDefault(s => s.Idx == idx)?.Name;
+        var speaker = Db.Speakers(id).FirstOrDefault(s => s.Idx == idx);
+        var old = speaker?.Name;
+        var learn = learnVoice ?? speaker?.LearnVoice ?? true;
         Perform(id, () =>
         {
             Db.RenameSpeaker(id, idx, newName);
             // 記住這個人的聲音（M§21.4）；改回預設名稱就忘掉這場會議的這一份
-            if (Settings.Voiceprints) Db.LearnVoiceprint(id, idx, newName, source);
+            if (Settings.Voiceprints) Db.LearnVoiceprint(id, idx, newName, source, learn);
             Db.ClearSpeakerSuggestion(id, idx);
             // 會議紀錄裡的舊名字換成新名字（M§21.6）
             if (old is not null) Db.ReplaceSpeakerNameInNotes(id, old, newName);
@@ -886,7 +924,7 @@ public sealed partial class AppController
     public void ApplySpeakerSuggestion(long id, int idx)
     {
         if (Db.Speakers(id).FirstOrDefault(s => s.Idx == idx) is { NameSource: "default", SuggestedName: { } name })
-            RenameSpeaker(id, idx, name, "suggestion");
+            RenameSpeaker(id, idx, name, "suggestion", learnVoice: true);
     }
 
     public void ApplyAllSpeakerSuggestions(long id)
@@ -912,7 +950,7 @@ public sealed partial class AppController
             if (YesNoAnswer.Parse(answers.GetValueOrDefault(s.Idx) ?? "", meeting.MeetingLanguage) is not { IsYes: { } yes } choice) continue;
             var name = choice.Correction.Trim();
             if (yes) ApplySpeakerSuggestion(id, s.Idx);
-            else if (name.Length > 0) RenameSpeaker(id, s.Idx, name);
+            else if (name.Length > 0) RenameSpeaker(id, s.Idx, name, learnVoice: true);   // 待確認回答的照舊會學（R130.3）
             else DismissSpeakerSuggestion(id, s.Idx);
         }
     }
@@ -1242,14 +1280,18 @@ public sealed partial class AppController
     /// 新增詞彙（R94.1、M§68）：一次貼上好幾個時用換行、逗號、頓號、分號分開，已經有的跳過。
     /// 一個詞而且已經有、或一次好幾個時說明結果（Notice，同 Mac 的 noticeMessage）；回傳同一句（設定頁也寫在輸入框下面），沒有要說的是 null
     /// </summary>
-    public string? AddTerms(string text)
+    public string? AddTerms(string text, long? group = null)
     {
         var terms = GlossaryInput.Split(text);
         if (terms.Count == 0) return null;
         var added = 0;
-        Perform(null, () => added = Db.AddTerms(terms));
+        Perform(null, () => added = Db.AddTerms(terms, group));
         string? message = null;
-        if (terms.Count == 1 && added == 0) message = L.F("「%@」已經在詞彙表裡了", terms[0]);
+        // 看著某一組時（R126.4）：新加的和已經有的都放進這一組
+        if (group is long g && GlossaryGroupName(g) is { } name)
+            message = added == terms.Count ? L.F("已加入 %lld 個詞彙到「%@」", (long)added, name)
+                : L.F("已把 %lld 個詞彙放進「%@」，其中 %lld 個是新加的", (long)terms.Count, name, (long)added);
+        else if (terms.Count == 1 && added == 0) message = L.F("「%@」已經在詞彙表裡了", terms[0]);
         else if (terms.Count > 1)
             message = added == terms.Count ? L.F("已加入 %lld 個詞彙", (long)added) : L.F("已加入 %lld 個詞彙，%lld 個已經有了", (long)added, (long)(terms.Count - added));
         if (message is not null) Notice?.Invoke(message);
@@ -1259,9 +1301,10 @@ public sealed partial class AppController
     /// <summary>
     /// 詞彙表匯出成文字檔（R117.1、M§91）：只有自己的詞，順序同畫面。成功時 Notice、失敗時 Error，回傳同一句（設定頁寫在輸入框下面）
     /// </summary>
-    public string ExportGlossary(string path)
+    public string ExportGlossary(string path, IReadOnlyList<string>? only = null)
     {
-        var terms = Db.Glossary().Select(t => t.Term).ToList();
+        // 看著某一組時只匯出那一組（R126.4）
+        var terms = only?.ToList() ?? Db.Glossary().Select(t => t.Term).ToList();
         try { File.WriteAllText(path, GlossaryFile.Export(terms), new UTF8Encoding(false)); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -1274,7 +1317,7 @@ public sealed partial class AppController
     }
 
     /// <summary>從文字檔匯入詞彙（R117.2、R117.3，同 Mac 的 importGlossary）：一律合併，已經有的跳過，不刪原本的</summary>
-    public string ImportGlossary(string path)
+    public string ImportGlossary(string path, long? group = null)
     {
         string Fail(string message)
         {
@@ -1292,12 +1335,46 @@ public sealed partial class AppController
         var terms = GlossaryFile.TermsFromFile(text);
         if (terms.Count == 0) return Fail(L.T("檔案裡沒有詞彙"));
         var added = 0;
-        Perform(null, () => added = Db.AddTerms(terms));
-        var message = added == 0 ? L.F("檔案裡的 %lld 個詞彙都已經在詞彙表裡了", (long)terms.Count)
+        Perform(null, () => added = Db.AddTerms(terms, group));
+        var message = group is long g && GlossaryGroupName(g) is { } name
+            ? added == terms.Count ? L.F("已從檔案加入 %lld 個詞彙到「%@」", (long)added, name)
+                : L.F("已從檔案把 %lld 個詞彙放進「%@」，其中 %lld 個是新加的", (long)terms.Count, name, (long)added)
+            : added == 0 ? L.F("檔案裡的 %lld 個詞彙都已經在詞彙表裡了", (long)terms.Count)
             : added == terms.Count ? L.F("已從檔案加入 %lld 個詞彙", (long)added)
             : L.F("已從檔案加入 %lld 個詞彙，%lld 個已經有了", (long)added, (long)(terms.Count - added));
         Notice?.Invoke(message);
         return message;
+    }
+
+    // MARK: 詞彙表的群組（R126、M§100、design-windows §11.59）
+
+    public string? GlossaryGroupName(long id) => Db.GlossaryGroups().FirstOrDefault(g => g.Id == id)?.Name;
+
+    /// <summary>建一組（同名的已經有就用那一組），把這幾個詞加進去；回傳群組 id</summary>
+    public long CreateGlossaryGroup(string name, IReadOnlyCollection<long>? terms = null)
+    {
+        long id = 0;
+        Perform(null, () =>
+        {
+            id = Db.CreateGlossaryGroup(name);
+            if (terms is { Count: > 0 }) Db.SetGroup(id, terms, true);
+        });
+        return id;
+    }
+
+    /// <summary>改名；跟別的群組同名時合併過去，回傳留下的 id</summary>
+    public long RenameGlossaryGroup(long id, string name)
+    {
+        var kept = id;
+        Perform(null, () => kept = Db.RenameGlossaryGroup(id, name));
+        return kept;
+    }
+
+    public void DeleteGlossaryGroup(long id) => Perform(null, () => Db.DeleteGlossaryGroup(id));
+
+    public void SetGroup(long id, IReadOnlyCollection<long> terms, bool on)
+    {
+        if (terms.Count > 0) Perform(null, () => Db.SetGroup(id, terms, on));
     }
 
     /// <summary>刪除勾選的詞彙（R94.3）</summary>
@@ -1310,6 +1387,17 @@ public sealed partial class AppController
     public void SaveTemplate(TemplateRecord template) => Perform(null, () => Db.SaveTemplate(template));
     public void DeleteTemplate(string id) => Perform(null, () => Db.DeleteTemplate(id));
     public void RenamePerson(long id, string name) => Perform(null, () => Db.RenamePerson(id, name));
+
+    /// <summary>人物頁的「用／不要用這場的聲音認他」（R130.4、M§104.3）：做完提示一行，不用確認</summary>
+    public void SetMeetingVoice(long personId, Meeting meeting, bool on)
+    {
+        if (meeting.Id is not long meetingId) return;
+        Perform(meetingId, () =>
+        {
+            Db.SetMeetingVoice(personId, meetingId, on);
+            Notice?.Invoke(on ? L.F("之後會用「%@」的聲音認他", meeting.DisplayTitle) : L.F("之後不會用「%@」的聲音認他", meeting.DisplayTitle));
+        });
+    }
     public void DeletePerson(long id) => Perform(null, () => Db.DeletePerson(id));
     public void DeleteAllPeople() => Perform(null, Db.DeleteAllPeople);
 
@@ -1347,8 +1435,37 @@ public sealed partial class AppController
             Db.Bookmarks(meetingId), meeting.DecodedNotes) { Documents = Db.Documents(meetingId), FolderName = Db.FolderName(meeting.FolderId) };
     }
 
-    /// <summary>寫出檔案；文字格式、封包在背景寫，長會議不卡住畫面（M§21.13）</summary>
-    public async Task Export(ExportItem item, string format, bool times, bool speakers, long meetingId, string path, CancellationToken cancel = default)
+    /// <summary>
+    /// 寫出檔案；文字格式、封包在背景寫，長會議不卡住畫面（M§21.13）。
+    /// progress：錄音、封包的完成比例（R120、design-windows §11.53）。取消時刪掉寫到一半的檔案、丟 OperationCanceledException；
+    /// 存檔時選了取代的原本那份，還沒被換掉（m4a、封包寫暫存檔、最後才換）就留著
+    /// </summary>
+    public async Task Export(ExportItem item, string format, bool times, bool speakers, long meetingId, string path, CancellationToken cancel = default,
+        IProgress<double>? progress = null)
+    {
+        var before = Stamp(path);
+        try
+        {
+            await ExportWork(item, format, times, speakers, meetingId, path, cancel, progress);
+            cancel.ThrowIfCancellationRequested();
+        }
+        catch (OperationCanceledException)
+        {
+            try { if (File.Exists(path) && Stamp(path) != before) File.Delete(path); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }   // 刪不掉也還是取消，不變成錯誤
+            throw;
+        }
+    }
+
+    /// <summary>檔案的修改時間和大小：取消時分得出是不是這次寫的</summary>
+    static (DateTime, long)? Stamp(string path)
+    {
+        var file = new FileInfo(path);
+        return file.Exists ? (file.LastWriteTimeUtc, file.Length) : null;
+    }
+
+    async Task ExportWork(ExportItem item, string format, bool times, bool speakers, long meetingId, string path, CancellationToken cancel,
+        IProgress<double>? progress)
     {
         var b = Bundle(meetingId);
         switch (item)
@@ -1372,9 +1489,9 @@ public sealed partial class AppController
                 break;
             case ExportItem.Audio:
                 if (!Paths.HasAudio(b.Meeting)) throw new ExportException(L.T("這場會議沒有錄音檔"));
-                await Platform().Audio(Paths.AudioPath(b.Meeting), format, path, b.Meeting.Channels == "both", cancel);
+                await Platform().Audio(Paths.AudioPath(b.Meeting), format, path, b.Meeting.Channels == "both", progress, cancel);
                 break;
-            case ExportItem.Package: await Task.Run(() => MeetingPackage.Export(b, path, Paths, appVersion), cancel); break;
+            case ExportItem.Package: await Task.Run(() => MeetingPackage.Export(b, path, Paths, appVersion, progress, cancel), cancel); break;
         }
     }
 

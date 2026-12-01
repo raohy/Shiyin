@@ -20,7 +20,11 @@ public sealed class MainState
     public List<TemplateRecord> Templates { get; private set; } = [];
     public List<GlossaryTerm> Glossary { get; private set; } = [];
     public List<GlossarySuggestion> GlossarySuggestions { get; private set; } = [];
+    /// <summary>排隊等轉錄的會議 id，照轉錄的順序（M§96.2）</summary>
+    public List<long> TranscribeQueue { get; private set; } = [];
     public long? Selection { get; private set; }
+    /// <summary>側欄「與我分享」選到的那一場（分享的 id，R125.5）：右邊是預覽；選了會議就清掉</summary>
+    public string? SelectedShared { get; private set; }
     /// <summary>
     /// 會議列表的多選（R88、M§62）：兩場以上時右邊顯示「已選取 N 場會議」；Selection 照舊是目前這場（會議頁、播放）。
     /// 換資料夾、進出垃圾桶、搜尋時清掉；重讀列表時拿掉已經不在列表裡的
@@ -55,6 +59,10 @@ public sealed class MainState
     public long? SelectedPerson { get; private set; }
     /// <summary>右邊顯示人物頁：選了「人物」，而且不在垃圾桶、沒在搜尋（搜尋的結果是會議）</summary>
     public bool ShowsPeople => Sidebar == SidebarMode.People && !ShowTrash && !SearchActive;
+    /// <summary>右邊顯示詞彙表（R129）：選了「詞彙」，而且不在垃圾桶、沒在搜尋</summary>
+    public bool ShowsGlossary => Sidebar == SidebarMode.Glossary && !ShowTrash && !SearchActive;
+    /// <summary>這場會議排在轉錄隊伍的第幾個（0 是下一個；不算正在轉的那場）；沒有在排隊等轉錄是 null</summary>
+    public int? QueuePosition(long meetingId) => TranscribeQueue.IndexOf(meetingId) is var i and >= 0 ? i : null;
 
     /// <summary>畫面要重畫（在 UI 執行緒）</summary>
     public event Action? Changed;
@@ -93,6 +101,14 @@ public sealed class MainState
             var done = new ManualResetEventSlim();
             if (dispatcher.TryEnqueue(() => { try { Ui.Guard(Release); } finally { done.Set(); } })) done.Wait(TimeSpan.FromSeconds(5));
         };
+        // 分享的狀態（名單、連結、進度、與我分享，R125）：只重畫，不重讀資料庫
+        host.Controller.SharesChanged += () => host.Post(() => Changed?.Invoke());
+        host.Controller.SharedItemGone += id => host.Post(() =>
+        {
+            if (SelectedShared != id) return;
+            SelectedShared = null;
+            Changed?.Invoke();
+        });
         // 分割會議換好錄音檔：重新載入播放器（檔名可能沒變，要強制重新載入）
         host.Controller.AudioReplaced += id => host.Post(() =>
         {
@@ -127,6 +143,8 @@ public sealed class MainState
 
     void LoadLists()
     {
+        // 正在看的那場移到垃圾桶時改選下一場（R9.3）：先記住重讀前側欄看到的順序
+        var shown = Selection is not null && !ShowTrash ? Groups.SelectMany(g => g.Rows).Select(r => r.Id).ToList() : null;
         try
         {
             Meetings = host.Db.MeetingRows();
@@ -138,6 +156,7 @@ public sealed class MainState
             MeetingPeople = host.Db.MeetingPeople();
             FolderRules = host.Db.FolderRules();
             FolderList = host.Db.Folders();
+            TranscribeQueue = host.Controller.TranscribeQueue();
         }
         catch (Microsoft.Data.Sqlite.SqliteException e) { Log.Error($"reload failed: {e.SqliteErrorCode}"); }
         if (Selection is long id && !Meetings.Any(m => m.Id == id) && !Trash.Any(m => m.Id == id)) Selection = null;
@@ -152,6 +171,11 @@ public sealed class MainState
         }
         if (SearchActive) SearchResults = host.Controller.Search(SearchQuery);
         LoadPeople();
+        if (shown is not null && Selection is long current && Trash.Any(m => m.Id == current))
+        {
+            var listed = Meetings.Select(m => m.Id).ToHashSet();
+            Select(MeetingList.NeighborAfter(current, shown, shown.Where(i => !listed.Contains(i)).ToHashSet()));
+        }
     }
 
     /// <summary>人物列表（M§60.1）：改名、合併、刪除、新的會議都會變；選的人不在了就清掉</summary>
@@ -171,6 +195,15 @@ public sealed class MainState
         Sidebar = mode;
         multiSelection.Clear();
         if (mode == SidebarMode.People) LoadPeople();
+        Changed?.Invoke();
+    }
+
+    /// <summary>側欄選到「詞彙」（R129.2）：側欄的那一列、設定頁的「打開詞彙表」、DEBUG 的 openglossary；在垃圾桶裡時先出來（搜尋由主視窗清掉）</summary>
+    public void ShowGlossary()
+    {
+        if (ShowTrash) ShowTrash = false;
+        Sidebar = SidebarMode.Glossary;
+        multiSelection.Clear();
         Changed?.Invoke();
     }
 
@@ -287,9 +320,15 @@ public sealed class MainState
             multiSelection.Clear();
             clearedMulti = true;
         }
+        // 選了會議：「與我分享」的預覽收起來
+        var clearedShared = id is not null && SelectedShared is not null;
+        if (clearedShared) SelectedShared = null;
+        // 看著詞彙表時點會議：回到會議（R129，同 Mac 的 clickMeetingRow）
+        var leftGlossary = id is not null && Sidebar == SidebarMode.Glossary;
+        if (leftGlossary) Sidebar = SidebarMode.Meetings;
         if (Selection == id)
         {
-            if (clearedMulti) Changed?.Invoke();
+            if (clearedMulti || clearedShared || leftGlossary) Changed?.Invoke();
             return;
         }
         Selection = id;
@@ -315,6 +354,17 @@ public sealed class MainState
         }
         multiSelection.Clear();
         Select(ids.Count == 1 ? ids.First() : null);
+    }
+
+    /// <summary>側欄點「與我分享」的一場（R125.5）：右邊換成預覽</summary>
+    public void SelectShared(string id)
+    {
+        Sidebar = SidebarMode.Meetings;
+        multiSelection.Clear();
+        Selection = null;
+        SelectedShared = id;
+        ReloadDetail();
+        Changed?.Invoke();
     }
 
     public void Reveal(long id)
@@ -404,6 +454,7 @@ public sealed class MainState
         if (ShowTrash == trash) return;
         ShowTrash = trash;
         Selection = null;
+        SelectedShared = null;
         multiSelection.Clear();
         ReloadDetail();
         Changed?.Invoke();
@@ -418,5 +469,5 @@ public sealed class MainState
     }
 }
 
-/// <summary>側欄是會議還是人物（M§60.2）</summary>
-public enum SidebarMode { Meetings, People }
+/// <summary>側欄選到的：會議、人物（M§60.2）、詞彙（R129、M§103：下面的列表照舊是會議）</summary>
+public enum SidebarMode { Meetings, People, Glossary }

@@ -30,6 +30,7 @@ struct PersonPage: View {
                 if !items.isEmpty {
                     Button("加到提醒事项", systemImage: "checklist") { model.addPersonItemsToReminders(items) }
                         .buttonStyle(.borderless)
+                        .foregroundStyle(.secondary)
                         .font(.callout)
                         .disabled(model.addingReminders)
                         .help("把这些待办加到「提醒事项」app 的「\(Reminders.listTitle)」列表，加过的不会重复加")
@@ -50,20 +51,31 @@ struct PersonPage: View {
                                 Text(entry.meeting.displayTitle).meetingText().lineLimit(1)
                                 Spacer(minLength: 12)
                                 Text(Self.spoke(entry.seconds)).font(.callout).foregroundStyle(.secondary)
+                                // 这场的声音拿来认他（R130.4）
+                                Image(systemName: "waveform")
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(.secondary)
+                                    .opacity(entry.usesVoice ? 1 : 0)
+                                    .help("用这场的声音认得他")
+                                    .accessibilityHidden(!entry.usesVoice)
+                                    .accessibilityLabel(Text("用这场的声音认得他"))
                             }
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .help("打开这场会议")
-                        .floatingRowMenu { model.meetingLinkMenu(entry.meeting) }
+                        .floatingRowMenu { meetingMenu(entry) }
                     }
                 }
             }
         }
+        // 文字按钮、菜单用一般的字色（R128.6，同会议页）
+        .tint(Color.primary)
         .navigationTitle(person.name)
         // 改名、合并、删除放在工具列右上角的「更多」，跟会议页同一个位置
         .toolbar {
             ToolbarItem(placement: .primaryAction) { moreMenu }
+                .sharedBackgroundVisibility(.hidden)
             SettingsToolbarItem()
         }
         .task(id: person) { load() }
@@ -76,16 +88,12 @@ struct PersonPage: View {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(person.name).contentTitleFont(26).textSelection(.enabled).lineLimit(1)
-                    Button { model.renameTarget = .person(person.id) } label: { Image(systemName: "pencil") }
-                        .buttonStyle(.borderless)
-                        .foregroundStyle(Color.celadon)
-                        .help("重命名")
-                        .accessibilityLabel(Text("重命名"))
+                    QuietIconButton(systemImage: "pencil", label: String(localized: "重命名")) { model.renameTarget = .person(person.id) }
                     if person.isMe {
                         Text("我").font(.callout).foregroundStyle(.secondary)
                     }
                 }
-                Text(Self.summaryLine(person, long: true)).font(.callout).foregroundStyle(.secondary)
+                Text(Self.summaryLine(person, long: true) + Self.voiceLine(person)).font(.callout).foregroundStyle(.secondary)
                 actions
             }
             Spacer(minLength: 0)
@@ -98,19 +106,16 @@ struct PersonPage: View {
         let others = model.peopleOverview.filter { $0.id != person.id }
         return HStack(spacing: 16) {
             if !others.isEmpty {
-                Menu {
-                    ForEach(others) { other in
-                        Button(other.name) {
+                // 自己画的菜单（R105.5）；滑过的淡底多出来的内距往左收，字跟上面的说明对齐
+                FloatingMenuDropdown(String(localized: "合并到"), systemImage: "arrow.triangle.merge", help: String(localized: "同一个人被记成两个名字时，合并成一个")) {
+                    others.map { other in
+                        .action(other.name) {
                             model.renamePerson(person.id, to: other.name)
                             model.selectedPerson = other.id
                         }
                     }
-                } label: {
-                    Label("合并到", systemImage: "arrow.triangle.merge")
                 }
-                .menuStyle(.borderlessButton)
-                .fixedSize()
-                .help("同一个人被记成两个名字时，合并成一个")
+                .padding(.leading, -6)
             }
             Button("移除这个人…", systemImage: "person.badge.minus", role: .destructive) { model.confirmRemovePerson = person.id }
                 .foregroundStyle(.red)
@@ -152,7 +157,7 @@ struct PersonPage: View {
                     } label: {
                         HStack(spacing: 6) {
                             Text(entry.meeting.displayTitle).lineLimit(1)
-                            if !entry.item.time.isEmpty { Text(entry.item.time).monospacedDigit().foregroundStyle(Color.celadon) }
+                            if !entry.item.time.isEmpty { Text(entry.item.time).monospacedDigit().foregroundStyle(.secondary) }
                         }
                     }
                     .buttonStyle(.plain)
@@ -175,6 +180,36 @@ struct PersonPage: View {
         }
         return long ? String(localized: "一起开过 \(person.meetingCount) 场会议，最近 \(date)")
             : String(localized: "\(person.meetingCount) 場會議・最近 \(date)")
+    }
+
+    /// 「・用 M 場的聲音認得他」（R130.5）；錄過我的聲音的加「和錄的聲音」
+    static func voiceLine(_ person: PersonOverview) -> String {
+        switch (person.voiceMeetings, person.isMe) {
+        case (0, false): return ""
+        case (0, true): return String(localized: "・用錄的聲音認得他")
+        case (let n, false): return String(localized: "・用 \(n) 場的聲音認得他")
+        case (let n, true): return String(localized: "・用 \(n) 場的聲音和錄的聲音認得他")
+        }
+    }
+
+    /// 会议列的右键和「⋯」（R130.4）：用／不要用这场的声音认他、打开这场会议
+    private func meetingMenu(_ entry: PersonMeeting) -> [MenuEntry] {
+        var entries: [MenuEntry] = []
+        if AppSettings.voiceprints {
+            if entry.usesVoice {
+                entries.append(.action(String(localized: "不要用这场的声音认他"), icon: "waveform.slash") {
+                    model.setMeetingVoice(personId: person.id, meeting: entry.meeting, on: false)
+                    load()
+                })
+            } else if entry.canUseVoice {
+                entries.append(.action(String(localized: "用这场的声音认他"), icon: "waveform") {
+                    model.setMeetingVoice(personId: person.id, meeting: entry.meeting, on: true)
+                    load()
+                })
+            }
+            if !entries.isEmpty { entries.append(.divider) }
+        }
+        return entries + model.meetingLinkMenu(entry.meeting)
     }
 
     static func spoke(_ seconds: Double) -> String {

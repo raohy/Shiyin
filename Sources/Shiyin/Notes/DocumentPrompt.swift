@@ -145,13 +145,14 @@ enum DocumentPrompt {
     }
 
     /// 对一场会议提问：第 5 条
-    static func askRule(_ language: MeetingLanguage) -> String {
+    /// n：规则的编号，接在提问规则的后面（design §111）
+    static func askRule(_ language: MeetingLanguage, number n: Int) -> String {
         language.prompt(zh: """
-        5. 「会议参考资料」是会议中一起讨论的文档，也可以用来回答，但要说清楚是会议中说的，还是只有文档里写的。根据文档的重点放进 citations 时，time 填空字符串，quote 开头写出处，例如「《报价单》第 3 页：…」。
+        \(n). 「会议参考资料」是会议中一起讨论的文件，也可以用来回答，但要说清楚是会议中说的，还是只有文件里写的。根据文件的重点放进 citations 时，time 填空字符串，quote 开头写出处，例如「《报价单》第 3 页：…」。
         """, en: """
-        5. The "Reference documents" were discussed in the meeting and can also be used to answer, but make clear whether something was said in the meeting or is only written in a document. For a point based on a document, add a citation with "time" as an empty string and "quote" starting with the source, for example "Quote, p. 3: …".
+        \(n). The "Reference documents" were discussed in the meeting and can also be used to answer, but make clear whether something was said in the meeting or is only written in a document. For a point based on a document, add a citation with "time" as an empty string and "quote" starting with the source, for example "Quote, p. 3: …".
         """, ja: """
-        5. 「会議の参考資料」は会議で一緒に検討された文書で、回答に使ってもよいが、会議で話されたことか、文書に書いてあるだけのことかを区別すること。文書にもとづく要点を citations に入れるときは、time を空文字列にし、quote の先頭に出典を書く（例：「『見積書』3 ページ：…」）。
+        \(n). 「会議の参考資料」は会議で一緒に検討された文書で、回答に使ってもよいが、会議で話されたことか、文書に書いてあるだけのことかを区別すること。文書にもとづく要点を citations に入れるときは、time を空文字列にし、quote の先頭に出典を書く（例：「『見積書』3 ページ：…」）。
         """)
     }
 }

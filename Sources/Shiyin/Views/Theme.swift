@@ -34,6 +34,13 @@ enum TextSize {
 
 /// 视觉 token（design §9.3）
 extension Color {
+    /// 记录的卡片（design §101.1）：底和框
+    static let cardFill = Color(nsColor: NSColor(name: nil) { appearance in
+        appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? NSColor.white.withAlphaComponent(0.05) : NSColor.white
+    })
+    static let cardStroke = Color(nsColor: NSColor(name: nil) { appearance in
+        appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? NSColor.white.withAlphaComponent(0.08) : NSColor.black.withAlphaComponent(0.07)
+    })
     /// 青瓷绿：主要动作、目前播放的段落
     static let celadon = Color(nsColor: .dynamic(light: 0x2D6A5D, dark: 0x6DB2A1))
     /// VU 琥珀：低信心、待确认、进行中
@@ -142,20 +149,54 @@ extension View {
     func contentTextScale() -> some View { modifier(TextScaleFromSettings()) }
 }
 
+/// 灰色的细线图标按钮（design §102.2、§102.4）：标题旁的铅笔、编辑列的动作。滑过有淡底，禁用时 35% 透明度
+struct QuietIconButton: View {
+    @Environment(\.isEnabled) private var isEnabled
+    let systemImage: String
+    /// 辅助功能的名字（原本按钮上的字）
+    let label: String
+    var help: String? = nil
+    var size: CGFloat = 15
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: systemImage)
+                .font(.system(size: size, weight: .light))
+                .foregroundStyle(.secondary)
+                .frame(width: size + 11, height: size + 11)
+                .background(hovering && isEnabled ? Color.primary.opacity(0.06) : .clear, in: RoundedRectangle(cornerRadius: 6))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .opacity(isEnabled ? 1 : 0.35)
+        .onHover { hovering = $0 }
+        .help(help ?? label)
+        .accessibilityLabel(Text(label))
+    }
+}
+
 /// 可以点的时间点：跳到录音的那个位置播放（R4.2、R5.2）
 struct TimeButton: View {
     @Environment(AppModel.self) private var model
     let time: String
     /// 要跳到的秒数；没给就照显示的时间。逐字稿的段落给真正的开始时间（24.4 秒的段落显示 00:24，跳到 24.0 高亮会落在上一段）
     var seek: Double? = nil
+    /// 记录的条目（design §101.2）：按了记住是从这一条播的，这一条的时间点用强调色
+    var anchor: String? = nil
+    /// 逐字稿正在播放的那一段（design §101.2）
+    var highlighted = false
 
     var body: some View {
         // 没有录音的会议（例如导入逐字稿）点了也没办法播，显示成一般文字
         if let seconds = seek ?? TimeFormat.seconds(time), model.player.isLoaded {
-            Button(time) { model.player.seek(to: seconds) }
+            // 时间点平常是灰色，只有正在播放的地方是强调色（R127.4、D215）
+            let active = highlighted || (anchor != nil && anchor == model.player.anchor)
+            Button(time) { model.player.seek(to: seconds, anchor: anchor) }
                 .buttonStyle(.plain)
                 .contentFont(.callout, monospacedDigit: true)   // 跟着文字大小（design §38.5）
-                .foregroundStyle(Color.celadon)
+                .foregroundStyle(active ? Color.celadon : Color.secondary)
                 .help("从 \(time) 开始播放")
         } else if !time.isEmpty {
             Text(time).contentFont(.callout, monospacedDigit: true).foregroundStyle(.secondary)

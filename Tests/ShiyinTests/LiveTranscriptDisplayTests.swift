@@ -80,11 +80,17 @@ final class LiveTranscriptDisplayTests: XCTestCase {
     @MainActor
     func testRecorderPublishesReviewAndResetsForNextMeeting() {
         let recorder = Recorder()
+        var updates: [[String]] = []
+        var previews: [String] = []
+        recorder.onLiveDisplayChanged = { updates.append(recorder.liveLines.map(\.text)) }
+        recorder.onVolatileText = { previews.append($0) }
         recorder.addLiveDraft(start: 0, end: 8, text: "原来的快稿")
         recorder.setLivePreview(start: 8, end: 18, text: "暂定内容")
         recorder.addLiveReview(start: 0, end: 18, text: "完整复核内容")
         XCTAssertEqual(recorder.liveLines.map(\.text), ["完整复核内容"])
         XCTAssertEqual(recorder.volatileText, "")
+        XCTAssertEqual(updates, [["完整复核内容"]])
+        XCTAssertEqual(previews, ["暂定内容", ""])
 
         recorder.resetLiveDisplay()
         recorder.addLiveDraft(start: 0, end: 8, text: "新会议")

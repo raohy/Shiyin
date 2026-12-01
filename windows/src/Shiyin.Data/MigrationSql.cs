@@ -317,4 +317,52 @@ static class MigrationSql
         DROP TABLE folder_rules_old;
         CREATE INDEX meetings_folder ON meetings(folder_id);
         """;
+
+    /// <summary>先轉錄這場（R122、M§96.1、D205）：排隊的順序，大的先、一樣的照 id（同 Mac 的 AppDatabase.jobPrioritySQL）</summary>
+    public const string V19 = "ALTER TABLE jobs ADD COLUMN priority INTEGER NOT NULL DEFAULT 0";
+
+    /// <summary>詞彙表的群組（R126、M§100.1、D213）：像標籤，一個詞可以在好幾組（同 Mac 的 AppDatabase.glossaryGroupsSQL）</summary>
+    public const string V20 = """
+        CREATE TABLE glossary_groups (
+          id         INTEGER PRIMARY KEY AUTOINCREMENT,
+          name       TEXT NOT NULL UNIQUE COLLATE NOCASE,
+          created_at TEXT NOT NULL
+        );
+        CREATE TABLE glossary_group_terms (
+          group_id INTEGER NOT NULL REFERENCES glossary_groups(id) ON DELETE CASCADE,
+          term_id  INTEGER NOT NULL REFERENCES glossary(id) ON DELETE CASCADE,
+          PRIMARY KEY (group_id, term_id)
+        );
+        CREATE INDEX glossary_group_terms_term ON glossary_group_terms(term_id);
+        """;
+
+    /// <summary>透過企業伺服器分享會議（R125、M§99.3、D212）：匯入的分享是誰分享的、這場分享過的 id（同 Mac 的 AppDatabase.meetingSharesSQL）</summary>
+    public const string V21 = """
+        ALTER TABLE meetings ADD COLUMN shared_from TEXT;
+        CREATE TABLE meeting_shares (
+          meeting_id INTEGER NOT NULL REFERENCES meetings(id) ON DELETE CASCADE,
+          server     TEXT NOT NULL,
+          share_id   TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          PRIMARY KEY (server, share_id)
+        );
+        CREATE INDEX meeting_shares_meeting ON meeting_shares(meeting_id);
+        """;
+
+    /// <summary>v22（M§99.3、R125.5）：匯入的是哪一個分享，再匯入時找之前那份；同 Mac 的 sharedIdSQL</summary>
+    public const string V22 = "ALTER TABLE meetings ADD COLUMN shared_id TEXT;";
+
+    /// <summary>v23（M§104.1、R130.2）：0 是使用者說不要用這場這位說話者的聲音認人；同 Mac 的 learnVoiceSQL</summary>
+    public const string V23 = "ALTER TABLE speakers ADD COLUMN learn_voice INTEGER NOT NULL DEFAULT 1;";
+
+    /// <summary>v24（M§90.2、R116.7）：麥克風暫停的時段，逐字稿標示用；同 Mac 的 micPausesSQL</summary>
+    public const string V24 = """
+        CREATE TABLE mic_pauses (
+            id         INTEGER PRIMARY KEY AUTOINCREMENT,
+            meeting_id INTEGER NOT NULL REFERENCES meetings(id) ON DELETE CASCADE,
+            start      REAL NOT NULL,
+            end        REAL NOT NULL
+        );
+        CREATE INDEX mic_pauses_meeting ON mic_pauses(meeting_id);
+        """;
 }

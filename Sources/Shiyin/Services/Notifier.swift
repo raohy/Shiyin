@@ -144,10 +144,25 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         post(content)
     }
 
+    /// 有人通过企业服务器分享了会议（R125.5）：点了打开「与我分享」的那一场
+    var onOpenShare: ((String) -> Void)?
+
+    func sharedMeeting(_ item: EnterpriseShares.SharedItem) {
+        let content = UNMutableNotificationContent()
+        content.title = String(localized: "\(item.from.display)分享了「\(item.title)」给你")
+        content.body = item.importedVersion == nil ? String(localized: "在侧栏的「与我分享」导入") : String(localized: "分享的内容更新了，可以再导入一次")
+        content.sound = .default
+        content.userInfo = ["shareId": item.id]
+        #if DEBUG
+        recent = Array(([["title": content.title, "body": content.body, "shareId": item.id]] + recent).prefix(10))
+        #endif
+        post(content)
+    }
+
     /// 企业服务器连不上太久，自动改在这台电脑转录（R93、design §67）
     func serverFallback(meeting: Meeting) {
         let content = UNMutableNotificationContent()
-        content.title = String(localized: "企业服务器连不上，已改在这台电脑转录")
+        content.title = EnterpriseServer.named(String(localized: "企业服务器连不上，已改在这台电脑转录"), cloud: String(localized: "拾音云端连不上，已改在这台电脑转录"))
         content.body = meeting.displayTitle
         content.sound = .default
         content.userInfo = ["meetingId": NSNumber(value: meeting.id ?? 0)]
@@ -205,6 +220,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         let bundle = response.notification.request.content.userInfo["bundle"] as? String
         let idle = response.notification.request.content.userInfo["idle"] as? Bool ?? false
         let stopTimer = response.notification.request.content.userInfo["stopTimer"] as? Bool ?? false
+        let shareId = response.notification.request.content.userInfo["shareId"] as? String
         let action = response.actionIdentifier
         Task { @MainActor in
             let button = action != UNNotificationDefaultActionIdentifier && action != UNNotificationDismissActionIdentifier
@@ -214,6 +230,8 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
                 self.onIdleAction?(action)
             } else if stopTimer, button {
                 self.onStopTimerAction?(action)
+            } else if let shareId {
+                self.onOpenShare?(shareId)
             } else if let id, id > 0 { self.onOpen?(id) }
             completionHandler()
         }

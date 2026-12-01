@@ -122,7 +122,7 @@ struct SidebarFolderRows: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let people = model.sidebarMode == .people
+        let people = model.sidebarMode != .meetings   // 人物、词汇模式时文件夹不亮
         ForEach(model.sidebarFolderItems) { item in
             let name = item.name
             let folderId = item.folderId

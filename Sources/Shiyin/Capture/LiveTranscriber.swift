@@ -124,12 +124,13 @@ final class LiveTranscriber: LiveTranscribing {
         }
         self.analyzer = analyzer
         let feeder = feeder
-        let traditional = language.profile.transcription.traditional
+        let profile = language.profile
+        let traditional = profile.transcription.traditional
         resultsTask = Task { [weak self] in
             do {
                 for try await result in transcriber.results {
                     // 先按上游规则修正繁体字，再按会议语言输出字形。
-                    let content = traditional ? SystemTranscriber.fixVariants(result.text) : result.text
+                    let content = traditional ? SystemTranscriber.fixVariants(result.text, profile: profile) : result.text
                     let raw = String(content.characters).trimmingCharacters(in: .whitespaces)
                     let text = self?.language.outputScript(raw) ?? raw
                     if result.isFinal {

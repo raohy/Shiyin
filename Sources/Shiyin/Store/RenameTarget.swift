@@ -8,6 +8,9 @@ enum RenameTarget: Identifiable, Equatable {
     case newFolder([Int64])
     case person(Int64)
     case bookmark(Int64)
+    /// 词汇表的群组（design §100.3）；新群组建立后把这几个词加进去（空的就是只建群组）
+    case glossaryGroup(Int64)
+    case newGlossaryGroup([Int64])
 
     var id: String { "\(self)" }
 }
@@ -25,6 +28,8 @@ extension AppModel {
             // 人物总览只在打开过人物列表后才有；没有时从数据库读
             return peopleOverview.first { $0.id == id }?.name ?? ((try? db.peopleSummaries()) ?? people).first { $0.id == id }?.name ?? ""
         case .bookmark(let id): return detail?.bookmarks.first { $0.id == id }?.label ?? ""
+        case .glossaryGroup(let id): return glossaryGroupName(id) ?? ""
+        case .newGlossaryGroup: return ""
         }
     }
 
@@ -37,6 +42,10 @@ extension AppModel {
             return folders.contains { $0.name == name && $0.id != id } ? name : nil
         case .newFolder:
             return folders.contains { $0.name == name } ? name : nil
+        case .glossaryGroup(let id):
+            return glossaryGroups.first { $0.id != id && $0.name.caseInsensitiveCompare(name) == .orderedSame }?.name
+        case .newGlossaryGroup:
+            return glossaryGroups.first { $0.name.caseInsensitiveCompare(name) == .orderedSame }?.name
         case .person(let id):
             let all = peopleOverview.isEmpty ? ((try? db.peopleSummaries()) ?? people).map { ($0.id, $0.name) } : peopleOverview.map { ($0.id, $0.name) }
             return all.first { $0.0 != id && $0.1.caseInsensitiveCompare(name) == .orderedSame }?.1
@@ -64,6 +73,10 @@ extension AppModel {
                 selectedPerson = peopleOverview.first { $0.name.caseInsensitiveCompare(name) == .orderedSame }?.id
             }
         case .bookmark(let id): renameBookmark(id, label: name)
+        case .glossaryGroup(let id): renameGlossaryGroup(id, to: name)
+        case .newGlossaryGroup(let ids):
+            // 从群组那一列建的空群组：建好就看那一组
+            if let id = createGlossaryGroup(name, terms: ids), ids.isEmpty { glossaryFilter = .group(id) }
         }
     }
 }

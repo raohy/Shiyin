@@ -15,12 +15,22 @@ final class Recorder {
         var idleSince: Double? = nil
         /// 到了定时停止的时间（R110.3）
         var scheduled = false
+        /// 这场录音麦克风暂停的时段（R116.7），都有 end
+        var micPauses: [MicPause] = []
+    }
+
+    /// 麦克风暂停的一段（R116.7、design §90.2）：还没继续时 end 是 nil
+    struct MicPause: Equatable {
+        var start: Double
+        var end: Double?
     }
 
     private(set) var isRecording = false
     private(set) var isPaused = false
     /// 单独暂停麦克风、电脑声音照录（design §90、R116）：只在麦克风＋电脑声音时
     private(set) var micPaused = false
+    /// 麦克风暂停的时段（R116.7）：只在暂停、继续时改
+    private(set) var micPauses: [MicPause] = []
     private(set) var meetingId: Int64?
     private(set) var startedAt: Date?
     /// 精确的录音秒数（笔记的时间点、标记重点用）。每 0.05 秒变一次，画面不要读这个，读 elapsedSeconds（design §25）
@@ -136,6 +146,8 @@ final class Recorder {
     /// 忘了停止录音（design §35、R48）：最后有人说话的录音秒数；实时逐字稿有没有接上音频
     @ObservationIgnored private var lastSpeechAt: Double = 0
     @ObservationIgnored private var liveActive = false
+    /// 实时逐字稿最后一次有新的字（录音的秒数）：太久没有新字时改看电脑声音（§35.1，实时识别中途没反应）
+    @ObservationIgnored private var lastLiveTextAt: Double = 0
     /// 好像没人在说话了，要停止录音吗？（录音画面、菜单列显示）
     private(set) var idlePrompt = false
     /// 提醒出现（AppModel 送通知）
@@ -151,6 +163,8 @@ final class Recorder {
     /// 15 分钟提醒、30 分钟自动停止；DEBUG 可以用启动参数缩短（design §35.2）
     static var idleRemindSeconds: Double { debugSeconds("idleRemindSeconds") ?? 900 }
     static var idleStopSeconds: Double { debugSeconds("idleStopSeconds") ?? 1800 }
+    /// 实时逐字稿这么久没有新的字，就当它没反应了，有人说话改看声音（§35.1）
+    static var liveStallSeconds: Double { debugSeconds("liveStallSeconds") ?? 120 }
     private static func debugSeconds(_ key: String) -> Double? {
         #if DEBUG
         let value = UserDefaults.standard.double(forKey: key)
@@ -180,8 +194,11 @@ final class Recorder {
     @ObservationIgnored var onLiveFinished: ((Int64, Double) -> Void)?
     @ObservationIgnored var onLiveFinal: ((Int64, Double, Double, String) -> Void)?
     @ObservationIgnored var onReviewed: ((Int64, Double, Double, String) throws -> Void)?
+    @ObservationIgnored var onLiveDisplayChanged: (() -> Void)?
     /// 录音中换了会议语言（自动检测或改回），要更新数据库
     @ObservationIgnored var onLanguageChange: ((Int64, MeetingLanguage) -> Void)?
+    /// 识别中的字变了（实时翻译先翻这一行，design §106.3）
+    @ObservationIgnored var onVolatileText: ((String) -> Void)?
     @ObservationIgnored private let tap = MixTap()
     @ObservationIgnored private var writer: RecordingWriter?
     @ObservationIgnored private var sources: [Int: AudioSource] = [:]   // 声道 → 音源
@@ -252,14 +269,15 @@ final class Recorder {
         setLivePreview(start: elapsed, end: elapsed, text: volatile)
     }
 
-    /// 只在 DEBUG：用音频档当麦克风，验证录音流程（speed 是倍速）
-    func startSimulated(meetingId: Int64, file: URL, speed: Double, both: Bool, systemSilent: Bool = false, language: MeetingLanguage) {
+    /// 只在 DEBUG：用音频档当麦克风，验证录音流程（speed 是倍速）。systemOnly：当成只录电脑声音（一个声道，design §35.1）
+    func startSimulated(meetingId: Int64, file: URL, speed: Double, both: Bool, systemSilent: Bool = false, stereo: Bool = false,
+                        systemOnly: Bool = false, language: MeetingLanguage) {
         guard !isRecording else { return }
-        source = both ? "both" : "mic"
+        source = both ? "both" : systemOnly ? "system" : "mic"
         self.language = language
         simulationEnded = false
         begin(meetingId: meetingId) {
-            let source = FileSource(url: file, speed: speed)
+            let source = FileSource(url: file, speed: speed, stereo: stereo)
             source.deviceUID = AppSettings.inputDeviceUID
             source.onEnded = { [weak self] in Task { @MainActor in self?.simulationEnded = true } }
             var list: [(Int, AudioSource)] = [(0, source)]
@@ -293,6 +311,14 @@ final class Recorder {
         (sources[0] as? FileSource)?.flap(times: times, seconds: seconds)
     }
 
+    /// state 的 recorder.capture：各声道收到的采样数和时间（两次相减就是实际的采样速度）、电脑声音和麦克风截取的格式（design §50.4、§50.6）
+    var captureInfo: [String: Any] {
+        var info: [String: Any] = ["received": writer?.debugReceived ?? [], "uptime": ProcessInfo.processInfo.systemUptime]
+        if let system = sources.values.compactMap({ $0 as? SystemAudioSource }).first { info["system"] = system.debugFormat }
+        if let mic = sources.values.compactMap({ $0 as? MicrophoneSource }).first { info["mic"] = mic.debugFormat }
+        return info
+    }
+
     /// state 的 recorder.restarts：每个声道 60 秒内重新连接的时间（录音开始后的秒数）、正在重新连接的声道
     var restartInfo: [String: Any] {
         let start = startedAt ?? Date()
@@ -322,6 +348,7 @@ final class Recorder {
         guard canPauseMic, value != micPaused else { return }
         writer?.setMicMuted(value)
         micPaused = value
+        if value { micPauses.append(MicPause(start: elapsed)) } else if !micPauses.isEmpty { micPauses[micPauses.count - 1].end = elapsed }
         if !value {
             resetMicFloor()
             (noisySeconds, quietSeconds) = (0, 0)
@@ -349,11 +376,25 @@ final class Recorder {
         if idlePrompt { idlePrompt = false }
     }
 
+    /// 实时逐字稿有新的字：有人在说话，也表示实时识别还有反应
+    private func liveHeard() {
+        lastLiveTextAt = elapsed
+        markSpeech()
+    }
+
     /// 每秒检查没人说话多久（design §35）：15 分钟提醒、30 分钟自动停止
     private func checkIdle(_ writer: RecordingWriter) {
         guard AppSettings.idleStop, !isPaused else { return }
-        // 实时逐字稿没在跑时才看声音（打字、关门也会算，只当备用，D115）
-        if !liveActive && soundsLikeSpeech(writer) { markSpeech() }
+        // 实时逐字稿没在跑时才看声音（打字、关门也会算，只当备用，D115）。
+        // 实时逐字稿在跑、但 2 分钟没有新的字（识别中途没反应）：只看电脑声音，在线会议别人说话不会被当成没人；
+        // 打字、关门在麦克风那一声道，不会让录音停不下来。只录电脑声音时电脑声音在第 0 声道
+        let systemChannel = source == "both" ? 1 : source == "system" ? 0 : nil
+        if !liveActive {
+            if soundsLikeSpeech(writer) { markSpeech() }
+        } else if let systemChannel, elapsed - lastLiveTextAt >= Self.liveStallSeconds,
+                  soundsLikeSpeech(writer, channels: [systemChannel]) {
+            markSpeech()
+        }
         let idle = elapsed - lastSpeechAt
         if idle >= Self.idleStopSeconds {
             log.info("recording auto-stopped after \(Int(idle))s without speech")
@@ -369,9 +410,9 @@ final class Recorder {
 
     /// 最近 1 秒有 30% 以上的音框像说话（design §35.1）：比背景（最近 30 秒的第 10 百分位）大 12 dB 而且高于 -50 dBFS，
     /// 或本身就高于 -40 dBFS（一开始就一直有人说话时，背景也是说话的音量）
-    private func soundsLikeSpeech(_ writer: RecordingWriter) -> Bool {
+    private func soundsLikeSpeech(_ writer: RecordingWriter, channels: [Int]? = nil) -> Bool {
         // 暂停麦克风时只看电脑声音：麦克风最近的音量停在暂停前（design §90）
-        for channel in source != "both" ? [0] : micPaused ? [1] : [0, 1] {
+        for channel in channels ?? (source != "both" ? [0] : micPaused ? [1] : [0, 1]) {
             let levels = writer.recentLevels(channel)
             guard levels.count >= 20 else { continue }
             let background = levels.sorted()[Int(Double(levels.count - 1) * 0.1)]
@@ -459,7 +500,9 @@ final class Recorder {
         }
         cleanup()
         log.info("recording stopped, \(Int(duration))s")
-        onFinished?(Result(meetingId: meetingId, file: file, duration: duration, error: nil, idleSince: idleSince, scheduled: scheduled))
+        // 还没继续的那段到录音结束（R116.7）
+        let pauses = micPauses.map { MicPause(start: $0.start, end: $0.end ?? duration) }.filter { ($0.end ?? 0) > $0.start }
+        onFinished?(Result(meetingId: meetingId, file: file, duration: duration, error: nil, idleSince: idleSince, scheduled: scheduled, micPauses: pauses))
     }
 
     static func openPrivacySettings(_ pane: String = "Privacy_Microphone") {
@@ -527,12 +570,14 @@ final class Recorder {
             suppressedBy = nil
             resetMicFloor()
             lastSpeechAt = 0
+            lastLiveTextAt = 0
             liveActive = false
             idlePrompt = false
             resetLiveDisplay()
             systemSilent = false
             isPaused = false
             micPaused = false
+            micPauses = []
             isRecording = true
             activity = ProcessInfo.processInfo.beginActivity(options: [.idleSystemSleepDisabled, .userInitiated],
                                                              reason: String(localized: "拾音正在录音"))
@@ -575,7 +620,7 @@ final class Recorder {
             // 有新的字就是有人在说话（design §35.1）
             // 中文会议用简体时转成简体（design §47.2）
             let text = AppSettings.script(text, for: language)
-            if !text.isEmpty && text != self.liveDisplay.previewText { self.markSpeech() }
+            if !text.isEmpty && text != self.liveDisplay.previewText { self.liveHeard() }
             self.setLivePreview(start: start + offset.seconds, end: end + offset.seconds, text: text)
         }
         live.onFinal = { [weak self, weak live] start, end, text in
@@ -654,7 +699,7 @@ final class Recorder {
     func receiveLiveFinal(meetingId: Int64, start: Double, end: Double, text: String, current: Bool) {
         if current {
             addLiveDraft(start: start, end: end, text: text)
-            if !text.isEmpty { markSpeech() }
+            if !text.isEmpty { liveHeard() }
         }
         onLiveFinal?(meetingId, start, end, text)
     }
@@ -699,13 +744,20 @@ final class Recorder {
     func addLiveReview(start: Double, end: Double, text: String) {
         if liveDisplay.addReview(start: start, end: end, text: text) {
             liveLines = liveDisplay.lines
-            if volatileText != liveDisplay.visiblePreview { volatileText = liveDisplay.visiblePreview }
+            if volatileText != liveDisplay.visiblePreview {
+                volatileText = liveDisplay.visiblePreview
+                onVolatileText?(volatileText)
+            }
+            onLiveDisplayChanged?()
         }
     }
 
     func setLivePreview(start: Double, end: Double, text: String) {
         liveDisplay.setPreview(start: start, end: end, text: text)
-        if volatileText != liveDisplay.visiblePreview { volatileText = liveDisplay.visiblePreview }
+        if volatileText != liveDisplay.visiblePreview {
+            volatileText = liveDisplay.visiblePreview
+            onVolatileText?(volatileText)
+        }
     }
 
     func resetLiveDisplay() {

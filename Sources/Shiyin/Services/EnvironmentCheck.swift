@@ -26,9 +26,9 @@ struct EnvironmentStatus: Equatable {
         var items: [Item] = []
         if let account = EnterpriseServer.shared.account {
             let signedIn = EnterpriseServer.shared.isSignedIn
-            items.append(Item(name: String(localized: "企业服务器"), ok: signedIn,
+            items.append(Item(name: EnterpriseServer.named(String(localized: "企业服务器"), cloud: String(localized: "拾音云端")), ok: signedIn,
                               detail: String(localized: "已登录 \(account.email)（\(account.serverName)）"),
-                              fix: String(localized: "登录已失效：到「设置 → 企业服务器」重新登录"), required: server))
+                              fix: String(localized: "登录已失效：到「设置 → 账号」重新登录"), required: server))
         }
         // 第一项是默认会议语言的模型（Qwen3-ASR 或 Breeze，design §32.6、§41.3）；默认语言用 large-v3-turbo 时看中文的
         let defaultLanguage = AppSettings.defaultMeetingLanguage
@@ -38,13 +38,13 @@ struct EnvironmentStatus: Equatable {
             // 默认开日文会议的人不一定需要中文、英文的模型
             Item(name: !qwen ? String(localized: "转录模型 Breeze ASR 25") : String(localized: "转录模型 Qwen3-ASR 1.7B"),
                  ok: models.isInstalled(transcriptionFor: main) || AppSettings.useSystemTranscriber || server,
-                 detail: server && !models.isInstalled(transcriptionFor: main) ? String(localized: "没有下载，正式转录用企业服务器") : models.isInstalled(transcriptionFor: main)
+                 detail: server && !models.isInstalled(transcriptionFor: main) ? EnterpriseServer.named(String(localized: "没有下载，正式转录用企业服务器"), cloud: String(localized: "没有下载，正式转录用拾音云端")) : models.isInstalled(transcriptionFor: main)
                      ? (!qwen ? String(localized: "已下载（1.66 GB）") : String(localized: "已下载（2.5 GB）")) : AppSettings.useSystemTranscriber ? String(localized: "没有下载，正式转录使用 macOS 内置识别") : String(localized: "还没下载"),
                  fix: String(localized: "到设置的「模型与空间」下载，或在「转录」把正式转录改成 macOS 内置"),
                  required: !defaultLanguage.usesTurbo && !server),
             Item(name: String(localized: "\(MeetingLanguage.uiNames(model: "turbo"))转录模型"), ok: models.isInstalled(.japanese) || AppSettings.useSystemTranscriber || server,
                  detail: models.isInstalled(.japanese) ? String(localized: "已下载（574 MB）")
-                     : server ? String(localized: "没有下载，正式转录用企业服务器")
+                     : server ? EnterpriseServer.named(String(localized: "没有下载，正式转录用企业服务器"), cloud: String(localized: "没有下载，正式转录用拾音云端"))
                      : AppSettings.useSystemTranscriber ? String(localized: "没有下载，正式转录使用 macOS 内置识别")
                      : String(localized: "还没下载，第一次转录\(MeetingLanguage.uiNames(model: "turbo"))会议时会自动下载"),
                  fix: String(localized: "到设置的「模型与空间」下载"), required: defaultLanguage.usesTurbo && !AppSettings.useSystemTranscriber && !server),

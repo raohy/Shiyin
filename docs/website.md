@@ -123,10 +123,82 @@
 
 一欄，最新的在最上面。每一版：「拾音 3.2.0」、發布日期、（最新版）下載連結、GitHub Release 連結；有副標就放副標，再列每一條。每一版有自己的錨點（`#v3.2.0`），首頁和 app 都可以直接連過來。
 
+### 4.5 5.5.0 補進首頁、Windows 頁的內容
+
+只寫使用者看得到的樣子；拾音雲端還沒開放，官網不提。中、英、日三份一起改。
+
+- 「開會時，邊錄邊看逐字稿」：錄音中截圖（⇧⌘S、在其他 app ⌃⌥⌘S；Windows Ctrl+Shift+S、Ctrl+Alt+Shift+S）會夾進逐字稿；用喇叭開會或會議軟體靜音時只暫停拾音的麥克風（⌃⌥⌘M；Windows Ctrl+Alt+Shift+M），逐字稿標出暫停的時段。Mac 首頁再加：外語會議用逐字稿上方的「翻譯」選單翻成中文（三種顯示方式）、浮動的字幕視窗（⌃⌥⌘T，全螢幕開會也看得到、分享畫面時別人看不到）。Windows 沒有翻譯、字幕，Windows 頁不寫。
+- 「停止後，在 Mac 上正式轉錄」：用喇叭開會時轉錄前先扣掉回音；詞彙表在側欄的「詞彙」，一個框找詞也加詞、可以分群組，轉錄時先放跟這場有關的詞。
+- 「整理成會議紀錄」：提問的回答先給結論、再條列重點和出處，點出處跳到那一刻；問「上週」「這個月」照日期找。Mac 首頁多一句：外語會議的逐字稿可以翻成中文，匯出時附上翻譯。
+- 隱私的企業伺服器那一段：加分享（R125.8：你分享的會議存在公司的伺服器，直到你停止分享或到期；同事分享的網址可以「從連結匯入」）。另外寫「用 email 寄出」不經過任何伺服器。
+- 功能清單（結構化資料）：翻譯那一條改成包含浮動字幕；加「分享會議：透過公司的伺服器或用 email 寄出」。
+
+### 4.6 電腦上左右交錯（2026-11-30 使用者：「在電腦上可以切左右」，選了左右交錯分欄）
+
+- 寬度 960 以上（電腦），頁首、各段的外框最寬 1280：
+  - 功能的每一段（開會時…、停止後…、整理成…、資料夾）左右交錯：第一段字在左、截圖在右，下一段對調，依序交替。字那一欄 2、截圖 3，上下置中。標題 30 px，中文只在標點、空白斷行（`word-break: keep-all`，不會斷成「不／確定」），日文用片語斷行（`auto-phrase`）。
+  - 隱私：左邊說明，右邊「留在你的 Mac」「送到你選的整理工具」兩張淡灰卡（鎖、送出的圖示）。
+  - 下載：左邊需求表和下載按鈕，右邊第一次打開的步驟和示範；Windows 版的卡片、點星和贊助跨兩欄放在下面。這兩段右欄靠上。
+  - 最近更新（寬 3）和常見問題（寬 2）並排；更多說明的清單排兩欄。影片照舊置中。
+- 寬度 1220 以上，首屏也左右兩欄：左邊 420 px 放圖示、標題、說明、下載和點星、下載次數、看影片（靠左對齊，說明不手動換行）；右邊是重刻的拾音視窗（§10，照右欄的寬度縮放，示範沒有左右內距）和下面的段落按鈕、說明。1220 以下右欄會窄到示範切成手機的平移模式，所以照舊上下排。英文、日文的下載和點星兩顆按鈕放不進一排，點星排第二排。
+- 寬度 960 以下（平板、手機）照舊一欄，字在上、截圖在下，順序跟以前一樣。
+- 沒有 JavaScript 也照樣是左右排（純 CSS grid）。
+
+### 4.7 動畫（TypeScript，2026-11-30 使用者：「可以用 typescript 做動畫」，選了細緻、點到為止）
+
+- 捲到才出現：功能的每一段、隱私、下載、常見問題，進到畫面時淡入、往上移 16 px（0.6 秒）；截圖比字晚 0.1 秒、從旁邊（截圖在右就從右、在左就從左）滑進 24 px。只做一次。
+- 首屏：標題、說明、按鈕依序淡入；拾音視窗從下方浮上來、稍微放大到原本的大小。
+- 數字：下載次數、點星數進到畫面時從 0 跑到實際的數字（1 秒，先快後慢）。
+- 數字跑的時候先用最後的數字量好寬度固定住，按鈕不會變寬變窄。
+- 截圖滑過時稍微浮起（陰影加深、往上 2 px）。
+- 系統打開「減少動態效果」時都不動、直接顯示。沒有 JavaScript 時內容照樣都看得到（要動的元素由腳本先藏起來再顯示，不是 CSS 先藏）。
+
+### 4.9 右邊的進度條（2026-11-30 使用者：「右邊可以有一個直 bar 可以看進度」）
+
+- 首頁、Windows 頁、企業版的右邊固定一條直線，每一段（首屏和每個 h2 的段落）一個點，平均分布；捲到哪裡就填到哪裡（段落和段落之間照捲動的比例填），已經過的點實心、目前這一段的點大一點。
+- 滑過整條（或用 Tab 移到上面）時，每個點左邊列出那一段的標題，目前這一段粗體；點了捲到那一段（減少動態效果時直接跳過去）。
+- 只在寬 1360 以上（內容的外框 1280 兩邊留得下這條線）、有滑鼠的電腦上出現；手機、平板、沒有 JavaScript 時沒有。顏色只用線和灰字（不用青瓷），不搶內容。
+- 做法在 `motion.ts`：讀頁面上的標題產生，不用每頁寫；高度最多畫面的 56%。
+
+### 4.10 字少、動畫多（2026-11-30 使用者：「字太多，更多的應該要是動畫，字的部分挑重點講」「介紹功能可以用超連結方式，然後做一個像是 wiki 文件」）
+
+- 功能的每一段（首頁、Windows 頁的開會時、轉錄、整理、資料夾，和隱私）只留：標題、一句話（`short`）、三個短短的重點（`points`，每個一行以內）、一個連到指南那一頁的連結（「了解錄音的細節 →」這類，`docs` 是指南的 slug，§19）。原本的長段落搬進指南，首頁不再放。
+- 企業版的功能段落一樣精簡成一句話＋重點，連到指南的 `account`。
+- 右邊的截圖換成重刻的小動畫（`site/src/scenes.mjs` 的 HTML、`scenes.css`，播放在 `motion.ts`）：
+  - 開會時：錄音中的計時、兩個音量條跳動，即時逐字稿一個字一個字出現（先灰色暫定、再定稿），翻譯淡入接在原文下面，按「標記重點」閃一下。
+  - 停止後轉錄：轉錄進度條跑完，即時逐字稿換成正式的逐字稿、每一句前面出現說話者（自動帶入的名字標「自動」），詞彙表的詞（產品名）亮一下。
+  - 整理：摘要、決議、待辦一條一條長出來；跳出待確認的一題，選了答案後待辦的期限改掉、閃一下；最後問一句、回答附時間點。
+  - 資料夾：側欄的幾場會議，游標把一場拖進資料夾，資料夾打開、數字加一；另一場依條件（標題有「週會」）自動跑進去。
+  - 會議內容沿用首屏示範的那一場（`demo-content.mjs`），三種語言；跟著深淺色換；不放作業系統的視窗框（Mac、Windows 頁共用）。
+  - 捲到畫面裡才播，8～12 秒一輪，播完停在最後一格，右下角一個小小的「重播」；滑過不影響。減少動態效果、沒有 JavaScript 時直接顯示最後一格（HTML 的預設就是最後一格，腳本先倒回開頭再播）。
+
+### 4.11 下載區直接給兩個（2026-11-30 使用者：「這裡我建議直接給他兩個，避免他不知道 Windows 可以下載」）
+
+- 首頁、Windows 頁的「下載」最上面兩張平台卡片並排（手機上下排）：圖示、平台名稱、版本、系統需求一行、一顆下載按鈕（Mac 直接下載 DMG，Windows 直接下載 x64 安裝檔），下面的小連結：Mac 卡是「這一版改了什麼」（在 Windows 頁是連到首頁的需求和安裝步驟），Windows 卡是 ARM 版的下載和「系統需求和安裝步驟」（在 Windows 頁是 GitHub 上的版本說明）。這一頁的平台放前面。
+- 卡片下面是這一頁平台的需求表（小標題「Mac 版」「Windows 版」）和第一次打開的步驟、示範；原本放在下載區底下的 Windows 卡片拿掉。
+
+### 4.12 像成熟產品的官網（2026-11-30 使用者：「如果我想讓它更像成熟產品的官網呢？」，選了版面和品牌感、多欄頁尾＋隱私權政策和使用條款、方案頁，加上頂部公告列、首屏自動判斷平台、使用情境分頁）
+
+- 頁首：固定在上方，捲動後半透明（`backdrop-filter`）加一條細線；導覽：功能、指南、企業版、方案、版本說明，右邊語言選單和一顆「下載」按鈕（到首頁的下載區）。「隱私」「Windows」移到頁尾（下載區已經有 Windows 的卡片）。手機只留語言和下載按鈕。
+- 頂部公告列：頁首上面一細條，「拾音 5.5.0：<Release 標題冒號後面那段> →」連到版本說明的那一版；跟著最新的 Mac Release 自動換，不用手動改。可以關掉（記在 localStorage，換了版本再出現；沒有 JavaScript 時一直顯示）。
+- 首屏：H1 保留「Mac 上的會議紀錄 app」（§14.3），縮成標題上方的一行小字（青瓷色、粗體）；下面一句大標題「專心開會，紀錄交給拾音。」（英文 Focus on the meeting. Shiyin takes the notes.、日文 会議に集中。議事録は拾音に。），再下面原本的說明。
+- 首屏自動判斷平台（`platform.js`）：首頁用 Windows 的訪客，首屏的主要按鈕換成「下載 Windows 版 X.Y.Z」（連到 Windows 頁的下載區，那裡有 Windows 的需求和 SmartScreen 的步驟），小字換成 Windows 的需求，「也有 Windows 版」換成「也有 Mac 版」；Windows 頁用 Mac 的訪客反過來。元素上寫 `data-alt-when`、`data-alt-text`、`data-alt-href`；沒有 JavaScript、判斷不出來時照原本的。原本那行「你用的是 Windows」的提示拿掉。
+- 段落節奏：功能段落的標題上面一個小標籤（錄音、轉錄、整理、資料夾、隱私、下載…，青瓷色、小字粗體）；段落之間交替白底和淡灰底的整條色帶（深色模式同理），色帶裡的動畫面板換成白底，跟色帶分得開。
+- 數據列：首屏和影片之間一排四格：下載次數、GitHub 星星、5 種會議語言、100% 在你的電腦上轉錄（數字從 0 跑上來，§4.7）；首屏原本那行「已下載 N 次」拿掉。
+- 功能總覽：四大功能後面一段「還有這些」，一格一格的小卡（單色圖示、名稱、一句話），點了到指南那一頁：說話者辨識、詞彙表、即時翻譯和字幕、問會議、匯出、分享、錄音島、讓 AI 工具讀取會議、Windows 版。
+- 使用情境分頁：「不只一般會議」一段，四個分頁（一對一、客戶訪談、課堂／演講、腦力激盪，照 app 的範本），點了換成那種範本整理出來的紀錄範例；用 radio 做，不用 JavaScript（`site/src/usecases.mjs`、`usecases.css`）。
+- 方案頁（`/pricing/`，三種語言）：個人版「免費」（全部功能，用自己的 Claude、ChatGPT、Gemini 或 API 整理）和企業版「寫信洽詢」（多了公司的伺服器、分享、公司詞彙表、公司帳號登入、管理後台）兩欄，下面一張功能對照表和幾題常見問題；不寫價格（之後要收費時加一欄）。`site/src/pricing.mjs`。
+- 頁尾：四欄（產品：功能、下載、Windows 版、企業版、方案、版本說明；資源：指南、教學文章、GitHub、回報問題；關於：隱私權政策、使用條款、授權（AGPL-3.0）、贊助、聯絡信箱；語言），最下面一行「© 2026 拾音 Shiyin」和個人開源專案的說明。
+- 隱私權政策（`/privacy/`）、使用條款（`/terms/`）：三種語言，照 app 和網站實際的做法寫（`site/src/legal.mjs`）；條款是草稿，法律用語由使用者確認。
+
+### 4.8 企業版的分頁（2026-11-30 使用者：「加上企業版專屬分頁」，選了中英日都做、寫信聯絡）
+
+見 §18。
+
 ## 6. 技術
 
 - **不用框架，一支沒有相依套件的 Node 程式**（`site/build.mjs`，只用 Node 內建功能）產生靜態網頁到 `site/dist/`。專案放在有 iCloud 同步的桌面，不要帶進 `node_modules`。
-  - 本機需要 Node 20 以上；CI 用 GitHub 的 ubuntu 機器內建的 Node。
+  - 本機需要 Node 22.13 以上（`node:module` 的 `stripTypeScriptTypes` 把動畫的 TypeScript 轉成 JavaScript，不用裝 TypeScript）；CI 用 `actions/setup-node` 指定 Node 24。
 - 檔案：
   - `site/src/content.mjs`：中文、英文、日文三種語言的文字（首頁、版本說明、Windows 版的頁面、指南的共用文字）
   - `site/src/guides.mjs`：指南的內容（§14.2）
@@ -136,11 +208,13 @@
   - `site/src/style.css`：建置時直接寫進每一頁（少一個請求）
   - `site/src/demo-content.mjs`、`demo-markup.mjs`、`demo.css`、`demo.js`：首屏示範的文字、HTML、樣式、播放（§10）
   - `site/src/platform.js`：用 Windows 的訪客提示（§16.2）
+  - `site/src/motion.ts`：動畫（§4.7），建置時用 `stripTypeScriptTypes` 轉成 `/motion.js`（只拿掉型別，不轉語法，所以只寫瀏覽器都支援的語法、不用 enum、namespace 這類要轉譯的 TypeScript 功能）
+  - `site/src/enterprise.mjs`：企業版分頁的文字和 HTML（§18）
   - `site/public/`：圖示、分享預覽圖、截圖的 AVIF、介紹影片（`videos/`，§15）、`_headers`、Search Console 的驗證檔，原樣複製
   - `site/serve.mjs`：本機預覽，會照 `_redirects` 轉址、找不到時回 404 頁
   - `site/indexnow.mjs`：部署後把 sitemap 的網址送給 IndexNow（§14.1）
   - `site/make-images.sh`：把 `docs/images` 的截圖轉成 AVIF（macOS 的 `sips`）、產生 favicon、用 `site/og.html` 截分享預覽圖，截圖或圖示更新時跑一次
-- 截圖：只有一份來源，是 README 用的 `docs/images`（英文版用 `docs/images/en`）。建置時複製 PNG 當備援；網頁優先用 AVIF（1920 和 960 寬兩種，品質 60，大小約原本的四分之一，文字看不出差別）。缺 AVIF 時建置失敗，提醒先跑 `make-images.sh`。
+- 截圖：只有一份來源，是 README 用的 `docs/images`（英文版用 `docs/images/en`）。建置時複製 PNG 當備援；網頁優先用 AVIF（原尺寸和 960 寬兩種，品質 60，大小約原本的四分之一，文字看不出差別）；Mac 的截圖淺色、深色各一張（`<name>.png`、`<name>-dark.png`），網頁依訪客的系統用 `prefers-color-scheme` 選（§16.5）。缺 AVIF 時建置失敗，提醒先跑 `make-images.sh`。
 - 網址（英文、日文在前面加 `/en`、`/ja`）：
   - 頁面：`/`、`/changelog/`、`/windows/`（有 Windows 版才有）、`/guides/`、`/guides/<slug>/`（只有寫了的語言）、404 頁（`/404.html`）
   - 轉址（`_redirects`）：`/download`（最新的 DMG）、`/download/windows`、`/download/windows-arm64`（最新的 Windows 安裝檔），三種語言都有
@@ -148,7 +222,7 @@
 - 日文版：介面名稱照 app 的英文寫（「Record」「To confirm」），常見問題和下載區寫清楚 app 只有英文、繁體中文介面；截圖用英文版的；字體改用 Hiragino Sans（`:lang(ja)`），不然漢字會用蘋方的中文字形。
 - SEO：每頁的標題和說明、canonical、`hreflang`（三種語言互相指向，x-default 指中文）、`sitemap.xml`、分享預覽（Open Graph、1200×630 的圖）。網站網址從環境變數 `SITE_URL` 讀，預設 `https://shiyin.weibuilds.com`。
 - Google Search Console：用 HTML 檔驗證網站擁有權，驗證通過後也要一直留著，刪掉會失去驗證。檔名要多一個 `.html`（`site/public/google<代碼>.html.html`）：Cloudflare Pages 會把 `.html` 結尾的網址 308 轉址到沒有副檔名的網址，而且不能關；多一個副檔名，`/google<代碼>.html` 才會直接回 200。sitemap 在 Search Console 送出 `/sitemap.xml`。
-- `_headers`：`nosniff`、Referrer-Policy、CSP（script 只允許自己網站的檔案，也就是 `/demo.js`、`/platform.js`；不允許 inline script）、圖片快取一天。
+- `_headers`：`nosniff`、Referrer-Policy、CSP（script 只允許自己網站的檔案，也就是 `/demo.js`、`/platform.js`、`/motion.js`；不允許 inline script）、圖片快取一天。
 
 ### 6.1 第一次打開被擋的示範
 
@@ -256,7 +330,7 @@ app 加了在主視窗看得到的功能時，示範也要補上，不然官網�
 | 段落 | 畫面上發生的事 | 下面的說明（中文版） |
 |---|---|---|
 | 錄音 | 游標按「錄音」；即時逐字稿一個字一個字出現，先是灰色的暫定文字，確定時會改字（「定按」→「定案」、「十月一號」→「10 月 1 號」）；麥克風、電腦聲音兩個音量表依誰在說話跳動；在「我的筆記」打一行，自動加上時間；按「標記重點」跳出提示；按「停止並轉錄」 | 按「錄音」就開始。逐字稿邊講邊出現，Zoom、Meet 裡對方的聲音也錄得到；筆記每換一行，會自動記下當時的錄音時間。 |
-| 草稿 | 提示列「準備轉錄…」→「轉錄中 N%」，側邊欄也顯示進度；轉錄還在跑，標題就換成會議名稱，出現「草稿：用錄音中的即時逐字稿整理的…」提示、播放列，摘要、決議、待辦一條條出現 | 停止後，馬上用錄音中的即時逐字稿整理出草稿：摘要、決議和待辦。整理用你選的 Claude、ChatGPT 或 Gemini，送出去的只有文字。 |
+| 草稿 | 提示列「準備轉錄…」→「轉錄中 N%」，側邊欄也顯示進度；轉錄還在跑，標題就換成會議名稱，出現「草稿：用錄音中的即時逐字稿整理的…」提示、播放列，摘要、決議、待辦一條條出現 | 停止後，馬上用錄音中的即時逐字稿整理出草稿：摘要、決議和待辦。整理用你選的 Claude、ChatGPT 或 Gemini，錄音檔不會送出去。 |
 | 正式版 | 轉錄跑到 100%→「辨識說話者…」，資訊列出現說話者（「怡君」後面標「自動」）→「正在用 Claude 整理會議紀錄…」→草稿提示消失，會議紀錄換成正式版→「正在用 Claude 猜說話者的名字…」→「從對話內容猜到 1 位說話者的名字」，按「查看」，彈出視窗寫「說話者 2 → 家豪」和根據（00:24），按「套用」 | 同時在這台 Mac 上用 Breeze ASR 25 重新轉錄、分出說話者，好了自動換成正式版，錄音不會上傳。認得的聲音自動帶入名字，其他人從對話內容猜，你按「套用」才改。 |
 | 待確認 | 游標點紀錄頂部的「還有 2 題待確認」展開（4.1 起沒有待確認分頁，M§33.1），第 1 題「下週三是 10/21 還是 10/28」回答 10/28，第 2 題略過，按鈕變成「送出 1 題回答、略過 1 題」；送出後條消失，期限改成 2026-10-28 並閃一下 | 沒把握的人名、日期會先問你。回答完，再依你的答案修正會議紀錄。 |
 | 提問 | 切到「提問」，輸入「包裝設計誰負責？什麼時候要給？」按「提問」→「正在用 Claude 回答…」→回答附上 `00:09` 和原話；點 `00:09`，播放列跳過去開始播；切到逐字稿，正在播的那段反白；暫停 | 對這場會議直接提問，回答附上時間點。點一下就從那裡播，逐字稿會標出正在播的那一段。 |
@@ -385,7 +459,7 @@ Ko-fi：`https://ko-fi.com/weiwei_chang`（PayPal 收款；GitHub Sponsors 沒�
 
 不做：awesome-selfhosted（只收網路服務）、Homebrew 官方 cask（要公證）、買連結、灌評論、用多個帳號推薦。
 
-已經做了的：GitHub repo 的說明和 20 個 topics（local-first、offline、meeting-transcription、granola-alternative、otter-alternative…）；英文 README 放在 `.github/README.md`，GitHub 首頁顯示英文（open-source-mac-os-apps 這類清單不收 README 不是英文的專案），中文的在根目錄的 `README.md`，兩份要一起改。awesome-mac 收錄在 Audio Record and Process（jaywcjlove/awesome-mac#3711，2026-10-22 合併）。
+已經做了的：GitHub repo 的說明和 20 個 topics（local-first、offline、meeting-transcription、granola-alternative、otter-alternative…）；英文 README 放在 `.github/README.md`，GitHub 首頁顯示英文（open-source-mac-os-apps 這類清單不收 README 不是英文的專案），中文的在根目錄的 `README.md`，兩份要一起改。awesome-mac 收錄在 Audio Record and Process（jaywcjlove/awesome-mac#3711，2026-10-22 合併）。中英文 README 的「開發筆記」連到作者部落格 weibuilds.com 上拾音的技術文章（2026-11-27）。
 
 ### 14.5 量成效
 
@@ -468,9 +542,7 @@ Windows 使用者最容易卡住的是第一次執行時的 SmartScreen（拾音
 - 紀錄：點「紀錄」分頁讓焦點離開搜尋框（Lumio 那場，英文是 Kickoff 那場）；逐字稿：點 00:24（英文 00:22）那一段的時間，**再點一次「逐字稿」分頁**讓「從 00:24 開始播放」的提示框消失（只把滑鼠移開，提示框會留著）；錄音：`record-sim` 用 Lumio 的錄音（英文用定價那場），筆記用 UI Automation 填兩行，再點側欄讓筆記框沒有焦點，約 30 秒時截（4.1 的錄音畫面沒改，錄音的截圖沿用）。點擊用虛擬機裡的滑鼠（只送進虛擬機）。紀錄的播放位置 `seek 27.5`（英文 125），讓議題帶中間的一段亮起來（4.6）。
 - 心智圖（4.6）：`notesview mindmap`，`dpi.ps1 125`、`snapwin.ps1 place … -Width 1340 -Height 780`（125% 時視窗最高約 780），中文 `select 3`、英文 `select 2`，`seek 100`；點「心智圖」（英文 Mind map）讓焦點離開搜尋框，`ps/wheel.ps1 1620 450 -6 1722 600` 捲到底（整張圖露出來，滑鼠移到視窗外，捲軸和提示框才會收起來），截完 `dpi.ps1 150` 或 100。裁切：`python3 scripts/windows/vm/crop-shot.py <截圖> <輸出> 1.25`（150% 的不用給縮放；會自動湊成偶數、四角透明）。拍完把兩個示範資料夾的 `notesView` 改回 list。
 - 解析度（2026-11-17 起）：UTM 的視窗變小後虛擬機只有 1280×908，150% 放不下，拍之前 `display.ps1 set 1920 1200`（第一次有時會被釘回 908 高，再設一次並確認）；150% 時工作區底在 1128、125% 在 1140。拍完改回：先 `set 1280 1024` 才會變回 1280×908（直接 `set 1280 908` 回 -1）。（以前桌面是 1728×1044，`-Top 6` 整個在工作列上面。）OneDrive 的「開啟 Windows 備份」提示框會蓋在右下角、被截進去：`Stop-Process -Name OneDrive`，並把 `HKCU\…\Run` 的 OneDrive 拿掉（2026-10-25 已拿掉）。
-- Mac 的截圖（`docs/images/`、`docs/images/en/`，1920×1344）：DEBUG 版用示範資料的複本啟動（中文的要把 12、14 兩場連同 segments、speakers 等有 meeting_id 的資料表一起刪掉，不然 FOREIGN KEY 開不了資料庫），`shiyinctl windowsize 960 672` 把視窗調成截圖的大小（視窗在別的桌面時 AX 改不了），`screencapture -x -o -l <視窗編號>` 在別的桌面也截得到（視窗編號用 CGWindowList 依 pid 找，標題是會議名稱）；系統要先在深色模式。紀錄：`select 2`、`tab summary`、`seek 27.5`（英文 125）；逐字稿：`select 3`（英文 1）、`tab transcript`、`seek 24.5`（英文 23.5，讓 00:24／00:22 那一段反白）。接了滑鼠時系統會一直顯示捲軸：啟動參數加 `-AppleShowScrollBars WhenScrolling`（只對這次執行）。心智圖（4.6）：`notesview mindmap`，`togglesidebar hide` 收起側欄（`togglesidebar show` 打開；**不要用 `clickat` 點工具列**，座標偏一點就按到錄音，曾經真的開始錄麥克風），中文 `select 3`、英文 `select 2`，`livescroll 1` 捲到底讓整張圖露出來，`seek 100`；拍完 `notesview list`、打開側欄，共用設定的視窗大小、側欄照拍之前的還原。
-- 5.0 的截圖（資料夾）：示範資料用 `ShiyinDemo/home`、`ShiyinDemoEN/home` 的複本（`…/shoot`），套 `scripts/dev/site-shots/organize-zh.sql`、`organize-en.sql`：原本三場分進資料夾，另外加七場（四場在資料夾、三場在「其他會議」），加的那幾場清掉待確認。紀錄、逐字稿那場所在的資料夾展開、那場被選到（側欄有資料夾和「其他會議」）。啟動後先 `closewindow onboarding`、`windowlevel main desktop`、`floatothers off`、`appearance dark`、`windowsize 960 672`；錄音的截圖用 `fakemic "MacBook Pro Microphone" 0` 把麥克風名稱換成一般的（只在記憶體）。
-- organize（資料夾）：展開「Lumio 新品上市」（英文 Remote control project），選紀錄那場、`seek 27.5`（英文 125）；在「其他會議」最上面那場 `mouseat rightq <x> <y> <主視窗> app` 打開右鍵選單，`keyat down`、`down`、`right`、`down`、`down` 打開「移到資料夾」的子選單、反白其中一個資料夾。選單是另一個視窗（`state` 的 `floatingMenuWindow`），主視窗、選單各截一張，照 CGWindowList 的位置（點 ×2）把選單疊到主視窗上；存成 RGBA，四角保持透明。截完 `floatclose`。
+- Mac 的截圖：見 §16.5（2026-11-29 起淺色、深色各一套，新的示範會議）。
 - 截完檢查每張的透明度：視窗剛出現、切換時有淡入，太早截會截到半透明（幾乎全白）的畫面（中間的像素 alpha 要是 255）。
 - 5.0 的 Windows 截圖（跟上面不一樣的地方）：
   - 資料：Mac 拍攝用的複本（`ShiyinDemo/shoot`、`ShiyinDemoEN/shoot`）`sqlite3 .backup` 加 `audio/` 放進 `C:\ShiyinShoot`、`C:\ShiyinShootEN`（模型硬連結），Windows 版直接開得起來；拍完刪掉。
@@ -482,14 +554,58 @@ Windows 使用者最容易卡住的是第一次執行時的 SmartScreen（拾音
   - organize：`ps/org.ps1` 一次做完（用虛擬機的滑鼠右鍵點那一列、慢慢滑到「移到資料夾」、等 1.5 秒子選單展開、先水平滑進子選單再滑到那一項、同一個程序裡截主視窗）。視窗放 `-Top 168`（底邊貼齊工作區），WinUI 才會把子選單往上推進視窗裡；`-Top 6` 時子選單超出視窗底約 80 px。
   - `insession.sh` 用 here-string 包內容，腳本裡有 `'@`（Add-Type）時要寫成檔案再呼叫。
 
+### 16.5 Mac 的截圖（2026-11-29 起）
+
+使用者覺得官網的截圖比較亂：原本的截圖是 960×672 的小視窗（字相對視窗大、擠）、只有深色、中文版的逐字稿是英文的 AMI 會議、說話者叫「說話者 1」、紀錄那場只有 1 分鐘。改成：
+
+- **大小**：視窗 1200×780（`windowsize 1200 780`），截出來 2400×1560。官網最多顯示 960 寬，再大字會小到看不清楚（1280 寬時網頁上的字約 10 px）。
+- **淺色、深色各一套**：`docs/images/<name>.png` 是淺色、`<name>-dark.png` 是深色（英文在 `docs/images/en/`）。官網的 `<picture>` 先放 `media="(prefers-color-scheme: dark)"` 的深色來源，再放淺色；README 也用 `<picture>`。Windows 的截圖照舊只有深色。分享預覽圖（`site/og.html`）用 Mac 的深色那張，跟 Windows 的深色截圖放在一起。
+- **示範會議**：`scripts/dev/site-shots/make-demo-zh.py`、`make-demo-en.py` 產生 fixtures 格式的 JSON（`python3 -I make-demo-zh.py demo-zh.json`）：虛構的「Lumio 秋季新品上市規劃會議」（英文 Lumio Fall Launch Planning），四個人都有名字（林佳怡、陳志明、王建宏、張雅婷；Emma Lin、Daniel Chen、Kevin Wang、Grace Chang），約 18／14 分鐘、65 段逐字稿、五個議題，中文版中文夾英文（Instagram、KOL、Oatly、PayLink、POS、Uber Eats…）；紀錄照 app 的格式寫好（摘要、決議、待辦、未決問題、議題、每個人的重點、兩題待確認）。另外九場只有標題和兩句的會議，分進「Lumio 新品上市」「客戶訪談」「設計評審」三個資料夾和「其他會議」。舊的 `organize-*.sql`（資料夾還是名字的時候）拿掉。
+- **資料夾**：`~/Library/Caches/ShiyinDemo2/home`（中文）、`ShiyinDemo2EN/home`（英文），`models` 連到正式的資料夾。DEBUG 版用這個 `SHIYIN_HOME` 開（英文加 `-AppleLanguages "(en)" -defaultMeetingLanguage en`，共用設定的預設會議語言是中文時錄音會先當中文），`seedfixtures <demo.json>`；主角會議的錄音放一段同長度的靜音 `audio/1.m4a`（只為了播放條、時間點能點）。
+- **拍法**（每張淺色、深色各拍一次，`appearance light|dark`）：`closewindow onboarding`、`windowlevel main desktop`、`floatothers off`、`windowsize 1200 780`、`sidebarexpand folderid:1 on`、選主角會議。
+  - 紀錄：`tab summary`、`seekitem <決議第 3 條的秒數> decisions:2`（那一條亮起來、播放條停在同一個時間）。
+  - 逐字稿：`tab transcript`、`seek 60.5`（中文；英文 48.5），正在播放的那段在畫面裡。
+  - 心智圖：`notesview mindmap`、`togglesidebar hide`、`seek 100`、`livescroll 1`；英文的圖比較高，先 `mindmapzoom 0.6`（DEBUG 指令，等於按縮放）再切一次顯示方式。拍完 `mindmapzoom off`、`notesview list`、`togglesidebar show`。
+  - 資料夾：在「其他會議」第一場 `mouseat rightq 130 471 main app`，`keyat down` 四次、`right`、`down` 兩次，主視窗和選單各截一張，照 CGWindowList 的位置（點 ×2）疊起來。
+  - 錄音：`fakemic "MacBook Pro 麥克風" 0`（英文 `MacBook Pro Mic`），`record-sim` 中文用舊示範資料的 Lumio 錄音、英文用 AMI 的定價片段（ES2004a），開始後改會議名稱（「Lumio 新品週會」「Pricing check-in」）、`usernotes` 填兩行，約 45 秒時截；停止後 `purge` 那場。
+- 出處：中文版的截圖全是虛構的示範會議，不寫 AMI；英文、日文版的錄音畫面是 AMI 的片段，出處寫在錄音那張下面。
+- 拍完照 §6 跑 `site/make-images.sh`（AVIF、分享預覽圖），共用設定照拍之前的還原（`notesView`、側欄展開、視窗位置）。
+
 ## 17. 企業版的洽詢
 
 信箱 `shiyin@weibuilds.com`：Cloudflare Email Routing 轉到作者的 Gmail，不公開作者自己的信箱（`site/src/content.mjs` 的 `CONTACT`）。
 
 | 位置 | 內容 |
 |---|---|
-| Mac 首頁、Windows 頁的隱私區塊 | 企業伺服器那一段後面加一句「想在公司導入、架自己的企業伺服器，寫信到…」（英文、日文同義），信箱是 `mailto:` 連結 |
+| Mac 首頁、Windows 頁的隱私區塊 | 企業伺服器那一段後面加一句「想在公司導入、架自己的企業伺服器，看企業版的說明，或寫信到…」（英文、日文同義），「企業版的說明」連到 §18 的分頁，信箱是 `mailto:` 連結 |
 | README 的「企業伺服器」 | 最後加同一句 |
 
 - 不寫價格、方案、「聯絡業務」這類字，語氣跟贊助一樣是順帶一提
 - 不做表單：官網沒有後端，也不收訪客的資料
+
+## 18. 企業版的分頁（`/enterprise/`、`/en/enterprise/`、`/ja/enterprise/`）
+
+- 導覽列多一個「企業版」（英文 Enterprise、日文 企業向け），在「Windows」後面；頁尾也放。首頁隱私區塊企業伺服器那一段的「想在公司導入…」連到這一頁（信箱照舊在這一頁）。
+- 內容（只寫公司自己架的伺服器，不提拾音雲端；不寫價格、方案、「聯絡業務」；不放任何一家公司的資料）：
+  1. 首屏：標題（例如「讓整間公司用拾音，會議資料不出公司」）、一句說明、按鈕「寫信洽詢」（`mailto:`）。
+  2. 左右交錯的幾段（同 §4.6 的版面，截圖可以先用示意的圖，之後再換真的後台截圖）：資料留在公司（自己的伺服器、顯示卡轉錄、整理用公司接的模型）；同事之間分享會議（網頁版、通知信、期限、誰打得開、存取紀錄）；公司詞彙表（員工的拾音自動帶入）；用公司帳號登入（Google Workspace）；管理後台（員工、邀請、用量、稽核紀錄）；Mac、Windows 都能用、員工照常用拾音。
+  3. 怎麼導入：三步（寫信 → 在公司的主機裝伺服器（Docker、安裝說明）→ 員工在拾音的「設定 → 帳號」或第一次打開時登入）。
+  4. 常見問題：要什麼主機、沒有顯示卡可以嗎、資料會不會送到拾音、跟免費版的差別、可以先試用嗎。
+  5. 最後一段再放一次「寫信洽詢」和信箱。
+- 功能照私人伺服器專案的公司版寫（`docs/requirements.md` 的 SR*），只寫已經做好的；還沒做的（密碼連結、只能看、Microsoft 365 登入）不寫。
+- SEO：自己的標題、說明、canonical、hreflang、sitemap。
+- 做法：`site/src/enterprise.mjs` 放三種語言的文字和頁面主體（`enterpriseBody`），`pages.mjs` 的 `enterprisePage` 用共同的頁首頁尾包起來；版面用首頁同一套左右交錯（首屏是 `split-hero`，第一段功能圖在左，之後交替）。示意圖是 inline SVG，只用網站的顏色變數，淺色、深色自動跟著換，之後換成真的後台截圖時把 `split-media` 裡的 SVG 換成圖片。內容改了要改 `enterpriseUpdated`（sitemap、結構化資料的日期）。
+
+## 19. 指南做成說明文件（`/guides/`、`/en/guides/`；2026-11-30 使用者：「做一個像是 wiki 文件」「指南就可以做成文件，裡面可以寫各種詳細功能細節」「指南部分 UIUX 重新規劃，左邊有框線框起來，且分主題」，選了「主題→小頁，拆成短頁」）
+
+- 導覽列照舊叫「指南」。指南照主題分，每個主題一個總覽頁（`/guides/<主題>/`：圖示、名稱、一句話、每個小頁一張卡片），底下是一頁講一件事的小頁（`/guides/<主題>/<小頁>/`）；原本的教學文章網址不變（`/guides/<slug>/`）。
+- 主題（id）：開始使用（`getting-started`）、錄音（`recording`）、轉錄（`transcription`）、會議紀錄（`notes`，含提問）、整理和分享（`organize`，含匯出、分享、email、MCP）、公司和帳號（`account`）、隱私和資料（`privacy`）、參考（`reference`：快捷鍵、Windows 版、Windows 版不同的地方、常見問題）、教學文章。首頁、Windows 頁、企業版的「了解細節」連到 recording、transcription、notes、organize、privacy、account 的總覽。
+- 版面：
+  - 電腦上左邊一個有框線的面板（1px 線、圓角 14），跟著捲動、太高時自己捲；最上面「搜尋指南」，下面每個主題一個 `<details>`（單色細線圖示、名稱是總覽的連結、右邊小箭頭），目前這頁所在的主題預設打開；目前這頁淡底、左邊一條青瓷線。
+  - 中間內容最寬 720：麵包屑「指南 › 主題 › 小頁」、h1、一句話（小頁的 `desc`）、最後更新、內容；小頁只有一段時沒有 h2，好幾段時每段一個有錨點的 h2，寬度 1240 以上右邊列出「這一頁」。下面「上一頁／下一頁」照面板的順序（主題的總覽、它的小頁，最後教學文章），跨主題連續。
+  - 指南首頁：上面大的搜尋框（面板裡就不放），下面每個主題一張卡片（圖示、名稱、一句話、前四個小頁、「全部 N 頁」）。
+  - 手機：面板收成內容上面的下拉（`<details>`，不用 JavaScript），搜尋框在裡面。
+- 搜尋（`site/src/docs-search.ts`，建置時用 `stripTypeScriptTypes` 轉成 `/docs-search.js`）：索引寫在每一頁的 `<script type="application/json" id="docs-index">`（CSP 不允許另外抓檔案）：每一頁的標題、主題、一句話、小標題、內文。每個詞都要出現，標題最重要，再來小標題、一句話、內文；最多八筆，打的詞標出來，對到小標題時連到那一段。↑↓ 選、Enter 或點了過去、Esc 清掉；打了字時面板只列結果。沒有 JavaScript 時搜尋框藏著。
+- 內容：`site/src/docs.mjs` 的 `DOCS` 是段落的材料（照 5.5.0 已經發布的功能寫，README、app 的使用說明、規格；還沒上線的拾音雲端不寫），`TOPICS` 是主題和小頁：每個小頁用 `from` 指定拿哪幾段、寫一句話的 `desc`（好幾段併一頁時另外寫 `h1`）。段落裡「`../舊的頁/#段落`」的連結產生時換成新的網址。Mac 為主，Windows 不同的地方各頁用灰色的「Windows」標出來，另外集中在參考的兩頁。錄音截圖的 AMI 出處跟著截圖。
+- 語言：主題、小頁有中文、英文；日文版的指南首頁、面板列出日文的教學文章，主題、小頁連到英文（標「English」），日文之後再補。教學文章照舊只有寫了的語言。
+- 樣式只寫進指南的頁面（`site/src/docs.css`）；sitemap、`llms.txt`（英文的主題和小頁）列出每一頁；結構化資料：小頁 `TechArticle`、總覽 `CollectionPage`，麵包屑到主題、小頁。頁面標題「小頁｜主題｜拾音指南」（英文「小頁 – 主題 | Shiyin Guides」）。

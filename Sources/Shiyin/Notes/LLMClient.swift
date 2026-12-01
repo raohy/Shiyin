@@ -25,6 +25,10 @@ enum LLMProvider: String, CaseIterable, Identifiable {
     case claude, codex, agy, anthropic, openai, gemini, openaiCompatible, enterprise, none
     var id: String { rawValue }
 
+    /// 与上游新增代码共用的 CLI 名称。
+    var cliName: String? { cliToolName }
+    var cliProductName: String { cliDisplayName }
+
     /// 整理时送会议中的画面的图片本身（design §83.5、D188）：OpenAI 兼容 API 看设置（很多本机模型不能看图），企业服务器先只送文字
     @MainActor
     var sendsScreenImages: Bool {
@@ -44,7 +48,7 @@ enum LLMProvider: String, CaseIterable, Identifiable {
         case .openai: return "OpenAI API"
         case .gemini: return "Gemini API"
         case .openaiCompatible: return String(localized: "OpenAI 兼容 API")
-        case .enterprise: return String(localized: "公司")
+        case .enterprise: return EnterpriseServer.named(String(localized: "公司"), cloud: String(localized: "拾音云端"))
         case .none: return String(localized: "不整理")
         }
     }
@@ -59,7 +63,7 @@ enum LLMProvider: String, CaseIterable, Identifiable {
         case .openai: return "OpenAI API"
         case .gemini: return "Gemini API"
         case .openaiCompatible: return String(localized: "OpenAI 兼容 API")
-        case .enterprise: return String(localized: "公司的模型")
+        case .enterprise: return EnterpriseServer.named(String(localized: "公司的模型"), cloud: String(localized: "拾音云端"))
         case .none: return String(localized: "不整理")
         }
     }
@@ -172,6 +176,8 @@ enum LLMError: LocalizedError {
     case rejected(String)
     /// 额度或用量上限：HTTP 429、claude／codex 的 usage limit
     case limited(String)
+    /// 拾音云端这个月的整理次数用完（R136.7、design §109.4）：会议页给「升级方案…」
+    case quota(String)
     /// 连不到服务（网络）
     case unreachable(String)
     /// OpenAI 兼容 API 没填网址或模型、网址不对；整理工具是「不整理」
@@ -212,7 +218,7 @@ enum LLMError: LocalizedError {
                 return String(localized: "Claude Code 还没登录或登录已过期，请重新登录后再试一次（终端命令：claude auth login）。")
             }
         case .missingKey(let name): return String(localized: "还没有填 \(name) 的 API key，请到设置 → 整理工具填写")
-        case .rejected(let detail), .limited(let detail), .unreachable(let detail), .notConfigured(let detail): return detail
+        case .rejected(let detail), .limited(let detail), .quota(let detail), .unreachable(let detail), .notConfigured(let detail): return detail
         case .failed(let detail, _): return detail
         case .badOutput(let detail): return String(localized: "回传的会议记录格式不正确：\(detail)")
         case .badAnswer(let detail): return String(localized: "回传的回答格式不正确：\(detail)")
@@ -223,7 +229,7 @@ enum LLMError: LocalizedError {
     var isSetupProblem: Bool {
         switch self {
         case .notInstalled, .notLoggedIn, .missingKey, .rejected, .notConfigured: return true
-        case .limited, .unreachable, .failed, .badOutput, .badAnswer: return false
+        case .limited, .quota, .unreachable, .failed, .badOutput, .badAnswer: return false
         }
     }
 
@@ -270,17 +276,20 @@ enum LLMError: LocalizedError {
         return .limited(advice + "\n" + source)
     }
 
-    /// 工作记录的失败消息是不是登录问题：CLI 的消息（isLoginProblem），加上桌面版附的 codex 的「打开 ChatGPT 重新登录」（没有终端命令，R55.3）
+    /// 工作记录的失败消息是不是登录问题：CLI 的消息（isLoginProblem），加上桌面版附的 codex 的「打开 ChatGPT 重新登录」（没有终端命令，R55.3）、agy 的说明
     static func isLoginMessage(_ text: String) -> Bool {
         isLoginProblem(text) || (CLILogin.desktopApp(.codex) != nil && text.contains(LLMError.notLoggedIn("codex").localizedDescription))
+            // agy 的说明文字里没有英文的登录字样（登录就是直接开 agy）
+            || text.contains(LLMError.notLoggedIn("agy").localizedDescription)
     }
 
-    /// CLI 的错误消息是不是登录问题，例如「Not logged in · Please run /login」「Failed to authenticate: OAuth session expired」
+    /// CLI 的错误消息是不是登录问题，例如「Not logged in · Please run /login」「Failed to authenticate: OAuth session expired」、
+    /// agy 的「authentication required. Run 'agy' to log in」「Please sign in to view available models」
     static func isLoginProblem(_ text: String) -> Bool {
         let t = text.lowercased()
         // 自己的说明文字里有「claude auth login」「codex login」，存在工作记录的失败消息也要认得
         return ["not logged in", "/login", "auth login", "codex login", "failed to authenticate", "oauth", "login required",
-                "not authenticated", "authentication required", "re-authenticate",
+                "not authenticated", "authentication required", "re-authenticate", "authentication failed", "please sign in",
                 "invalid api key", "unauthorized", "401"].contains { t.contains($0) }
     }
 }
@@ -295,6 +304,7 @@ extension Error {
             case .missingKey(let name): return "LLMError.missingKey(\(name))"
             case .rejected: return "LLMError.rejected"
             case .limited: return "LLMError.limited"
+            case .quota: return "LLMError.quota"
             case .unreachable: return "LLMError.unreachable"
             case .notConfigured: return "LLMError.notConfigured"
             case .failed(_, let cause): return cause == .unknown ? "LLMError.failed" : "LLMError.failed.\(cause.rawValue)"

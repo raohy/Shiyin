@@ -404,8 +404,99 @@ final class AppDatabase: @unchecked Sendable {
                 .reduce(into: [String: Int64]()) { $0[$1["name"]] = $1["id"] }
             if sidebarKeys && !ids.isEmpty { Self.replaceFolderKeys(ids) }
         }
+        // 先转录这场（design §96.1、R122）：排队的顺序，大的先、一样的照 id
+        migrator.registerMigration("v20") { db in
+            try db.execute(sql: Self.jobPrioritySQL)
+        }
+        // 词汇表的群组（design §100.1、R126）：像标签，一个词可以在好几组
+        migrator.registerMigration("v21") { db in
+            try db.execute(sql: Self.glossaryGroupsSQL)
+        }
+        // 通过企业服务器分享会议（design §99.3、R125）：导入的分享是谁分享的、这场分享过的 id
+        migrator.registerMigration("v22") { db in
+            try db.execute(sql: Self.meetingSharesSQL)
+        }
+        // 导入的是哪一个分享（design §99.3、R125.5）：再导入时找之前那份
+        migrator.registerMigration("v23") { db in
+            try db.execute(sql: Self.sharedIdSQL)
+        }
+        // 不要用这场这位说话者的声音认人（design §104.1、R130）
+        migrator.registerMigration("v24") { db in
+            try db.execute(sql: Self.learnVoiceSQL)
+        }
+        // 麦克风暂停的时段（design §90.2、R116.7）：逐字稿标示用
+        migrator.registerMigration("v25") { db in
+            try db.execute(sql: Self.micPausesSQL)
+        }
         return migrator
     }
+
+    /// migration v25 的 SQL（design §90.2；Windows 的 MigrationSql.V24 逐字相同）
+    nonisolated static let micPausesSQL = """
+        CREATE TABLE mic_pauses (
+            id         INTEGER PRIMARY KEY AUTOINCREMENT,
+            meeting_id INTEGER NOT NULL REFERENCES meetings(id) ON DELETE CASCADE,
+            start      REAL NOT NULL,
+            end        REAL NOT NULL
+        );
+        CREATE INDEX mic_pauses_meeting ON mic_pauses(meeting_id);
+        """
+
+    /// 这场麦克风暂停的时段（R116.7）：整场换掉
+    func setMicPauses(_ meetingId: Int64, _ pauses: [Recorder.MicPause]) throws {
+        try pool.write { db in
+            try db.execute(sql: "DELETE FROM mic_pauses WHERE meeting_id = ?", arguments: [meetingId])
+            for pause in pauses {
+                try db.execute(sql: "INSERT INTO mic_pauses (meeting_id, start, end) VALUES (?, ?, ?)",
+                               arguments: [meetingId, pause.start, pause.end ?? pause.start])
+            }
+        }
+    }
+
+    func micPauses(_ meetingId: Int64) throws -> [Recorder.MicPause] {
+        try pool.read { db in
+            try Row.fetchAll(db, sql: "SELECT start, end FROM mic_pauses WHERE meeting_id = ? ORDER BY start", arguments: [meetingId])
+                .map { Recorder.MicPause(start: $0["start"], end: $0["end"]) }
+        }
+    }
+
+    nonisolated static let learnVoiceSQL = """
+        ALTER TABLE speakers ADD COLUMN learn_voice INTEGER NOT NULL DEFAULT 1;
+        """
+
+    /// migration v22 的 SQL（design §99.3；Windows 的 MigrationSql.V21 逐字相同）
+    nonisolated static let meetingSharesSQL = """
+        ALTER TABLE meetings ADD COLUMN shared_from TEXT;
+        CREATE TABLE meeting_shares (
+          meeting_id INTEGER NOT NULL REFERENCES meetings(id) ON DELETE CASCADE,
+          server     TEXT NOT NULL,
+          share_id   TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          PRIMARY KEY (server, share_id)
+        );
+        CREATE INDEX meeting_shares_meeting ON meeting_shares(meeting_id);
+        """
+
+    /// migration v23 的 SQL（design §99.3；Windows 的 MigrationSql.V22 逐字相同）
+    nonisolated static let sharedIdSQL = "ALTER TABLE meetings ADD COLUMN shared_id TEXT;"
+
+    /// migration v21 的 SQL（design §100.1；Windows 的 MigrationSql.V20 逐字相同）
+    nonisolated static let glossaryGroupsSQL = """
+        CREATE TABLE glossary_groups (
+          id         INTEGER PRIMARY KEY AUTOINCREMENT,
+          name       TEXT NOT NULL UNIQUE COLLATE NOCASE,
+          created_at TEXT NOT NULL
+        );
+        CREATE TABLE glossary_group_terms (
+          group_id INTEGER NOT NULL REFERENCES glossary_groups(id) ON DELETE CASCADE,
+          term_id  INTEGER NOT NULL REFERENCES glossary(id) ON DELETE CASCADE,
+          PRIMARY KEY (group_id, term_id)
+        );
+        CREATE INDEX glossary_group_terms_term ON glossary_group_terms(term_id);
+        """
+
+    /// migration v20 的 SQL（design §96.1；Windows 的 MigrationSql.V19 逐字相同）
+    nonisolated static let jobPrioritySQL = "ALTER TABLE jobs ADD COLUMN priority INTEGER NOT NULL DEFAULT 0"
 
     /// migration v19 的 SQL（design §92.1；Windows 的 MigrationSql.V18 逐字相同）
     nonisolated static let folderIdsSQL = """
@@ -657,8 +748,11 @@ final class AppDatabase: @unchecked Sendable {
     /// 同上，在调用的人的交易里（编辑会议套用时一起分，design §81.1）
     static func splitMeeting(_ db: Database, _ id: Int64, at cut: Double, title: String, audioExtension: String?) throws -> Meeting? {
         guard var original = try Meeting.fetchOne(db, key: id) else { return nil }
+        // 麦克风暂停的标示（design §90.2）：分成两场后时间对不上，拿掉
+        try db.execute(sql: "DELETE FROM mic_pauses WHERE meeting_id = ?", arguments: [id])
         var meeting = original
         meeting.id = nil
+        meeting.sharedId = nil   // 分出来的是自己做的，再导入时「取代」不碰它（design §99.4）
         meeting.title = title
         meeting.audioFile = ""
         meeting.notes = nil
@@ -812,6 +906,7 @@ final class AppDatabase: @unchecked Sendable {
                     speaker.name = old.name
                     speaker.nameSource = old.nameSource == "default" ? "manual" : old.nameSource
                     speaker.personId = old.personId
+                    speaker.learnVoice = old.learnVoice   // 「不要用这段声音」跟著名字保留（design §104.1）
                 }
                 if let voice = voices[idx] {
                     speaker.embedding = Voiceprint.data(voice.embedding)
@@ -1452,12 +1547,17 @@ final class AppDatabase: @unchecked Sendable {
         }
     }
 
+    /// 这条线排队中的工作，照拿的顺序：priority 大的先，一样的照 id（design §96.1）
+    private static func queued(_ lane: JobLane) -> QueryInterfaceRequest<Job> {
+        let kinds = JobKind.allCases.filter { $0.lane == lane }.map(\.rawValue)
+        return Job.filter(Column("status") == JobStatus.queued.rawValue && kinds.contains(Column("kind")))
+            .order(Column("priority").desc, Column("id"))
+    }
+
     /// 取出下一个排队的工作，改成 running。模型还没下载好的语言也照样转录（先用 macOS 内置识别，design §21.17）
     func claimNext(lane: JobLane) throws -> Job? {
-        let kinds = JobKind.allCases.filter { $0.lane == lane }.map(\.rawValue)
-        return try pool.write { db in
-            guard var job = try Job.filter(Column("status") == JobStatus.queued.rawValue && kinds.contains(Column("kind")))
-                .order(Column("id")).fetchOne(db) else { return nil }
+        try pool.write { db in
+            guard var job = try Self.queued(lane).fetchOne(db) else { return nil }
             job.status = .running
             job.startedAt = Clock.now()
             try job.update(db)
@@ -1465,7 +1565,35 @@ final class AppDatabase: @unchecked Sendable {
         }
     }
 
-    /// errorKind：错误的种类（Error.logSummary），反馈问题时用，不含内容（design §21.9）
+    /// 转录线排队中的工作（转录、压缩、重新识别说话者），照拿的顺序（design §96.1）
+    func transcriptionQueue() throws -> [Job] {
+        try pool.read { db in try Self.queued(.transcribe).fetchAll(db) }
+    }
+
+    /// 先转录这场（design §96.1、R122）：这几场会议排队中的转录排到转录线最前面，彼此照原本的先后；
+    /// 执行中的不动。回传挑出的工作 id（新的顺序），没有排队的转录时是空的
+    @discardableResult
+    func prioritizeTranscription(_ meetingIds: [Int64]) throws -> [Int64] {
+        let wanted = Set(meetingIds)
+        return try pool.write { db in
+            let queue = try Self.queued(.transcribe).fetchAll(db)
+            let picked = queue.filter { $0.kind == .transcribe && wanted.contains($0.meetingId) }.compactMap(\.id)
+            guard !picked.isEmpty else { return [] }
+            let top = queue.map(\.priority).max() ?? 0
+            for (i, id) in picked.enumerated() {
+                try db.execute(sql: "UPDATE jobs SET priority = ? WHERE id = ?", arguments: [top + picked.count - i, id])
+            }
+            return picked
+        }
+    }
+
+    /// 执行中的工作改回排队，排在所有排队中的工作前面：下次打开先跑它（design §96.1、R122.4）
+    private static func requeue(_ db: Database) throws {
+        let top = try Int.fetchOne(db, sql: "SELECT COALESCE(MAX(priority), 0) FROM jobs WHERE status = 'queued'") ?? 0
+        try db.execute(sql: "UPDATE jobs SET status = 'queued', started_at = NULL, priority = ? WHERE status = 'running'", arguments: [top + 1])
+    }
+
+    /// errorKind：错误的种类（Error.logSummary），回报问题时用，不含内容（design §21.9）
     func finish(_ jobId: Int64, status: JobStatus, error: String? = nil, errorKind: String? = nil) throws {
         try pool.write { db in
             try db.execute(sql: "UPDATE jobs SET status = ?, error = ?, error_kind = ?, finished_at = ? WHERE id = ?",
@@ -1488,15 +1616,13 @@ final class AppDatabase: @unchecked Sendable {
             try db.execute(sql: "UPDATE jobs SET crashes = crashes + 1 WHERE status = 'running'")
             try db.execute(sql: "UPDATE jobs SET status = 'failed', error = ?, finished_at = ? WHERE status = 'running' AND crashes >= 2",
                            arguments: [String(localized: "执行这个工作时拾音意外结束了 2 次，已经停止自动重试。可以按「重试」再试一次。"), Clock.now()])
-            try db.execute(sql: "UPDATE jobs SET status = 'queued', started_at = NULL WHERE status = 'running'")
+            try Self.requeue(db)
         }
     }
 
     /// 正常结束拾音时：执行中的工作改回排队，下次打开从头重跑，不算意外结束（design §20.5）
     func releaseRunning() throws {
-        try pool.write { db in
-            try db.execute(sql: "UPDATE jobs SET status = 'queued', started_at = NULL WHERE status = 'running'")
-        }
+        try pool.write { db in try Self.requeue(db) }
     }
 
     /// 取消这场会议所有排队中、执行中的工作，回传原本执行中的工作 id
@@ -1546,6 +1672,33 @@ final class AppDatabase: @unchecked Sendable {
         try pool.read { db in try GlossaryTerm.order(Column("id")).fetchAll(db) }
     }
 
+    /// 转录排词汇用的文字（R124、design §98.2）：这场、同文件夹之前最近 5 场、之前最近 10 场（不算垃圾桶）
+    func glossaryContext(_ meetingId: Int64) throws -> GlossaryContext {
+        try pool.read { db in
+            guard let meeting = try Meeting.fetchOne(db, key: meetingId) else { return GlossaryContext() }
+            var context = GlossaryContext(meeting: try Self.glossaryText(db, meeting))
+            let before = "deleted_at IS NULL AND id != ? AND (meeting_date < ? OR (meeting_date = ? AND id < ?))"
+            let arguments: [any DatabaseValueConvertible] = [meetingId, meeting.meetingDate, meeting.meetingDate, meetingId]
+            if let folderId = meeting.folderId {
+                context.folder = try Meeting.fetchAll(db, sql: "SELECT * FROM meetings WHERE \(before) AND folder_id = ? ORDER BY meeting_date DESC, id DESC LIMIT 5",
+                                                      arguments: StatementArguments(arguments + [folderId])).map { try Self.glossaryText(db, $0) }
+            }
+            context.recent = try Meeting.fetchAll(db, sql: "SELECT * FROM meetings WHERE \(before) ORDER BY meeting_date DESC, id DESC LIMIT 10",
+                                                  arguments: StatementArguments(arguments)).map { try Self.glossaryText(db, $0) }
+            return context
+        }
+    }
+
+    /// 一场会议的标题、参加者、笔记、会议记录、参考文件和画面的字、实时和正式的逐字稿
+    private static func glossaryText(_ db: Database, _ meeting: Meeting) throws -> String {
+        var parts = [meeting.displayTitle, meeting.participants, meeting.userNotes, meeting.decodedNotes?.plainText ?? ""]
+        for pages in try String.fetchAll(db, sql: "SELECT pages FROM documents WHERE meeting_id = ? ORDER BY id", arguments: [meeting.id]) {
+            parts += (try? JSONDecoder().decode([String].self, from: Data(pages.utf8))) ?? []
+        }
+        parts += try String.fetchAll(db, sql: "SELECT text FROM segments WHERE meeting_id = ? ORDER BY kind, seq", arguments: [meeting.id])
+        return parts.filter { !$0.isEmpty }.joined(separator: "\n")
+    }
+
     func addTerm(_ term: String) throws {
         let trimmed = term.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
@@ -1558,9 +1711,10 @@ final class AppDatabase: @unchecked Sendable {
         _ = try pool.write { db in try GlossaryTerm.deleteOne(db, key: id) }
     }
 
-    /// 一次加好几个（R94.1）：回传实际加进去的个数（已经有的跳过，不分大小写）
+    /// 一次加好几个（R94.1）：回传实际加进去的个数（已经有的跳过，不分大小写）。
+    /// group 不是 nil 时新加的和已经有的词都放进这一组（R126.4、design §100.1）
     @discardableResult
-    func addTerms(_ terms: [String]) throws -> Int {
+    func addTerms(_ terms: [String], group: Int64? = nil) throws -> Int {
         try pool.write { db in
             var added = 0
             for term in terms {
@@ -1568,17 +1722,23 @@ final class AppDatabase: @unchecked Sendable {
                 guard !trimmed.isEmpty else { continue }
                 try db.execute(sql: "INSERT OR IGNORE INTO glossary (term, created_at) VALUES (?, ?)", arguments: [trimmed, Clock.now()])
                 added += db.changesCount
+                if let group {
+                    try db.execute(sql: "INSERT OR IGNORE INTO glossary_group_terms (group_id, term_id) SELECT ?, id FROM glossary WHERE term = ?",
+                                   arguments: [group, trimmed])
+                }
             }
             return added
         }
     }
 
-    /// 改一个词（R100）：改成已经有的词时合并（删掉这一个）
+    /// 改一个词（R100）：改成已经有的词时合并（删掉这一个，群组关系搬到留下的那个，R126.7）
     func renameTerm(_ id: Int64, to term: String) throws {
         let trimmed = term.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         try pool.write { db in
-            if try Int64.fetchOne(db, sql: "SELECT id FROM glossary WHERE term = ? AND id != ?", arguments: [trimmed, id]) != nil {
+            if let other = try Int64.fetchOne(db, sql: "SELECT id FROM glossary WHERE term = ? AND id != ?", arguments: [trimmed, id]) {
+                try db.execute(sql: "INSERT OR IGNORE INTO glossary_group_terms (group_id, term_id) SELECT group_id, ? FROM glossary_group_terms WHERE term_id = ? ORDER BY group_id",
+                               arguments: [other, id])
                 try db.execute(sql: "DELETE FROM glossary WHERE id = ?", arguments: [id])
             } else {
                 try db.execute(sql: "UPDATE glossary SET term = ? WHERE id = ?", arguments: [trimmed, id])
@@ -1589,6 +1749,99 @@ final class AppDatabase: @unchecked Sendable {
     /// 批量删除（R94.3）
     func deleteTerms(_ ids: [Int64]) throws {
         _ = try pool.write { db in try GlossaryTerm.deleteAll(db, keys: ids) }
+    }
+
+    // MARK: 分享会议（design §99.3、R125）：名单、链接、期限以服务器为准，这里只记「这场分享过」
+
+    func recordShare(_ meetingId: Int64, server: String, shareId: String) throws {
+        try pool.write { db in
+            try db.execute(sql: "INSERT OR REPLACE INTO meeting_shares (meeting_id, server, share_id, created_at) VALUES (?, ?, ?, ?)",
+                           arguments: [meetingId, server, shareId, Clock.now()])
+        }
+    }
+
+    /// 这场在这台服务器分享过的（新的在前）
+    func shareIds(_ meetingId: Int64, server: String) throws -> [String] {
+        try pool.read { db in
+            try String.fetchAll(db, sql: "SELECT share_id FROM meeting_shares WHERE meeting_id = ? AND server = ? ORDER BY created_at DESC, rowid DESC",
+                                arguments: [meetingId, server])
+        }
+    }
+
+    func forgetShare(server: String, shareId: String) throws {
+        try pool.write { db in try db.execute(sql: "DELETE FROM meeting_shares WHERE server = ? AND share_id = ?", arguments: [server, shareId]) }
+    }
+
+    /// 导入的分享是谁分享的（显示用）
+    /// 从这个分享导入、还不在垃圾桶里的会议（再导入时问要不要取代，R125.5）
+    func meetingsFromShare(_ shareId: String) throws -> [Int64] {
+        try pool.read { db in
+            try Int64.fetchAll(db, sql: "SELECT id FROM meetings WHERE shared_id = ? AND deleted_at IS NULL ORDER BY id", arguments: [shareId])
+        }
+    }
+
+    // MARK: 词汇表的群组（design §100.1、R126）
+
+    func glossaryGroups() throws -> [GlossaryGroup] {
+        try pool.read { db in try GlossaryGroup.order(Column("id")).fetchAll(db) }
+    }
+
+    /// 词的 id → 它在的群组 id（照群组 id 排）
+    func glossaryMemberships() throws -> [Int64: [Int64]] {
+        try pool.read { db in
+            try Row.fetchAll(db, sql: "SELECT term_id, group_id FROM glossary_group_terms ORDER BY term_id, group_id")
+                .reduce(into: [Int64: [Int64]]()) { $0[$1["term_id"], default: []].append($1["group_id"]) }
+        }
+    }
+
+    /// 转录排序用（design §100.2）：每个词在哪些群组；自己的词照完全相同的字对，公司的词没有群组
+    func glossaryGroups(of terms: [String]) throws -> [[Int64]] {
+        let ids = Dictionary(try glossary().compactMap { t in t.id.map { (t.term, $0) } }, uniquingKeysWith: { a, _ in a })
+        let memberships = try glossaryMemberships()
+        return terms.map { ids[$0].flatMap { memberships[$0] } ?? [] }
+    }
+
+    /// 同名（不分大小写）的已经有就回传那一个
+    @discardableResult
+    func createGlossaryGroup(_ name: String) throws -> Int64 {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return try pool.write { db in
+            if let id = try Int64.fetchOne(db, sql: "SELECT id FROM glossary_groups WHERE name = ?", arguments: [trimmed]) { return id }
+            try db.execute(sql: "INSERT INTO glossary_groups (name, created_at) VALUES (?, ?)", arguments: [trimmed, Clock.now()])
+            return db.lastInsertedRowID
+        }
+    }
+
+    /// 跟别的群组同名（不分大小写）时合并进那一组（同 §92.2 的文件夹），回传留下的 id
+    @discardableResult
+    func renameGlossaryGroup(_ id: Int64, to name: String) throws -> Int64 {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return id }
+        return try pool.write { db in
+            if let other = try Int64.fetchOne(db, sql: "SELECT id FROM glossary_groups WHERE name = ? AND id != ?", arguments: [trimmed, id]) {
+                try db.execute(sql: "INSERT OR IGNORE INTO glossary_group_terms (group_id, term_id) SELECT ?, term_id FROM glossary_group_terms WHERE group_id = ? ORDER BY term_id",
+                               arguments: [other, id])
+                try db.execute(sql: "DELETE FROM glossary_groups WHERE id = ?", arguments: [id])
+                return other
+            }
+            try db.execute(sql: "UPDATE glossary_groups SET name = ? WHERE id = ?", arguments: [trimmed, id])
+            return id
+        }
+    }
+
+    /// 删掉群组（词不删，关系跟着删）
+    func deleteGlossaryGroup(_ id: Int64) throws {
+        try pool.write { db in try db.execute(sql: "DELETE FROM glossary_groups WHERE id = ?", arguments: [id]) }
+    }
+
+    /// 把词加进（on）或移出一组
+    func setGroup(_ groupId: Int64, terms: [Int64], on: Bool) throws {
+        try pool.write { db in
+            for term in terms {
+                try db.execute(sql: on ? "INSERT OR IGNORE INTO glossary_group_terms (group_id, term_id) VALUES (?, ?)"
+                                       : "DELETE FROM glossary_group_terms WHERE group_id = ? AND term_id = ?", arguments: [groupId, term])
+            }
+        }
     }
 
     /// 词汇表建议（design §17.5、R14.5）：从参加者、改过名字的说话者、接受过的校正、中文会议标题里的英文词找。

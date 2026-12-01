@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// 会议列表的「显示方式」：排序、分组、筛选（R97、design §71）。列表上方的按钮和菜单列的「显示方式」共用；
-/// 菜单列放成三个子菜单，列表上方的按钮放成三段
+/// 会议列表的「显示方式」：排序、分组、筛选（R97、design §71）。菜单列的「显示方式」放成三个子菜单（系统菜单）；
+/// 列表上方的按钮是自己画的菜单（`entries(_:)`，R105.5）
 struct MeetingListMenu: View {
     let model: AppModel
     var submenus = false
@@ -71,6 +71,67 @@ struct MeetingListMenu: View {
     }
 }
 
+extension MeetingListMenu {
+    /// 列表上方「显示方式」的自己画的菜单（R105.5、design §79）：排序、分组、筛选三段，选到的打勾；有谁参加、模板是子菜单
+    @MainActor
+    static func entries(_ model: AppModel) -> [MenuEntry] {
+        var entries: [MenuEntry] = [.header(String(localized: "排序方式"))]
+        entries += MenuEntry.choices(MeetingSort.allCases.map { ($0, $0.label) }, selected: model.meetingSort) { model.meetingSort = $0 }
+        // 垃圾桶里只能排序
+        guard !model.showTrash else { return entries }
+        // 看某个文件夹时不能依文件夹分组，打勾的是实际用的
+        entries += [.divider, .header(String(localized: "分组方式"))]
+        entries += MenuEntry.choices(model.availableGroupings.map { ($0, $0.label) }, selected: model.effectiveGrouping) { model.meetingGrouping = $0 }
+        entries += [.divider, .header(String(localized: "筛选"))]
+        let filter = model.meetingFilter
+        entries.append(.toggle(String(localized: "有待确认的"), isOn: filter.needsReview) { model.meetingFilter.needsReview = $0 })
+        // 没有设置「我」时不出现（R97.3）
+        if model.myName != nil {
+            entries.append(.toggle(String(localized: "有我的待办的"), isOn: filter.myActionItems) { model.meetingFilter.myActionItems = $0 })
+        }
+        if !model.peopleOverview.isEmpty {
+            let pick: (Int64?) -> Void = { model.meetingFilter.personId = $0 }
+            let people = model.peopleOverview.map { person in
+                (value: Optional(person.id), title: person.isMe ? String(localized: "\(person.name)（我）") : person.name)
+            }
+            entries.append(.submenu(String(localized: "有谁参加"),
+                                    MenuEntry.choices([(nil, String(localized: "不限"))], selected: filter.personId, pick) + [.divider]
+                                        + MenuEntry.choices(people, selected: filter.personId, pick)))
+        }
+        let pickTemplate: (String?) -> Void = { model.meetingFilter.templateId = $0 }
+        entries.append(.submenu(String(localized: "模板"),
+                                MenuEntry.choices([(nil, String(localized: "不限"))], selected: filter.templateId, pickTemplate) + [.divider]
+                                    + MenuEntry.choices(model.templates.map { (Optional($0.id), $0.displayName) }, selected: filter.templateId, pickTemplate)))
+        if filter.isActive {
+            entries += [.divider, .action(String(localized: "清除筛选")) { model.meetingFilter = MeetingFilter() }]
+        }
+        return entries
+    }
+}
+
+/// 列表上方的「显示方式」按钮：细线的滑杆图标（同「文件夹」的「+」），按了打开自己画的菜单；筛选中是青瓷绿
+private struct MeetingListOptionsButton: View {
+    let model: AppModel
+    @State private var box = MenuAnchorBox()
+
+    var body: some View {
+        Button {
+            if let view = box.view { FloatingMenuController.shared.show(MeetingListMenu.entries(model), below: view) }
+        } label: {
+            SidebarHeaderIcon(systemName: "slider.horizontal.3", active: model.meetingFilter.isActive)
+                .background(MenuAnchor(box: box))
+        }
+        // 侧栏的 List 里不用 .plain 的 Button（design §77），同列右边的「⋯」
+        .buttonStyle(.borderless)
+        .fixedSize()
+        .help("排序、分组、筛选会议")
+        .accessibilityLabel(Text("显示方式"))
+        #if DEBUG
+        .onAppear { FloatingMenuDropdownRegistry.shared.add(String(localized: "显示方式"), box: box) { MeetingListMenu.entries(model) } }
+        #endif
+    }
+}
+
 /// 会议那一段的标题：「所有会议」或文件夹名称、分组方式，右边「显示方式」按钮；筛选中按钮变实心（design §71）
 struct MeetingListHeader: View {
     @Environment(AppModel.self) private var model
@@ -83,19 +144,8 @@ struct MeetingListHeader: View {
             SidebarSectionHeader(title: title, key: "meetings", besideMenu: true)
                 .foregroundStyle(dropTargeted ? Color.celadon : Color.secondary)
             Spacer(minLength: 4)
-            Menu {
-                MeetingListMenu(model: model)
-            } label: {
-                // 细线的滑杆图标，跟「文件夹」的「+」同一种样子；筛选中是青瓷绿
-                SidebarHeaderIcon(systemName: "slider.horizontal.3", active: model.meetingFilter.isActive)
-            }
-            .menuStyle(.button)
-            .buttonStyle(.plain)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .padding(.trailing, SidebarHeaderIcon.trailing)
-            .help("排序、分组、筛选会议")
-            .accessibilityLabel(Text("显示方式"))
+            MeetingListOptionsButton(model: model)
+                .padding(.trailing, SidebarHeaderIcon.trailing)
         }
         .contentShape(Rectangle())
         .meetingDrop(enabled: model.listHeaderAcceptsMeetings, targeted: $dropTargeted) { model.dropOnListHeader($0) }
@@ -141,7 +191,7 @@ struct MeetingFilterEmpty: View {
             Text("没有符合筛选的会议").foregroundStyle(.secondary)
             Button("清除筛选") { model.meetingFilter = MeetingFilter() }
                 .buttonStyle(.borderless)
-                .foregroundStyle(Color.celadon)
+                .foregroundStyle(.primary)
         }
         .font(.callout)
         .padding(.vertical, 4)

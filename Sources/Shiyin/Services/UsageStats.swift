@@ -16,17 +16,19 @@ final class UsageStats: @unchecked Sendable {
         var diarizationRuns = 0
         /// 其中用 Nemotron-3 分的（R87.4）
         var diarizationNemotron = 0
-        var summarizer = ["claudeCode": 0, "codex": 0, "api": 0, "local": 0, "enterprise": 0]
+        var summarizer = ["claudeCode": 0, "codex": 0, "antigravity": 0, "api": 0, "local": 0, "enterprise": 0]
         var questionsAsked = 0
         /// 待确认送出的题数（R41.7、§31.3）：回答（打字或「不是」）、确认（「是」）、略过
         var review = ["answered": 0, "confirmed": 0, "skipped": 0]
         var errors = ["recording": 0, "transcribe": 0, "diarize": 0, "summarize": 0]
         /// 整理失败的种类、当时的整理工具、其中几次是草稿（R47、§34.5）：只有次数
         var summarizeErrors = Counters.summarizeErrorKinds.reduce(into: [String: Int]()) { $0[$1] = 0 }
-        var summarizeErrorProviders = ["claudeCode": 0, "codex": 0, "api": 0, "local": 0, "enterprise": 0]
+        var summarizeErrorProviders = ["claudeCode": 0, "codex": 0, "antigravity": 0, "api": 0, "local": 0, "enterprise": 0]
         var summarizeDraftErrors = 0
         /// 「其他」是哪一种（R86、§61.1）：FailureCause 的键 → 次数
         var summarizeOther: [String: Int] = [:]
+        /// 通过企业服务器分享会议（R125.10、§99.4）：分享、从「与我分享」导入、停止分享、从链接导入的次数
+        var shares = ["shared": 0, "imported": 0, "stopped": 0, "linkImported": 0]
 
         static let summarizeErrorKinds = ["notInstalled", "notLoggedIn", "missingKey", "notConfigured", "keyRejected",
                                           "limited", "timeout", "unreachable", "badOutput", "other"]
@@ -55,6 +57,7 @@ final class UsageStats: @unchecked Sendable {
             summarizeErrorProviders = try c.decodeIfPresent([String: Int].self, forKey: .summarizeErrorProviders) ?? base.summarizeErrorProviders
             summarizeDraftErrors = try c.decodeIfPresent(Int.self, forKey: .summarizeDraftErrors) ?? 0
             summarizeOther = try c.decodeIfPresent([String: Int].self, forKey: .summarizeOther) ?? [:]
+            shares = try c.decodeIfPresent([String: Int].self, forKey: .shares) ?? base.shares
         }
     }
 
@@ -134,6 +137,11 @@ final class UsageStats: @unchecked Sendable {
         }
     }
 
+    /// 分享会议（R125.10）：shared、imported、stopped、linkImported；不记标题、邮箱、人数
+    func shareEvent(_ key: String) {
+        add { $0.shares[key, default: 0] += 1 }
+    }
+
     /// 重新识别说话者完成
     func rediarized() {
         add { $0.diarizationRuns += 1 }
@@ -165,13 +173,13 @@ final class UsageStats: @unchecked Sendable {
         }
     }
 
-    /// 整理工具的种类：claudeCode、codex、agy、api、local（本机的 OpenAI 兼容服务）、enterprise（公司，R52.2）；none 是 nil
+    /// 整理工具的种类：claudeCode、codex、antigravity（R121.8）、api、local（本机的 OpenAI 兼容服务）、enterprise（公司，R52.2）；none 是 nil
     @MainActor
     static func providerKind(_ provider: LLMProvider) -> String? {
         switch provider {
         case .claude: return "claudeCode"
         case .codex: return "codex"
-        case .agy: return "agy"
+        case .agy: return "antigravity"
         case .openaiCompatible:
             let local = URL(string: OpenAICompatibleAPI.savedBaseURL).map(OpenAICompatibleAPI.isLocal) ?? false
             return local ? "local" : "api"
@@ -190,7 +198,7 @@ final class UsageStats: @unchecked Sendable {
             case .missingKey: return "missingKey"
             case .notConfigured: return "notConfigured"
             case .rejected: return "keyRejected"
-            case .limited: return "limited"
+            case .limited, .quota: return "limited"
             case .unreachable: return "unreachable"
             case .badOutput, .badAnswer: return "badOutput"
             case .failed: return "other"
@@ -370,6 +378,8 @@ final class UsageStats: @unchecked Sendable {
         var summarizer: [String: Int]
         var questionsAsked: Int
         var review: [String: Int]
+        /// 2026-11-29 加（R125.10）：旧后台不认得这组就忽略
+        var shares: [String: Int]
     }
 
     static func payload(installId: String, date: String, counters c: Counters) -> Payload {
@@ -382,7 +392,7 @@ final class UsageStats: @unchecked Sendable {
                          transcribedSeconds: c.transcribedSeconds, transcribeWallSeconds: c.transcribeWallSeconds,
                          engines: c.engines, meetingLanguages: c.meetingLanguages, diarizationRuns: c.diarizationRuns,
                          diarizationNemotron: c.diarizationNemotron,
-                         summarizer: c.summarizer, questionsAsked: c.questionsAsked, review: c.review),
+                         summarizer: c.summarizer, questionsAsked: c.questionsAsked, review: c.review, shares: c.shares),
             errors: c.errors,
             errorDetail: ErrorDetail(summarize: c.summarizeErrors, summarizeProvider: c.summarizeErrorProviders,
                                      summarizeDraft: c.summarizeDraftErrors, summarizeOther: c.summarizeOther.filter { $0.value > 0 }))

@@ -1,7 +1,7 @@
 import AppKit
 import Foundation
 
-/// Claude Code、Codex 的登录状态与重新登录（3.1.2，用户反馈：登录过期时只看到英文错误，不知道怎么办）
+/// Claude Code、Codex、Antigravity 的登录状态与重新登录（3.1.2，用户回报：登录过期时只看到英文错误，不知道怎么办）
 @MainActor
 enum CLILogin {
     struct Status: Equatable {
@@ -40,8 +40,12 @@ enum CLILogin {
             let loggedIn = line.localizedCaseInsensitiveContains("logged in") && !line.localizedCaseInsensitiveContains("not logged in")
             return Status(loggedIn: loggedIn, detail: line)
         case .agy:
-            // agy 目前没有非交互式的登录状态查询子命令（未登录直接跑 agy -p 会阻塞），按已安装处理并由测试确认
-            return nil
+            // agy 没有查登录的子命令：用 agy models（不花额度）。没登录时结束代码 1、「Please sign in to view available models」（design §95.3）
+            guard let exe = Paths.findTool("agy"),
+                  let output = await run(exe, ["models"], environment: Paths.subprocessEnvironment()) else { return nil }
+            // stdout、stderr 都看（同 codex）：哪一版印到哪边不一定
+            if LLMError.isLoginProblem(output.stdout + "\n" + output.stderr) { return Status(loggedIn: false, detail: "") }
+            return AgyCLI.parseModels(output.stdout).isEmpty ? nil : Status(loggedIn: true, detail: "")
         default:
             return nil
         }
@@ -55,7 +59,7 @@ enum CLILogin {
         return status
     }
 
-    /// 目前的整理工具是 claude、codex、agy 时，距离上次查超过 60 秒才再查（app 启动、回到前景）
+    /// 目前的整理工具是 CLI 时，距离上次查超过 60 秒才再查（app 启动、回到前景）
     static func refreshIfStale() async {
         let provider = AppSettings.provider
         guard provider.isCLI, CLILoginCache.isStale(provider, after: 60) else { return }

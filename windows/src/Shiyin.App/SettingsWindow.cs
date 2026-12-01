@@ -94,9 +94,11 @@ public sealed class SettingsWindow : Window
         };
         Ui.OnContrastChanged(root, () => { ColorIcons(); Show(); });
         host.Models.Changed += _ => host.Post(() => { if (current is "models" or "transcription") Show(); });
-        // 企業伺服器的登入狀態變了（登入、失效、登出）：整理工具的選單、正式轉錄的選單、AI 工具（公司可以關掉）
+        // 企業伺服器、拾音雲端的登入狀態變了（登入、失效、登出、雲端的帳號資料）：整理工具的選單、正式轉錄的選單、AI 工具（公司可以關掉）
         host.Enterprise.Changed += () => host.Post(() => { if (current is "enterprise" or "provider" or "transcription" or "ai") Show(); });
-        host.Enterprise.Glossary.Changed += () => host.Post(() => { if (current is "glossary") Show(); });
+        // 帳號頁的登入中、登入失敗（R136.3）
+        AccountSignIn.Changed += AccountChanged;
+        Closed += (_, _) => AccountSignIn.Changed -= AccountChanged;
         // 更新的進度、結果：只重畫更新那一塊（整頁重畫會捲回頂端）
         if (host.Updater is { } updater) updater.Changed += () => host.Post(() => { if (current == "status") FillUpdate(updater); });
         Show();
@@ -117,7 +119,7 @@ public sealed class SettingsWindow : Window
         "glossary" => ("\uE82D", 0x8A5D36, 0xC29A72),        // Dictionary；character.book.closed.fill、棕
         "general" => ("\uE713", 0x6E7079, 0xA3A5AD),         // Setting；gearshape.fill、灰
         "ai" => ("\uEA86", 0x4F4FCF, 0x8C8CEB),              // Puzzle；puzzlepiece.extension.fill、靛
-        "enterprise" => ("\uE825", 0x4A6890, 0x8AA3C7),      // Bank（建築）；building.2.fill、藍灰
+        "enterprise" => ("\uE77B", 0x4A6890, 0x8AA3C7),      // Contact（帳號，R136.5）；person.crop.circle.fill、藍灰
         _ => ("\uE895", 0x23884A, 0x4CC777),                 // Sync（同 Windows Update）；checkmark.seal.fill、綠
     };
 
@@ -178,6 +180,8 @@ public sealed class SettingsWindow : Window
     /// <summary>重畫目前這一頁</summary>
     public void Refresh() => Show();
 
+    void AccountChanged() => host.Post(() => { if (current == "enterprise") Show(); });
+
     /// <summary>打開某一頁：十一頁的代號、0～10、4.8 以前的頁名（Resolve）。認不得就不換</summary>
     public void Open(string name)
     {
@@ -220,7 +224,8 @@ public sealed class SettingsWindow : Window
         "glossary" => Ui.Card(Glossary()),
         "general" => General(),
         "ai" => Ui.Card(Mcp()),
-        "enterprise" => Ui.Card(Enterprise()),
+        // 帳號（R136.5）：原本的企業伺服器那一頁，內容在 AccountViews
+        "enterprise" => AccountSettings.Build(host),
         "status" => Status(),
         _ => Ui.Card(Provider()),
     };
@@ -300,10 +305,10 @@ public sealed class SettingsWindow : Window
     {
         var provider = S.Provider;
         var column = Ui.Column(14);
-        // 選單顯示實際用的整理工具；這台電腦沒有 claude、codex 時多「之後再設定」，選它等於清掉設定（R35.3、M§19.6）
-        // 沒安裝的 claude、codex 不能選（R45.3）；目前選的就是它時照樣顯示
-        bool Missing(LLMProvider p) => p is LLMProvider.Claude or LLMProvider.Codex && !S.HasTool(p == LLMProvider.Claude ? "claude" : "codex");
-        // 公司：登入了企業伺服器、公司有提供整理才出現（R51.1、M D124；登入在「企業伺服器」那一頁）
+        // 選單顯示實際用的整理工具；這台電腦沒有 claude、codex、agy 時多「之後再設定」，選它等於清掉設定（R35.3、M§19.6）
+        // 沒安裝的 CLI 不能選（R45.3）；目前選的就是它時照樣顯示
+        bool Missing(LLMProvider p) => p.CliName() is { } name && !S.HasTool(name);
+        // 公司、拾音雲端：登入了、伺服器有提供整理才出現（R51.1、R136.6、M D124；登入在「帳號」那一頁）
         var options = LLMProviders.All.Where(p => p != LLMProvider.Enterprise || host.Enterprise.Account?.Llm == true || p == provider)
             .Select(p => ((LLMProvider?)p, Missing(p) ? L.F("%@（沒有安裝）", p.Label()) : p == LLMProvider.Enterprise ? CompanyLabel() : p.Label())).ToList();
         if (S.DetectedProvider == LLMProvider.None) options.Insert(0, (null, L.T("之後再設定（先不整理）")));
@@ -324,7 +329,7 @@ public sealed class SettingsWindow : Window
 
         // 只有 Claude 桌面版：說明怎麼裝 Claude Code（R56.2、R56.3）；已經在用別的整理工具的人不顯示
         var claudeHint = (provider == LLMProvider.Claude || S.NeedsProviderSetup) && ClaudeCodeHint.Applies(host);
-        if (provider is LLMProvider.Claude or LLMProvider.Codex)
+        if (provider.CliName() is { } cliName)
         {
             // 桌面版附的 codex：寫出來，登入是打開那個 app（R55.3）
             var desktopApp = provider == LLMProvider.Codex ? host.Tools.Find("codex")?.DesktopApp : null;
@@ -334,9 +339,10 @@ public sealed class SettingsWindow : Window
             async void Check(bool userInitiated)
             {
                 if (userInitiated) host.Locator.ClearCache();
-                if (host.Tools.Find(provider == LLMProvider.Claude ? "claude" : "codex") is null)
+                if (host.Tools.Find(cliName) is null)
                 {
                     status.Text = provider == LLMProvider.Codex ? L.T("這台電腦沒有安裝 codex：沒有在用 Codex 的話，請改選 API")
+                        : provider == LLMProvider.Antigravity ? L.T("這台電腦沒有安裝 agy：沒有在用 Antigravity 的話，請改選 API")
                         : claudeHint ? L.T("這台電腦沒有安裝 Claude Code（命令列版），安裝方法在下面")
                         : L.T("這台電腦沒有安裝 claude：沒有在用 Claude Code 的話，請改選 API");
                     if (userInitiated) Show();
@@ -418,9 +424,14 @@ public sealed class SettingsWindow : Window
                     : provider.DefaultModel().Length == 0 ? L.T("留空使用預設模型") : L.F("預設：%@", provider.DefaultModel()),
             };
             model.TextChanged += (_, _) => S.Set(provider.ModelKey(), model.Text);
-            var canList = provider == LLMProvider.OpenAICompatible ? OpenAICompatibleApi.Normalized(S.CompatibleBaseUrl) is not null
-                : provider == LLMProvider.Enterprise ? host.Enterprise.IsSignedIn
-                : provider.UsesApiKey() && host.Keys.Exists(provider.KeyAccount());
+            var canList = provider switch
+            {
+                LLMProvider.OpenAICompatible => OpenAICompatibleApi.Normalized(S.CompatibleBaseUrl) is not null,
+                LLMProvider.Enterprise => host.Enterprise.IsSignedIn,
+                // agy 的模型清單問它自己（agy models，R121.6）
+                LLMProvider.Antigravity => S.HasTool("agy"),
+                _ => provider.UsesApiKey() && host.Keys.Exists(provider.KeyAccount()),
+            };
             if (canList)
             {
                 var pick = new DropDownButton { Content = L.T("選擇"), VerticalAlignment = VerticalAlignment.Bottom };
@@ -480,7 +491,8 @@ public sealed class SettingsWindow : Window
     bool autoTest;
 
     /// <summary>選單上的「公司（範例公司）」</summary>
-    string CompanyLabel() => host.Enterprise.Account?.ServerName is { Length: > 0 } name ? L.F("公司（%@）", name) : LLMProvider.Enterprise.Label();
+    string CompanyLabel() => host.Enterprise.IsCloud ? L.T("拾音雲端")
+        : host.Enterprise.Account?.ServerName is { Length: > 0 } name ? L.F("公司（%@）", name) : LLMProvider.Enterprise.Label();
 
     /// <summary>
     /// 公司提供的模型（R51.1、M§36.3）：「公司的預設」存空字串；只有一個時只顯示名稱。
@@ -524,7 +536,8 @@ public sealed class SettingsWindow : Window
         SummarizerProblemKind.NotInstalled or SummarizerProblemKind.NotLoggedIn => L.T("設定好之前不會自動整理。"),
         SummarizerProblemKind.MissingKey => L.T("還沒有存 API key：貼上之後按「儲存 key」。設定好之前不會自動整理。"),
         SummarizerProblemKind.Incomplete => L.T("還沒有填網址或模型。設定好之前不會自動整理。"),
-        SummarizerProblemKind.EnterpriseSignedOut => L.T("公司的伺服器還沒登入或登入已失效：到「企業伺服器」那一頁登入。設定好之前不會自動整理。"),
+        SummarizerProblemKind.EnterpriseSignedOut => host.Enterprise.Named(L.T("公司的伺服器還沒登入或登入已失效：到「帳號」那一頁登入。設定好之前不會自動整理。"),
+            L.T("拾音雲端還沒登入或登入已失效：到「帳號」那一頁登入。設定好之前不會自動整理。")),
         SummarizerProblemKind.EnterpriseNoModels => L.T("公司的伺服器還沒有提供整理用的模型：請管理者在伺服器後台的「整理模型」加上模型。"),
         _ => L.F("上次整理失敗：%@。改好設定，或按「測試整理工具」成功之後，才會再自動整理。", L.Ui(problem!.Detail.TrimEnd('。', '.', ' '))),
     };
@@ -537,7 +550,10 @@ public sealed class SettingsWindow : Window
         LLMProvider.Claude or LLMProvider.Anthropic => L.T("整理、提問、猜說話者時會把逐字稿文字、你的筆記、詞彙表和會議基本資料送到 Anthropic（Claude）。錄音檔不會送出。"),
         LLMProvider.Codex or LLMProvider.OpenAI => L.T("整理、提問、猜說話者時會把逐字稿文字、你的筆記、詞彙表和會議基本資料送到 OpenAI。錄音檔不會送出。"),
         LLMProvider.Gemini => L.T("整理、提問、猜說話者時會把逐字稿文字、你的筆記、詞彙表和會議基本資料送到 Google（Gemini）。錄音檔不會送出。"),
-        // 送到公司的伺服器，再由公司設定的模型整理（R51.4、M§36.5）
+        LLMProvider.Antigravity => L.T("整理、提問、猜說話者時會把逐字稿文字、你的筆記、詞彙表和會議基本資料送到 Google（Antigravity）。錄音檔不會送出。"),
+        // 送到公司的伺服器，再由公司設定的模型整理（R51.4、M§36.5）；拾音雲端另一句（R136.9）
+        LLMProvider.Enterprise when host.Enterprise.IsCloud =>
+            L.T("整理、提問、猜說話者時會把逐字稿文字、你的筆記、詞彙表和會議基本資料送到拾音雲端整理，不會留著。錄音檔不會因為整理而送出。"),
         LLMProvider.Enterprise => host.Enterprise.Host.Length == 0
             ? L.T("整理、提問、猜說話者時會把逐字稿文字、你的筆記、詞彙表和會議基本資料送到公司的伺服器，再由公司設定的模型整理。錄音檔不會因為整理而送出。")
             : L.F("整理、提問、猜說話者時會把逐字稿文字、你的筆記、詞彙表和會議基本資料送到 %@（公司的伺服器），再由公司設定的模型整理。錄音檔不會因為整理而送出。", host.Enterprise.Host),
@@ -717,296 +733,21 @@ public sealed class SettingsWindow : Window
 
     // MARK: 詞彙表
 
-    // 搜尋、勾選（R94.2、R94.3、design-windows §11.27）：整頁重畫時留著；打字搜尋、勾選只重畫列表那一塊（整頁重畫時焦點會跑掉）
-    string glossaryQuery = "";
-    readonly HashSet<long> glossaryChecked = [];
-    readonly Dictionary<long, CheckBox> glossaryBoxes = [];
-    List<GlossaryTerm> glossaryTerms = [];
-    StackPanel? glossaryList;
-    HyperlinkButton? glossarySelect;
-    Button? glossaryDelete;
-    /// <summary>剛加完詞彙的說明（同主視窗的提示；設定視窗蓋在主視窗上面時看不到那邊，所以輸入框下面也寫）：顯示一次</summary>
-    string? glossaryNotice;
-    bool focusGlossaryInput;
-    bool settingGlossaryChecks;
-    bool confirmingTerms;
     /// <summary>認識的人的重新命名、移除對話框開著（同時只能開一個 ContentDialog）</summary>
     bool confirmingPerson;
-    /// <summary>正在就地改的詞（R100）</summary>
-    long? editingTerm;
-
-    /// <summary>詞彙表從檔案匯入（R117.2）：.txt、.csv、.tsv，一律合併；結果寫在輸入框下面</summary>
-    async Task ImportGlossaryFile()
-    {
-        try
-        {
-            var picker = new Windows.Storage.Pickers.FileOpenPicker { SuggestedStartLocation = Windows.Storage.Pickers.PickerLocationId.DocumentsLibrary };
-            WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(this));
-            foreach (var ext in new[] { ".txt", ".csv", ".tsv" }) picker.FileTypeFilter.Add(ext);
-            if (await picker.PickSingleFileAsync() is not { } file) return;
-            glossaryNotice = host.Controller.ImportGlossary(file.Path);
-        }
-        catch (System.Runtime.InteropServices.COMException e) { glossaryNotice = e.Message; }
-        Show();
-    }
-
-    /// <summary>詞彙表匯出成文字檔（R117.1）</summary>
-    async Task ExportGlossaryFile()
-    {
-        try
-        {
-            var picker = new Windows.Storage.Pickers.FileSavePicker { SuggestedFileName = L.T("拾音詞彙表") };
-            picker.FileTypeChoices.Add(L.T("純文字（txt）"), [".txt"]);
-            WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(this));
-            if (await picker.PickSaveFileAsync() is not { } file) return;
-            glossaryNotice = host.Controller.ExportGlossary(file.Path);
-        }
-        catch (System.Runtime.InteropServices.COMException e) { glossaryNotice = e.Message; }
-        Show();
-    }
-
-    FrameworkElement Glossary()
-    {
-        var column = Ui.Column(12, Ui.Text(L.T("系統名、產品名、人名的正確寫法。轉錄時會當成提示（最多約 150 字），整理時也會參考。實驗顯示，有沒有詞彙提示，專有名詞的正確率差很多。"), 13, color: Ui.Secondary));
-        // 一次貼上好幾個也可以（R94.1）：換行、逗號、頓號、分號分開。多行的輸入框（最多約 4 行高，貼上好幾行才不會只留第一行），
-        // Enter 送出、Shift+Enter 換行（同 Mac 的 Return 送出）
-        var input = new TextBox
-        {
-            Header = L.T("新增詞彙"), PlaceholderText = L.T("產品名、人名；可以一次貼上好幾個"), AcceptsReturn = true, TextWrapping = TextWrapping.Wrap,
-            MaxHeight = 140,
-        };
-        ScrollViewer.SetVerticalScrollBarVisibility(input, ScrollBarVisibility.Auto);
-        var add = Ui.Button(L.T("新增"), () => { });
-        add.IsEnabled = false;
-        add.VerticalAlignment = VerticalAlignment.Bottom;
-        input.TextChanged += (_, _) => add.IsEnabled = input.Text.Trim().Length > 0;
-        void Add(bool focus)
-        {
-            if (input.Text.Trim().Length == 0) return;
-            glossaryNotice = host.Controller.AddTerms(input.Text);
-            focusGlossaryInput = focus;
-            Show();
-        }
-        add.Click += (_, _) => Add(focus: false);
-        input.PreviewKeyDown += (_, e) =>
-        {
-            if (e.Key != Windows.System.VirtualKey.Enter
-                || Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(Windows.System.VirtualKey.Shift).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down)) return;
-            e.Handled = true;
-            Add(focus: true);
-        };
-        // 按 Enter 加完之後焦點留在輸入框，可以接著打下一個
-        if (focusGlossaryInput)
-        {
-            focusGlossaryInput = false;
-            input.Loaded += (_, _) => input.Focus(FocusState.Programmatic);
-        }
-        column.Children.Add(Ui.Bar(null, input, add));
-        // 匯入、匯出（R117、M§91）：匯入一律合併
-        var importLink = Ui.Link(L.T("從檔案匯入…"), () => _ = ImportGlossaryFile());
-        ToolTipService.SetToolTip(importLink, L.T("加進文字檔裡的詞（.txt、.csv），已經有的跳過，原本的詞不會被刪掉"));
-        var exportLink = Ui.Link(L.T("匯出…"), () => _ = ExportGlossaryFile());
-        var hasTerms = host.Db.Glossary().Count > 0;
-        exportLink.IsEnabled = hasTerms;
-        ToolTipService.SetToolTip(exportLink, hasTerms ? L.T("存成文字檔，一行一個詞") : L.T("還沒有詞彙可以匯出"));
-        column.Children.Add(Ui.Row(14, importLink, exportLink));
-        if (glossaryNotice is { } notice)
-        {
-            glossaryNotice = null;
-            column.Children.Add(Ui.Text(notice, 12, color: Ui.Secondary));
-        }
-        var suggestions = host.Db.GlossarySuggestions();
-        if (suggestions.Count > 0)
-        {
-            var list = Ui.Column(6, Ui.Caption(L.T("建議加入：從參加者、說話者名字、校正過的字、會議標題找到的")));
-            foreach (var s in suggestions)
-                list.Children.Add(Ui.Bar(Ui.Row(8, Ui.Text(s.Term, 14), Ui.Caption(s.SourceLabel)), null,
-                    Ui.Row(8, Ui.Link(L.T("忽略"), () => { host.Controller.DismissGlossarySuggestion(s.Term); Show(); }), Ui.Link(L.T("加入"), () => { host.Controller.AddTerm(s.Term); Show(); }))));
-            column.Children.Add(Ui.Card(new ScrollViewer { Content = list, MaxHeight = 160 }));
-        }
-        var terms = glossaryTerms = host.Db.Glossary();
-        if (terms.Count == 0) column.Children.Add(Ui.Text(L.T("還沒有詞彙。用詞修正時勾選「加進詞彙表」也會加到這裡。"), 13, color: Ui.Secondary));
-        // 搜尋（R94.2）：超過 10 個才出現，不分大小寫
-        if (terms.Count > 10)
-        {
-            var search = new TextBox { Header = L.T("搜尋詞彙"), PlaceholderText = L.T("輸入要找的字"), Text = glossaryQuery };
-            search.TextChanged += (_, _) =>
-            {
-                if (search.Text == glossaryQuery) return;
-                glossaryQuery = search.Text;
-                FillGlossaryList();
-            };
-            column.Children.Add(search);
-        }
-        else glossaryQuery = "";
-        glossaryList = Ui.Column(6);
-        column.Children.Add(glossaryList);
-        FillGlossaryList();
-        // 公司詞彙表（R53.3）：唯讀，接在自己的詞後面；打開這頁時更新
-        var company = host.Enterprise.Glossary.Terms;
-        if (company.Count > 0)
-        {
-            var server = host.Enterprise.Account?.ServerName is { Length: > 0 } name ? name : L.T("公司");
-            column.Children.Add(new Expander
-            {
-                Header = Ui.Column(2, Ui.Text(L.F("公司的詞彙（%lld 個）", company.Count), 14),
-                    Ui.Caption(L.F("由%@的管理者維護，接在你的詞後面一起用。", server))),
-                Content = Ui.Text(string.Join(L.English ? ", " : "、", company), 13, select: true), // l10n-skip
-                HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left,
-            });
-        }
-        _ = host.Enterprise.RefreshGlossary();
-        var prompt = Ui.Text(L.F("目前的轉錄提示：%@", WhisperRules.Prompt(CompanyGlossary.Merge(terms.Select(t => t.Term), company), S.DefaultMeetingLanguage)), 12, color: Ui.Tertiary, select: true);
-        column.Children.Add(prompt);
-        return column;
-    }
-
-    /// <summary>目前列出來的詞（搜尋時只有搜到的，不分大小寫）</summary>
-    List<GlossaryTerm> ShownTerms()
-    {
-        var q = glossaryQuery.Trim();
-        return q.Length == 0 ? glossaryTerms : glossaryTerms.Where(t => t.Term.Contains(q, StringComparison.OrdinalIgnoreCase)).ToList();
-    }
-
-    /// <summary>勾選裡還在詞彙表的（勾了之後被單獨刪掉的不算，同 Mac）</summary>
-    List<long> CheckedTerms() => glossaryTerms.Where(t => t.Id is long id && glossaryChecked.Contains(id)).Select(t => t.Id!.Value).ToList();
 
     /// <summary>
-    /// 詞彙的列表（R94.3）：上面一列「全選」（搜尋時「全選搜到的 N 個」；都勾了變「取消勾選」）和「刪除勾選的 N 個…」，
-    /// 每個詞前面是勾選框、右邊是刪除這一個
+    /// 設定的「詞彙表」頁（R129.2、M§103，同 Mac 的 GlossarySettings）：只留說明、「共 N 個詞」和「打開詞彙表」（主視窗拿到前景、側欄選到「詞彙」）；
+    /// 內容在主視窗側欄的「詞彙」（Views/GlossaryPage.cs）
     /// </summary>
-    void FillGlossaryList()
+    FrameworkElement Glossary()
     {
-        if (glossaryList is null) return;
-        glossaryList.Children.Clear();
-        glossaryBoxes.Clear();
-        glossarySelect = null;
-        glossaryDelete = null;
-        var shown = ShownTerms();
-        if (shown.Count > 0)
-        {
-            glossarySelect = new HyperlinkButton { Padding = new Thickness(0) };
-            glossarySelect.Click += (_, _) =>
-            {
-                var ids = ShownTerms().Select(t => t.Id!.Value).ToList();
-                SetGlossaryChecks(ids, !ids.All(glossaryChecked.Contains));
-            };
-            glossaryDelete = Ui.Button("", () => _ = ConfirmDeleteTerms());
-            glossaryList.Children.Add(Ui.Bar(glossarySelect, null, glossaryDelete));
-            UpdateGlossaryBar();
-        }
-        foreach (var term in shown)
-        {
-            var id = term.Id!.Value;
-            // 就地改一個詞（R100）：Enter 儲存、Esc 取消；改成已經有的詞時合併
-            if (editingTerm == id)
-            {
-                var edit = new TextBox { Text = term.Term, MinWidth = 200 };
-                Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(edit, L.T("詞彙"));
-                void Save()
-                {
-                    editingTerm = null;
-                    if (edit.Text.Trim().Length > 0 && edit.Text.Trim() != term.Term) host.Controller.RenameTerm(id, edit.Text);
-                    Show();
-                }
-                void Cancel() { editingTerm = null; FillGlossaryList(); }
-                edit.KeyDown += (_, e) =>
-                {
-                    if (e.Key == Windows.System.VirtualKey.Enter) { e.Handled = true; Save(); }
-                    else if (e.Key == Windows.System.VirtualKey.Escape) { e.Handled = true; Cancel(); }
-                };
-                edit.Loaded += (_, _) => { edit.Focus(FocusState.Programmatic); edit.SelectAll(); };
-                glossaryList.Children.Add(Ui.Bar(null, edit, Ui.Row(8, Ui.Link(L.T("取消"), Cancel), Ui.Link(L.T("儲存"), Save))));
-                continue;
-            }
-            var label = Ui.Text(term.Term, 14, wrap: false);
-            ToolTipService.SetToolTip(label, L.T("雙擊可以修改"));
-            var box = new CheckBox { Content = label, IsChecked = glossaryChecked.Contains(id) };
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(box, term.Term);
-            box.Checked += (_, _) => CheckTerm(id, true);
-            box.Unchecked += (_, _) => CheckTerm(id, false);
-            glossaryBoxes[id] = box;
-            void StartEditing() { editingTerm = id; FillGlossaryList(); }
-            // 雙擊詞改字（兩下點擊各切換一次勾選，剛好切回原本的）。CheckBox 自己處理指標、不會發 DoubleTapped
-            // （掛在字上、掛在 CheckBox 加 handledEventsToo 都收不到，2026-11-16 虛擬機上按兩下沒反應），
-            // 改成自己看兩次按下的間隔；第二次放開、勾選切回去之後才進入修改
-            long lastPress = 0;
-            var secondPress = false;
-            box.AddHandler(UIElement.PointerPressedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, _) =>
-            {
-                var now = Environment.TickCount64;
-                secondPress = now - lastPress <= 500;
-                lastPress = secondPress ? 0 : now;
-            }), true);
-            box.AddHandler(UIElement.PointerReleasedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, _) =>
-            {
-                if (!secondPress) return;
-                secondPress = false;
-                DispatcherQueue.TryEnqueue(StartEditing);
-            }), true);
-            var row = Ui.Bar(null, box, Ui.Row(4,
-                Ui.IconButton(Symbol.Edit, L.F("修改「%@」", term.Term), StartEditing),
-                Ui.IconButton(Symbol.Delete, L.F("刪除「%@」", term.Term), () => { host.Controller.DeleteTerm(id); Show(); })));
-            // 右鍵（R100）：重新命名…、刪除
-            var menu = new MenuFlyout();
-            menu.Items.Add(Ui.Item(L.T("重新命名…"), StartEditing, icon: Symbol.Edit));
-            menu.Items.Add(new MenuFlyoutSeparator());
-            menu.Items.Add(Ui.DangerItem(L.T("刪除"), () => { host.Controller.DeleteTerm(id); Show(); }));
-            row.ContextFlyout = menu;
-            row.Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent);   // 整列的空白處也能右鍵
-            glossaryList.Children.Add(row);
-        }
-        if (shown.Count == 0 && glossaryTerms.Count > 0) glossaryList.Children.Add(Ui.Text(L.F("沒有含「%@」的詞彙", glossaryQuery.Trim()), 13, color: Ui.Secondary));
-    }
-
-    /// <summary>勾選改了：只換上面那一列的字（勾選框留著，焦點不會跑掉）</summary>
-    void UpdateGlossaryBar()
-    {
-        if (glossarySelect is null || glossaryDelete is null) return;
-        var ids = ShownTerms().Select(t => t.Id!.Value).ToList();
-        glossarySelect.Content = ids.All(glossaryChecked.Contains) ? L.T("取消勾選")
-            : glossaryQuery.Trim().Length == 0 ? L.T("全選") : L.F("全選搜到的 %lld 個", (long)ids.Count);
-        var count = CheckedTerms().Count;
-        glossaryDelete.Content = L.F("刪除勾選的 %lld 個…", (long)count);
-        glossaryDelete.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
-    }
-
-    void CheckTerm(long id, bool on)
-    {
-        if (settingGlossaryChecks) return;
-        if (on) glossaryChecked.Add(id); else glossaryChecked.Remove(id);
-        UpdateGlossaryBar();
-    }
-
-    /// <summary>「全選」「取消勾選」：列出來的那幾個一起勾或取消</summary>
-    void SetGlossaryChecks(List<long> ids, bool on)
-    {
-        if (on) glossaryChecked.UnionWith(ids); else glossaryChecked.ExceptWith(ids);
-        settingGlossaryChecks = true;
-        foreach (var id in ids) if (glossaryBoxes.TryGetValue(id, out var box)) box.IsChecked = on;
-        settingGlossaryChecks = false;
-        UpdateGlossaryBar();
-    }
-
-    /// <summary>「刪除勾選的 N 個…」：確認對話框（沒辦法還原，預設按鈕是「取消」）</summary>
-    async Task ConfirmDeleteTerms()
-    {
-        var ids = CheckedTerms();
-        if (ids.Count == 0 || confirmingTerms || Content.XamlRoot is null) return;
-        confirmingTerms = true;
-        try
-        {
-            var dialog = new ContentDialog
-            {
-                XamlRoot = Content.XamlRoot, Title = Ui.DialogTitle(L.F("刪除勾選的 %lld 個詞彙？", (long)ids.Count)),
-                PrimaryButtonText = L.T("刪除"), CloseButtonText = L.T("取消"), DefaultButton = ContentDialogButton.Close,
-            };
-            if (await Ui.InterfaceLanguage(dialog).ShowAsync() != ContentDialogResult.Primary) return;
-            host.Controller.DeleteTerms(ids);
-            glossaryChecked.Clear();
-            Show();
-        }
-        finally { confirmingTerms = false; }
+        var count = host.Db.Glossary().Count;
+        var open = Ui.Button(L.T("打開詞彙表"), () => App.Current.ShowGlossary());
+        open.VerticalAlignment = VerticalAlignment.Center;
+        var label = Ui.Column(2, Ui.Text(count == 0 ? L.T("還沒有詞彙") : L.F("共 %lld 個詞", (long)count), 14),
+            Ui.Caption(L.T("詞彙表在主視窗側欄的「詞彙」，可以新增、分群組、匯入匯出。")));
+        return Ui.Column(12, Ui.Text(Views.GlossaryPage.Description, 13, color: Ui.Secondary), Ui.Bar(null, label, open, 12));
     }
 
     // MARK: 說話者（M§21.4、R19.3）
@@ -1245,9 +986,10 @@ public sealed class SettingsWindow : Window
         {
             ("breeze", L.T("Breeze ASR 25（聯發科，建議）")), ("qwen", L.T("Qwen3-ASR 1.7B（阿里巴巴）")), ("system", L.T("快速辨識")),
         };
-        // 企業伺服器（R50.1）：登入過才有
-        if (host.Enterprise.Account is { } account) engines.Insert(0, ("server", L.F("企業伺服器（%@）", account.ServerName)));
-        transcription.Children.Add(Ui.Combo(engines, engine is "qwen" or "system" or "server" ? engine : "breeze", e =>
+        // 企業伺服器（R50.1）：登入過、公司沒有關掉伺服器轉錄（R50.9）才有。存著 server、公司卻不提供時顯示實際會用的 Breeze
+        if (host.Enterprise.Transcribes) engines.Insert(0, ("server", host.Enterprise.DisplayName));
+        var shown = engine is "qwen" or "system" || engine == "server" && host.Enterprise.Transcribes ? engine : "breeze";
+        transcription.Children.Add(Ui.Combo(engines, shown, e =>
         {
             S.Set(AppSettings.TranscriptionEngineKey, e);
             if (e == "qwen") host.Models.AutoStart(ModelStore.Model.Qwen);
@@ -1257,12 +999,17 @@ public sealed class SettingsWindow : Window
         }, L.T("正式轉錄")));
         transcription.Children.Add(Note(engine switch
         {
-            "server" => L.F("錄音會送到 %@（公司的伺服器）轉錄，轉完就刪；說話者辨識也在伺服器上做，聲紋只存在這台電腦。會參考詞彙表。連不上時會等，也可以改在這台電腦轉錄。", host.Enterprise.Host),
+            "server" => host.Enterprise.Named(
+                L.F("錄音會送到 %@（公司的伺服器）轉錄，轉完就刪；說話者辨識也在伺服器上做，聲紋只存在這台電腦。會參考詞彙表。連不上時會等，也可以改在這台電腦轉錄。", host.Enterprise.Host),
+                L.T("錄音會送到拾音雲端轉錄，轉完就刪，扣方案的雲端轉錄分鐘；說話者辨識也在伺服器上做，聲紋只存在這台電腦。會參考詞彙表。連不上時會等，也可以改在這台電腦轉錄。")),
             "system" => L.T("速度快很多，下載也小；但不參考詞彙表，英文專有名詞、人名比較容易錯。"),
             "qwen" => L.T("會參考詞彙表，多人會議的漏字和同音字比 Breeze 少；阿里巴巴開源的模型，全程在這台電腦上跑、不連網，輸出會轉成台灣繁體；需要下載約 2.5 GB 的模型和 llama.cpp 的執行檔。") + OtherEngines(),
             _ => L.T("會參考詞彙表，中英夾雜、專有名詞比較準；聯發科開源的台灣模型，需要下載約 1.7 GB。") + OtherEngines(),
         }));
         transcription.Children.Add(Ui.Toggle(L.T("轉錄時辨識說話者"), S.Diarize, on => S.Set(AppSettings.DiarizeKey, on)));
+        // 喇叭的回音（R123、M§97）
+        transcription.Children.Add(Ui.Toggle(L.T("轉錄前消除喇叭的回音"), S.EchoCancellation, on => S.Set(AppSettings.EchoCancellationKey, on)));
+        transcription.Children.Add(Note(L.T("錄「麥克風＋電腦聲音」時，用喇叭開會的話麥克風也會收到對方的聲音。轉錄前先拿電腦聲音把這些回音扣掉，對方說的話比較不會聽錯；戴耳機、沒有回音時不會改動。錄音檔保留原本的聲音。")));
         transcription.Children.Add(Ui.Toggle(L.T("錄音中顯示即時逐字稿"), S.LiveTranscription, on => S.Set(AppSettings.LiveTranscriptionKey, on)));
         return transcription;
     }
@@ -1299,6 +1046,12 @@ public sealed class SettingsWindow : Window
         {
             S.Set(AppSettings.BookmarkHotKeyKey, on);
             host.HotKeys.SetBookmarkEnabled(on && host.Recorder.IsRecording);
+        }));
+        // 暫停麥克風（R116.6、M§90.1）
+        alerts.Children.Add(Ui.Toggle(L.T("錄音中按 Ctrl+Alt+Shift+M 暫停或繼續錄麥克風（在其他 app 裡也能用）"), S.MicHotKey, on =>
+        {
+            S.Set(AppSettings.MicHotKeyKey, on);
+            host.HotKeys.SetMicEnabled(on && host.Recorder.IsRecording);
         }));
         return alerts;
     }
@@ -1570,50 +1323,7 @@ public sealed class SettingsWindow : Window
         return Path.Combine(folder, "claude_desktop_config.json");
     }
 
-    // MARK: 企業伺服器（R49、design-windows §12.11）
-
-    /// <summary>登入前：網址、登入（用預設瀏覽器打開伺服器的登入頁，登入完走 shiyin://auth 回來）；登入後：帳號、轉錄和整理要不要用、登出</summary>
-    FrameworkElement Enterprise()
-    {
-        var server = host.Enterprise;
-        var column = Ui.Column(10);
-        if (server.Account is { } account)
-        {
-            column.Children.Add(Ui.Bar(Ui.Text(L.T("伺服器"), 14), null, Ui.Text(L.F("%@（%@）", account.ServerName, server.Host), 14, color: Ui.Secondary, select: true)));
-            column.Children.Add(Ui.Bar(Ui.Text(L.T("帳號"), 14), null, Ui.Row(8, Ui.Text(account.Email, 14, color: Ui.Secondary, select: true),
-                Ui.Text(server.IsSignedIn ? L.T("已登入") : L.T("登入已失效"), 14, color: server.IsSignedIn ? Ui.Celadon : Ui.Danger))));
-            if (server.ExpiredMessage is { } message)
-            {
-                var error = Ui.Text("", 12, color: Ui.Danger);
-                column.Children.Add(Ui.Text(message, 12, color: Ui.Danger));
-                column.Children.Add(Ui.Row(10, Ui.Button(L.T("重新登入"), () => SignIn(server.SavedUrl?.ToString() ?? "", error)), error));
-            }
-            column.Children.Add(Ui.Toggle(L.T("用企業伺服器轉錄"), S.TranscriptionEngine == "server", on =>
-            {
-                if (on) S.Set(AppSettings.TranscriptionEngineKey, "server"); else S.Remove(AppSettings.TranscriptionEngineKey);
-                host.Runner.Wake();
-            }));
-            if (account.Llm)
-                column.Children.Add(Ui.Toggle(L.T("用企業伺服器整理會議紀錄"), S.ChosenProvider == LLMProvider.Enterprise, on =>
-                {
-                    if (on) S.Set(AppSettings.ProviderKey, LLMProvider.Enterprise.Code()); else S.Remove(AppSettings.ProviderKey);
-                    S.NotifySummarizerChanged();
-                }));
-            column.Children.Add(Note(L.F("轉錄：錄音會送到 %@（公司的伺服器），轉完就刪。說話者辨識也在伺服器上做，聲紋只存在這台電腦；筆記、會議紀錄不會因為轉錄送出。伺服器用的轉錄引擎：%@。",
-                server.Host, account.Engine == "qwen" ? L.T("Qwen3-ASR（阿里巴巴開源）") : L.T("Breeze ASR 25（聯發科）"))));
-            column.Children.Add(Ui.Button(L.T("登出"), SignOut));
-        }
-        else
-        {
-            var url = new TextBox { Header = L.T("網址"), PlaceholderText = "https://shiyin.example.com" };
-            var error = Ui.Text("", 12, color: Ui.Danger);
-            url.KeyDown += (_, e) => { if (e.Key == Windows.System.VirtualKey.Enter) SignIn(url.Text, error); };
-            column.Children.Add(url);
-            column.Children.Add(Ui.Row(10, Ui.Button(L.T("登入"), () => SignIn(url.Text, error), accent: true), error));
-            column.Children.Add(Note(L.T("公司有拾音的企業伺服器時，填入公司給的網址、按「登入」，在打開的網頁用公司帳號登入。登入後錄音交給公司的伺服器轉錄，沒有 NVIDIA 顯示卡的電腦也很快；整理也可以用公司提供的模型。")));
-        }
-        return column;
-    }
+    // MARK: 企業伺服器的加入連結（R49、design-windows §12.11；帳號那一頁在 AccountViews）
 
     /// <summary>
     /// 加入連結（R49.7、M§36.2）：讀伺服器的 info，問「加入 主機 的企業伺服器？」（伺服器給的名稱只當成自稱），加入就照「登入」
@@ -1652,7 +1362,7 @@ public sealed class SettingsWindow : Window
             return;
         }
         var detail = L.F("這台伺服器自稱「%@」。", info.Name) + "\n\n"
-            + L.F("會打開 %@ 的登入頁，用公司帳號登入。登入後錄音交給公司的伺服器轉錄，整理也用公司設定的模型。", hostName);
+            + JoinDetail(hostName, info);
         if (server.Account is { } current)
             detail += "\n\n" + L.F("登入成功之後，才會登出目前的「%@」（%@）；沒有登入成功就維持原本的登入。", current.ServerName, server.Host);
         var dialog = new ContentDialog
@@ -1672,6 +1382,15 @@ public sealed class SettingsWindow : Window
         catch (EnterpriseException e) { await Message(L.T("沒辦法登入"), e.Message); }
     }
 
+    /// 加入前的說明：照伺服器提供的寫（公司可以關掉伺服器轉錄、整理，R50.9、R51；同 Mac 的 EnterpriseJoin.joinDetail）
+    static string JoinDetail(string hostName, EnterpriseInfo info) => (info.TranscriptionEnabled != false, info.Llm) switch
+    {
+        (true, true) => L.F("會打開 %@ 的登入頁，用公司帳號登入。登入後錄音交給公司的伺服器轉錄，整理也用公司設定的模型。", hostName),
+        (true, false) => L.F("會打開 %@ 的登入頁，用公司帳號登入。登入後錄音交給公司的伺服器轉錄。", hostName),
+        (false, true) => L.F("會打開 %@ 的登入頁，用公司帳號登入。公司的伺服器沒有提供轉錄，錄音照樣在這台電腦上轉錄；登入後整理用公司設定的模型。", hostName),
+        (false, false) => L.F("會打開 %@ 的登入頁，用公司帳號登入。公司的伺服器沒有提供轉錄，錄音照樣在這台電腦上轉錄。", hostName),
+    };
+
     async Task Message(string title, string text)
     {
         var dialog = new ContentDialog
@@ -1681,39 +1400,6 @@ public sealed class SettingsWindow : Window
         };
         try { await Ui.InterfaceLanguage(dialog).ShowAsync(); }
         catch (Exception e) { Log.Error($"message dialog failed: {e.GetType().Name}"); }
-    }
-
-    /// <summary>檢查網址 → 用預設瀏覽器打開伺服器的登入頁；登入完瀏覽器轉到 shiyin://auth，App 交給 AppHost.CompleteEnterpriseSignIn</summary>
-    async void SignIn(string text, TextBlock error)
-    {
-        error.Foreground = Ui.Secondary;
-        error.Text = L.T("登入中…");
-        try
-        {
-            var attempt = await host.Enterprise.BeginSignIn(text);
-            await Windows.System.Launcher.LaunchUriAsync(attempt.LoginUrl);
-            error.Text = L.T("在打開的網頁登入，登入完會回到拾音");
-        }
-        catch (EnterpriseException e)
-        {
-            error.Foreground = Ui.Danger;
-            error.Text = e.Message;
-        }
-        catch (Exception e)
-        {
-            // async void：不能讓 app 當掉（log 只寫型別）
-            Log.Error($"enterprise sign-in failed: {e.GetType().Name}");
-            error.Foreground = Ui.Danger;
-            error.Text = EnterpriseException.Of(EnterpriseFailure.NotShiyin).Message;
-        }
-    }
-
-    /// <summary>登出（R49.5）：async void，送不出去、伺服器回得怪也照樣清掉本機的登入，不能讓 app 當掉</summary>
-    async void SignOut()
-    {
-        try { await host.Enterprise.SignOut(); }
-        catch (Exception e) { Log.Error($"enterprise sign-out failed: {e.GetType().Name}"); }
-        Show();
     }
 
     /// <summary>「匿名使用統計」的「詳細…」（M§30.5、R40.4）：開關、說明、重設匿名 ID。不顯示送出的 JSON（使用者決定）</summary>

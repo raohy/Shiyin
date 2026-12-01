@@ -60,6 +60,8 @@ extension AppModel {
 
     /// 点下面列表的会议（design §77）：一般是只选这场；⌘ 加入或拿掉；⇧ 从上一次点的那场选到这场（照列表看到的顺序）
     func clickMeetingRow(_ id: Int64, modifiers: NSEvent.ModifierFlags) {
+        // 看着词汇表时点会议：回到会议（R129）
+        if sidebarMode == .glossary { sidebarMode = .meetings }
         if modifiers.contains(.command) {
             var ids = listSelection
             if ids.contains(id) { ids.remove(id) } else { ids.insert(id) }

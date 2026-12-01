@@ -17,9 +17,10 @@ enum SystemTranscriber {
         #endif
     }
 
-    /// 繁体字依词改正（R14.8、design §6.2.2）：一个字换一个字，每个字的时间不变
-    static func fixVariants(_ text: AttributedString) -> AttributedString {
-        ChineseVariants.fix(text)
+    /// 繁体字依词改正（R14.8、design §6.2.2），再套语言档的 scriptFixes（粤语的「系」→「系」，D201）：
+    /// 一个字换一个字，每个字的时间不变。中文没有 scriptFixes，只做依词改正
+    static func fixVariants(_ text: AttributedString, profile: LanguageProfile) -> AttributedString {
+        ChineseVariants.fix(text, then: profile.fixScript)
     }
 
     static func transcribe(samples: [Float], language: MeetingLanguage,
@@ -36,12 +37,13 @@ enum SystemTranscriber {
         let transcriber = SpeechTranscriber(locale: language.speechLocale, transcriptionOptions: [],
                                             reportingOptions: [], attributeOptions: [.audioTimeRange])
         let analyzer = SpeechAnalyzer(modules: [transcriber])
-        let traditional = language.profile.transcription.traditional
+        let profile = language.profile
+        let traditional = profile.transcription.traditional
         let collector = Task { () -> [TranscribedSegment] in
             var segments: [TranscribedSegment] = []
             for try await result in transcriber.results where result.isFinal {
-                // 繁体字依词改正（R14.8），再依句子切段、留每个字的时间（R14.7）
-                segments += sentences(of: traditional ? fixVariants(result.text) : result.text)
+                // 繁体字依词改正（R14.8）、套语言档的 scriptFixes（D201），再依句子切段、留每个字的时间（R14.7）
+                segments += sentences(of: traditional ? fixVariants(result.text, profile: profile) : result.text)
                 if duration > 0 { onProgress(min(1, result.range.end.seconds / duration)) }
             }
             return segments

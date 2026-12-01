@@ -30,8 +30,9 @@
 /* 日文用 Hiragino，不然漢字會套到蘋方的中文字形 */
 :lang(ja) { font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", Meiryo, sans-serif; }
 * { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; }
-body { margin: 0; background: var(--bg); color: var(--text); font: 17px/1.75 var(--font); -webkit-font-smoothing: antialiased; }
+/* 固定的頁首擋住錨點的上緣：跳到 #download 這類錨點時留出頁首的高度；整條色帶伸到畫面外，橫向裁掉 */
+html { -webkit-text-size-adjust: 100%; scroll-padding-top: 84px; }
+body { margin: 0; overflow-x: clip; background: var(--bg); color: var(--text); font: 17px/1.75 var(--font); -webkit-font-smoothing: antialiased; }
 a { color: var(--accent); text-decoration: none; }
 a:hover { text-decoration: underline; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
@@ -41,7 +42,18 @@ h2 { font-size: 26px; line-height: 1.4; font-weight: 600; }
 .wide { max-width: 1000px; margin: 0 auto; padding: 0 20px; }
 
 /* 頁首 */
-.top { display: flex; align-items: center; gap: 24px; max-width: 1000px; margin: 0 auto; padding: 18px 20px; font-size: 15px; }
+.top { display: flex; align-items: center; gap: 24px; max-width: 1000px; margin: 0 auto; padding: 12px 20px; font-size: 15px; }
+/* 頁首（§4.12）：固定在上方、半透明；捲動後加一條細線（motion.js 加 scrolled） */
+.site-head { position: sticky; top: 0; z-index: 40; border-bottom: 1px solid transparent; background: color-mix(in srgb, var(--bg) 82%, transparent); -webkit-backdrop-filter: saturate(180%) blur(18px); backdrop-filter: saturate(180%) blur(18px); transition: border-color .2s ease, background-color .2s ease; }
+.site-head.scrolled { border-bottom-color: var(--line); background: color-mix(in srgb, var(--bg) 90%, transparent); }
+.head-download { flex: none; padding: 6px 16px; border-radius: 980px; background: var(--accent); color: var(--on-accent); font-size: 14px; font-weight: 600; }
+.head-download:hover { text-decoration: none; filter: brightness(1.08); }
+/* 頂部公告列（§4.12） */
+.announce { position: relative; padding: 8px 48px; background: var(--soft); font-size: 14px; text-align: center; }
+.announce a { color: var(--text); }
+.announce a span { color: var(--accent); }
+.announce-close { position: absolute; right: 12px; top: 50%; width: 28px; height: 28px; margin-top: -14px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--muted); font-size: 18px; line-height: 1; cursor: pointer; }
+.announce-close:hover { background: var(--hover); color: var(--text); }
 .top .home { display: flex; align-items: center; gap: 8px; color: var(--text); font-weight: 600; }
 .top .home:hover { text-decoration: none; }
 .top .home img { width: 26px; height: 26px; }
@@ -62,11 +74,11 @@ h2 { font-size: 26px; line-height: 1.4; font-weight: 600; }
 /* 第一屏：圖示、一句話、下載 */
 .intro { text-align: center; padding: 56px 20px 36px; }
 .intro img { width: 96px; height: 96px; }
-.intro h1 { margin-top: 18px; font-size: 40px; line-height: 1.3; font-weight: 700; }
+.intro h1 { margin-top: 18px; color: var(--accent); font-size: 16px; line-height: 1.5; font-weight: 600; letter-spacing: .02em; }
+.intro .slogan { margin-top: 10px; color: var(--text); font-size: 48px; line-height: 1.2; font-weight: 700; letter-spacing: -.01em; text-wrap: balance; word-break: keep-all; overflow-wrap: anywhere; }
 .intro p { margin: 14px auto 0; max-width: 34em; color: var(--muted); font-size: 19px; }
 .intro .actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 28px; }
 .intro small { display: block; margin-top: 12px; color: var(--muted); font-size: 14px; }
-.intro small.stats { margin-top: 4px; }
 /* 在 GitHub 點星（docs/website.md §12）：次要按鈕，星星數當社會證明 */
 .star { display: inline-flex; align-items: center; gap: 8px; padding: 10px 18px; border: 1px solid var(--line); border-radius: 980px; background: var(--bg); color: var(--text); font-weight: 600; white-space: nowrap; }
 .star:hover { text-decoration: none; background: var(--hover); }
@@ -86,6 +98,107 @@ figure { margin: 0; }
 .shot { display: block; width: 100%; height: auto; border-radius: 12px; box-shadow: 0 20px 50px -20px rgba(0, 0, 0, .35), 0 0 0 1px var(--shot-ring); }
 figcaption { margin-top: 12px; color: var(--muted); font-size: 14px; text-align: center; }
 figcaption a { color: inherit; text-decoration: underline; }
+
+/* 電腦上左右交錯（docs/website.md §4.6）：字一欄、截圖一欄，下一段對調；窄的時候字在上、截圖在下 */
+.split { max-width: 1000px; margin: 0 auto; padding: 72px 20px 0; }
+.split-text { max-width: 640px; margin: 0 auto; }
+.split p { margin-top: 12px; }
+.split ul { margin: 12px 0 0; padding-left: 1.2em; }
+/* 下載（§4.11）：Mac、Windows 兩張卡片各一顆下載按鈕，下面是這一頁平台的需求和第一次打開 */
+.dl { max-width: 1000px; margin: 0 auto; padding: 72px 20px 0; }
+.platforms { display: grid; gap: 16px; margin-top: 20px; }
+.platform { padding: 22px 24px; border: 1px solid var(--line); border-radius: 16px; }
+.platform-head { display: flex; align-items: center; gap: 10px; }
+.platform-head svg { color: var(--muted); }
+.platform-head h3 { font-size: 20px; font-weight: 600; }
+.platform-head span { margin-left: auto; color: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; }
+.platform > p { margin-top: 6px; color: var(--muted); font-size: 15px; }
+.platform .get { margin-top: 18px; }
+.platform .get .download { display: block; text-align: center; }
+.platform-links { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 14px; }
+.dl-h3 { font-size: 18px; font-weight: 600; }
+@media (min-width: 640px) {
+  .platforms { grid-template-columns: 1fr 1fr; }
+}
+@media (min-width: 960px) {
+  .dl { max-width: 1280px; padding-top: 120px; }
+  .dl + .split { padding-top: 48px; align-items: start; }
+}
+
+/* 功能段落（§4.10）：一句話、打勾的三個重點、連到指南 */
+.split-text .lead { margin-top: 14px; font-size: 19px; line-height: 1.6; }
+.split .points { margin: 20px 0 0; padding: 0; list-style: none; }
+.split .points li { position: relative; padding-left: 28px; color: var(--muted); }
+.split .points li + li { margin-top: 8px; }
+.split .points svg { position: absolute; left: 0; top: .32em; color: var(--accent); }
+.split .more-link { margin-top: 22px; font-weight: 600; }
+.split .note { margin-top: 18px; }
+.split li + li { margin-top: 4px; }
+/* 隱私：留在 Mac、送到整理工具兩張卡 */
+.privacy-cards { display: grid; gap: 14px; }
+.privacy-card { position: relative; padding: 20px 24px 20px 58px; border-radius: 14px; background: var(--soft); }
+.privacy-card svg { position: absolute; left: 22px; top: 22px; color: var(--muted); }
+.privacy-card.local svg { color: var(--accent); }
+.privacy-card h3 { font-size: 16px; font-weight: 600; }
+.split .privacy-card ul { margin-top: 6px; }
+.split-media { margin-top: 28px; }
+@media (min-width: 960px) {
+  .top { max-width: 1280px; }
+  .split { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 64px; align-items: center; max-width: 1280px; padding-top: 120px; }
+  .split-reverse { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+  .split-reverse .split-text { order: 2; }
+  .split-text { max-width: none; margin: 0; }
+  /* 中文標題只在標點、空白斷行（不會斷成「不／確定」），太長才在字中間斷 */
+  .split-text h2 { font-size: 30px; text-wrap: balance; word-break: keep-all; overflow-wrap: anywhere; }
+  .split-media { margin-top: 0; }
+  .split-foot { grid-column: 1 / -1; }
+  /* 隱私、下載的右欄靠上（字比較長，置中時右欄會飄在中間） */
+  #privacy, #download { align-items: start; }
+  /* 最近更新、常見問題並排 */
+  .duo { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 64px; max-width: 1280px; margin: 0 auto; padding: 0 20px; }
+  .duo > .col { max-width: none; margin: 0; padding: 120px 0 0; }
+  .guides-home { max-width: 1280px; }
+  .guides-home ul { columns: 2; column-gap: 64px; }
+}
+/* 首屏左右兩欄：左邊標題和下載，右邊重刻的拾音視窗（示範的縮放照右欄的寬度，§10.4） */
+@media (min-width: 1220px) {
+  .hero { display: grid; grid-template-columns: 420px minmax(0, 1fr); gap: 56px; align-items: center; max-width: 1280px; margin: 0 auto; padding: 56px 20px 0; }
+  .hero .intro { padding: 0; text-align: left; }
+  .hero .intro h1 { text-wrap: balance; }
+  .hero .intro p { margin-left: 0; text-wrap: pretty; }
+  .hero .intro p br { display: none; }
+  .hero .intro .actions { justify-content: flex-start; }
+  .hero .demo { max-width: none; margin: 0; padding: 0; }
+  /* Windows 版的首屏右欄是截圖 */
+  .hero > figure { max-width: none; margin: 0; padding: 0; }
+}
+
+/* 企業版（docs/website.md §18）：首屏是左右兩欄的一段，示意圖是 inline SVG */
+.split-hero { padding-top: 56px; }
+.split-hero h1 { font-size: 40px; line-height: 1.3; font-weight: 700; text-wrap: balance; }
+.split-hero .lead { margin-top: 14px; color: var(--muted); font-size: 19px; }
+.split-hero .actions { margin-top: 28px; }
+.split-hero small { display: block; margin-top: 12px; color: var(--muted); font-size: 14px; }
+.art { display: block; width: 100%; height: auto; }
+/* 日文沒有空白、標點少，不能只在標點斷行：照片語斷（Chrome），其他瀏覽器照一般斷行 */
+:lang(ja) .split-hero h1, :lang(ja) .split-text h2, :lang(ja) .intro .slogan { word-break: auto-phrase; }
+.ent-steps .steps-list { margin: 20px 0 0; padding: 0; list-style: none; counter-reset: step; }
+.ent-steps .steps-list li { position: relative; padding: 0 0 0 48px; counter-increment: step; }
+.ent-steps .steps-list li + li { margin-top: 20px; }
+.ent-steps .steps-list li::before { content: counter(step); position: absolute; left: 0; top: 0; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--accent); color: var(--on-accent); font-size: 15px; font-weight: 600; }
+.ent-steps h3 { font-size: 17px; font-weight: 600; }
+.ent-steps .steps-list p { margin-top: 4px; color: var(--muted); font-size: 16px; }
+.ent-cta { text-align: center; padding-bottom: 24px; }
+.ent-cta .actions { margin-top: 24px; }
+.ent-mail { color: var(--muted); font-size: 15px; }
+@media (min-width: 960px) {
+  .split-hero { padding-top: 72px; }
+  .split-hero h1 { font-size: 44px; word-break: keep-all; overflow-wrap: anywhere; }
+  .ent-steps .steps-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px; }
+  .ent-steps .steps-list li { padding: 48px 0 0; }
+  .ent-steps .steps-list li + li { margin-top: 0; }
+  .ent-steps { max-width: 1280px; }
+}
 
 /* 內容：一篇說明，文字一欄，截圖寬一點 */
 .part { padding-top: 72px; }
@@ -147,20 +260,13 @@ figcaption a { color: inherit; text-decoration: underline; }
 }
 /* Windows 版（docs/website.md §16）：有 Windows 版的 release 才出現 */
 .intro .also a { color: var(--accent); }
-.on-windows { max-width: 1000px; margin: 0 auto; padding: 0 20px; text-align: center; }
-.on-windows a { display: inline-block; margin-top: 8px; padding: 6px 16px; border-radius: 980px; background: var(--soft); font-size: 15px; font-weight: 600; }
-.on-windows a:hover { text-decoration: none; background: var(--hover); }
 /* 首頁下載區的 Windows 卡片 */
-.windows-card { display: flex; align-items: center; justify-content: space-between; gap: 16px 24px; margin-top: 36px; padding: 18px 22px; border: 1px solid var(--line); border-radius: 14px; }
-.windows-card h3 { font-size: 18px; font-weight: 600; }
-.part .windows-card p { margin-top: 4px; font-size: 15px; color: var(--muted); }
-.part .windows-card .links { display: flex; flex-direction: column; align-items: center; gap: 8px; flex: none; margin: 0; font-size: 15px; }
-.part .arm { margin-top: 12px; font-size: 15px; }
+.arm { margin-top: 12px; font-size: 15px; }
 /* Windows 頁：電腦效能（需求表下面） */
-.part .perf { margin-top: 24px; }
+.perf { margin-top: 24px; }
 .perf h3 { font-size: 17px; font-weight: 600; }
-.part .perf ul { margin-top: 8px; font-size: 16px; }
-.part .perf li + li { margin-top: 8px; }
+.perf ul { margin-top: 8px; font-size: 16px; }
+.perf li + li { margin-top: 8px; }
 /* Windows 頁：顯示卡加速那段 */
 .part .gpu { margin-top: 16px; padding: 14px 18px; border-left: 3px solid var(--accent); border-radius: 0 10px 10px 0; background: var(--soft); font-size: 16px; }
 /* SmartScreen 的示意圖（§16.3）：兩格簡化的藍色視窗，黃色框標出要按的地方 */
@@ -245,23 +351,121 @@ figcaption a { color: inherit; text-decoration: underline; }
 .missing p { margin-top: 10px; color: var(--muted); }
 .missing .links { display: flex; justify-content: center; gap: 24px; margin-top: 20px; }
 
-footer { margin-top: 96px; padding: 28px 0 48px; border-top: 1px solid var(--line); color: var(--muted); font-size: 14px; }
-footer .wide { display: flex; flex-wrap: wrap; gap: 8px 20px; }
+/* 頁尾（§4.12）：品牌和產品、資源、關於、語言四欄，最下面版權 */
+footer { margin-top: 120px; border-top: 1px solid var(--line); background: var(--soft); color: var(--muted); font-size: 14px; }
+.foot { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px 24px; max-width: 1280px; margin: 0 auto; padding: 48px 20px 28px; }
+.foot-brand { grid-column: 1 / -1; }
+.foot-brand .home { display: inline-flex; align-items: center; gap: 8px; color: var(--text); font-size: 16px; font-weight: 600; }
+.foot-brand .home:hover { text-decoration: none; }
+.foot-brand p { margin-top: 8px; max-width: 22em; }
+.foot h2 { margin: 0 0 10px; color: var(--text); font-size: 14px; font-weight: 600; }
+.foot ul { margin: 0; padding: 0; list-style: none; }
+.foot li + li { margin-top: 6px; }
 footer a { color: var(--muted); }
+footer a:hover { color: var(--text); text-decoration: none; }
+.foot [aria-current] { color: var(--text); }
+.foot-copy { max-width: 1280px; margin: 0 auto; padding: 16px 20px 40px; border-top: 1px solid var(--line); }
+@media (min-width: 960px) {
+  .foot { grid-template-columns: 1.6fr repeat(4, minmax(0, 1fr)); }
+  .foot-brand { grid-column: auto; }
+}
 
 @media (max-width: 640px) {
   .top { gap: 18px; }
   .star-ask { flex-direction: column; align-items: flex-start; }
   .top nav a.sub { display: none; }
+  .top { gap: 12px; }
+  .top .lang { margin-left: auto; }
+  .announce { padding: 8px 40px 8px 16px; text-align: left; }
+  .intro .slogan { font-size: 32px; }
   .intro { padding-top: 36px; }
-  .intro h1 { font-size: 30px; }
   .intro p { font-size: 17px; }
   .intro p br { display: none; }
   .two { grid-template-columns: 1fr; gap: 16px; }
-  .part { padding-top: 56px; }
+  .part, .split { padding-top: 56px; }
+  .split-hero { padding-top: 36px; }
+  .split-hero h1 { font-size: 30px; }
+  .split-hero .lead { font-size: 17px; }
   .req div { grid-template-columns: 5.5em 1fr; }
-  .windows-card { flex-direction: column; align-items: flex-start; }
-  .part .windows-card .links { align-items: flex-start; }
   .ss-pair { flex-direction: column; align-items: stretch; }
   .ss-arrow { transform: rotate(90deg); text-align: center; }
 }
+
+/* 動畫（docs/website.md §4.7）：motion.js 在 <html> 加上 motion 才藏起來；沒有 JavaScript、減少動態效果時照常顯示 */
+.motion .rise { opacity: 0; transform: translateY(12px); transition: opacity .7s ease var(--delay, 0ms), transform .8s cubic-bezier(.2, .7, .2, 1) var(--delay, 0ms); }
+.motion .hero > .demo.rise, .motion .hero > figure.rise { transform: translateY(28px) scale(.97); }
+.motion .rise.in { opacity: 1; transform: none; }
+.motion [data-reveal]:not(.split), .motion .split[data-reveal] > * { opacity: 0; transform: translateY(16px); transition: opacity .6s ease, transform .7s cubic-bezier(.2, .7, .2, 1); }
+.motion .split[data-reveal] > .split-media { transition-delay: .1s; }
+.motion [data-reveal].in:not(.split), .motion .split[data-reveal].in > * { opacity: 1; transform: none; }
+@media (min-width: 960px) {
+  /* 截圖從它那一側滑進來 */
+  .motion .split[data-reveal] > .split-media { transform: translateX(24px); }
+  .motion .split-reverse[data-reveal] > .split-media { transform: translateX(-24px); }
+  .motion .split[data-reveal].in > .split-media { transform: none; }
+}
+[data-count] { font-variant-numeric: tabular-nums; }
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .split-media .shot { transition: transform .3s ease, box-shadow .3s ease; }
+  .split-media .shot:hover { transform: translateY(-2px); box-shadow: 0 28px 60px -22px rgba(0, 0, 0, .42), 0 0 0 1px var(--shot-ring); }
+}
+
+/* 右邊的進度條（docs/website.md §4.9）：motion.js 產生，只在寬的、有滑鼠的電腦上出現 */
+.rail { display: none; }
+@media (min-width: 1360px) and (hover: hover) {
+  .rail { display: block; position: fixed; right: 18px; top: 50%; z-index: 20; width: 24px; height: var(--rail-h, 300px); transform: translateY(-50%); }
+}
+.rail-track, .rail-fill { position: absolute; left: 11px; top: 0; width: 2px; border-radius: 1px; }
+.rail-track { bottom: 0; background: var(--line); }
+.rail-fill { height: 0; background: var(--muted); }
+.rail button { position: absolute; left: 0; width: 24px; height: 24px; margin-top: -12px; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; }
+.rail button i { position: absolute; left: 8px; top: 8px; width: 8px; height: 8px; border-radius: 50%; background: var(--bg); box-shadow: inset 0 0 0 1.5px var(--muted); transition: transform .2s ease, background-color .2s ease; }
+.rail button.passed i { background: var(--muted); box-shadow: none; }
+.rail button.current i { background: var(--text); box-shadow: none; transform: scale(1.4); }
+.rail button span { position: absolute; right: 32px; top: 50%; padding: 2px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--menu); box-shadow: 0 8px 24px -12px rgba(0, 0, 0, .3); color: var(--muted); font-size: 13px; line-height: 1.6; white-space: nowrap; opacity: 0; pointer-events: none; transform: translateY(-50%); transition: opacity .15s ease; }
+.rail:hover button span, .rail:focus-within button span { opacity: 1; }
+.rail button:hover span, .rail button:focus-visible span { color: var(--text); }
+.rail button.current span { color: var(--text); font-weight: 600; }
+@media (prefers-reduced-motion: reduce) {
+  .rail button i, .rail button span { transition: none; }
+}
+
+/* 段落小標籤（§4.12） */
+.eyebrow { margin: 0 0 8px; color: var(--accent); font-size: 14px; font-weight: 600; letter-spacing: .04em; }
+.split .eyebrow { margin-top: 0; }
+/* 整條淡灰的色帶（§4.12）：背景伸到整個畫面寬；色帶裡的卡片、動畫面板換成白底 */
+.band { position: relative; isolation: isolate; margin-top: 56px; padding-bottom: 56px; }
+.band::before { content: ""; position: absolute; inset: 0 calc(50% - 50vw); z-index: -1; background: var(--soft); }
+.band .scene, .band .platform, .band .gk { background: var(--bg); }
+.dl.band { padding-bottom: 0; }
+.dl.band + .split.band { margin-top: 0; }
+@media (min-width: 960px) {
+  .band { margin-top: 120px; padding-bottom: 120px; }
+}
+/* 數據列（§4.12） */
+.numbers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; max-width: 1000px; margin: 48px auto 0; padding: 28px 20px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); text-align: center; }
+.numbers b { display: block; font-size: 34px; line-height: 1.2; font-weight: 700; font-variant-numeric: tabular-nums; }
+.numbers span { color: var(--muted); font-size: 14px; }
+@media (min-width: 960px) {
+  .numbers { grid-template-columns: repeat(4, minmax(0, 1fr)); max-width: 1240px; margin-top: 72px; }
+}
+/* 功能總覽「還有這些」（§4.12） */
+.more-grid { max-width: 1000px; margin: 0 auto; padding: 72px 20px 0; }
+.more-grid .lead { margin-top: 10px; color: var(--muted); font-size: 18px; }
+.more-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 14px; margin-top: 28px; }
+.more-card { display: block; padding: 20px 22px; border: 1px solid var(--line); border-radius: 14px; background: var(--bg); color: var(--text); transition: background-color .2s ease, border-color .2s ease; }
+.more-card:hover { text-decoration: none; border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+.more-card svg { color: var(--accent); }
+.more-card h3 { margin-top: 10px; font-size: 16px; font-weight: 600; }
+.more-card p { margin-top: 4px; color: var(--muted); font-size: 14.5px; line-height: 1.6; }
+@media (min-width: 960px) {
+  .more-grid { max-width: 1280px; padding-top: 120px; }
+  .more-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+}
+
+/* 隱私權政策、使用條款（§4.12）：用指南文章的字體（.guide），上面一個段落小目錄 */
+.legal-page { padding-top: 48px; }
+.legal .meta { margin-top: 8px; color: var(--muted); font-size: 14px; }
+.legal-toc { margin-top: 24px; padding: 16px 20px; border: 1px solid var(--line); border-radius: 14px; font-size: 15px; }
+.legal-toc ol, .legal-toc ul { margin: 6px 0 0; padding-left: 1.3em; }
+.legal-toc li + li { margin-top: 2px; }

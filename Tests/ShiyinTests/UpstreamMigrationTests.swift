@@ -3,6 +3,32 @@ import XCTest
 @testable import Shiyin
 
 final class UpstreamMigrationTests: XCTestCase {
+    func testForkV19UpgradesNewUpstreamMigrationsWithoutLosingAssistance() throws {
+        let queue = try DatabaseQueue()
+        let migrator = AppDatabase.makeMigrator(sidebarKeys: false)
+        try migrator.migrate(queue, upTo: "v19")
+        try queue.write { db in
+            try db.execute(sql: """
+                INSERT INTO meetings (id, title, meeting_date, source_filename, audio_file, created_at, updated_at)
+                VALUES (1, '例会', '2026-01-01', '', '', '2026-01-01', '2026-01-01')
+                """)
+            try db.execute(sql: "INSERT INTO meeting_assistance (meeting_id, state) VALUES (1, '{\"summary\":\"保留\"}')")
+            try db.execute(sql: "INSERT INTO jobs (meeting_id, kind, status, payload, created_at) VALUES (1, 'transcribe', 'queued', '', '2026-01-01')")
+        }
+        try migrator.migrate(queue)
+        try queue.read { db in
+            XCTAssertEqual(try String.fetchOne(db, sql: "SELECT state FROM meeting_assistance WHERE meeting_id = 1"), "{\"summary\":\"保留\"}")
+            XCTAssertEqual(try Int.fetchOne(db, sql: "SELECT priority FROM jobs WHERE meeting_id = 1"), 0)
+            XCTAssertTrue(try db.tableExists("glossary_groups"))
+            XCTAssertTrue(try db.tableExists("meeting_shares"))
+            XCTAssertTrue(try db.tableExists("mic_pauses"))
+            XCTAssertTrue(try db.columns(in: "meetings").contains { $0.name == "shared_id" })
+            XCTAssertTrue(try db.columns(in: "speakers").contains { $0.name == "learn_voice" })
+            XCTAssertTrue(try Row.fetchAll(db, sql: "PRAGMA foreign_key_check").isEmpty)
+        }
+        try migrator.migrate(queue)
+    }
+
     func testForkV16UpgradesWithoutLosingMeetingAssistanceOrFolders() throws {
         let queue = try DatabaseQueue()
         let migrator = AppDatabase.makeMigrator(sidebarKeys: false)

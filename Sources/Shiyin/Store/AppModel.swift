@@ -20,7 +20,7 @@ enum MeetingStatus: Equatable {
         case .prepared: return String(localized: "待录音")
         case .recording: return String(localized: "录音中")
         case .queued: return String(localized: "排队中")
-        case .transcribing(_, let stage) where stage == String(localized: "等企业服务器"):
+        case .transcribing(_, let stage) where stage == ServerTranscriber.waitingStage:
             // 在等企业服务器（R50.5）：不接「中」、不显示百分比
             return stage
         case .transcribing(let p, let stage):
@@ -81,6 +81,8 @@ struct MeetingDetail: Equatable {
     var documentUse: [Int64: DocumentPrompt.Allocated] = [:]
     /// 会议中的画面（design §83.1），照时间排
     var screens: [MeetingDocument] = []
+    /// 麦克风暂停的时段（design §90.2、R116.7）
+    var micPauses: [Recorder.MicPause] = []
     /// 逐字稿标签页用的索引，加载时算一次，不要每次画面更新都重算（design §21.12）：
     /// 每段的校正（不含已忽略的）、依开始时间排好的段落
     var correctionsBySegment: [Int64: [Correction]] = [:]
@@ -99,6 +101,8 @@ struct MeetingDetail: Equatable {
     var cleanFailure: String?
     /// 「我」是哪一位说话者（design §58.2）
     var selfIdx: Int?
+    /// 每位说话者的声音能不能拿来认人（说话够长、有声纹）、要不要拿来认人（design §104.3、R130.1）
+    var speakerVoice: [Int: SpeakerVoiceState] = [:]
 
     /// 名字（不分大小写）是这场哪一位说话者：待办的负责人放头像用（design §58.2）
     func speakerIdx(named name: String) -> Int? {
@@ -111,12 +115,13 @@ struct MeetingDetail: Equatable {
         var copy = self
         copy.notes = notes
         copy.reviewLinks = [:]
+        copy.revisingReviewItems = []
         copy.speakerSuggestions = [:]
         return copy
     }
 
-    /// 待确认的题数：会议记录的待确认＋说话者的建议（R33.3）
-    var reviewCount: Int { (notes?.reviewItems.count ?? 0) + speakerSuggestions.count }
+    /// 待确认的题数：会议记录的待确认＋说话者的建议（R33.3），不算正在依回答修正的题目（R41.3）
+    var reviewCount: Int { (notes?.reviewItems.count ?? 0) - revisingReviewItems.count + speakerSuggestions.count }
     /// 可以复原的说话者调整（合并、改句子）的说明，没有就是 nil；显示在改名小窗口和逐字稿右键菜单（R44.4）
     var speakerUndoLabel: String? = nil
     /// 有上一版会议记录可以复原（R44.4）：记录标签页的编辑列才显示「复原上一版」
@@ -125,12 +130,29 @@ struct MeetingDetail: Equatable {
     var untranscribedMinutes: Int? = nil
     /// 待确认的题目对应到哪一条记录（R41.1，design §31.1）：加载时算一次，会议记录换了就重算（`linkReviewItems`）
     var reviewLinks: [NoteItemRef: [Int]] = [:]
+    /// 送去依回答修正、整理工具还没改好的题号（R41.3、design §31.2；GitHub #32）：题目要等改完才从记录移除，
+    /// 这段期间待确认条不列、不标记、不算题数；工作失败或取消就再出现
+    var revisingReviewItems: Set<Int> = []
 
     /// 这一条记录对到几题待确认
     func reviewCount(_ ref: NoteItemRef) -> Int { reviewLinks[ref]?.count ?? 0 }
 
+    /// 画面上的题号：跳过修正中的题目，待确认条和卡片一致
+    func reviewNumber(_ index: Int) -> Int { index + 1 - revisingReviewItems.filter { $0 < index }.count }
+
+    /// 会议记录或最新的工作换了就重算（加载时、记录更新时）
     mutating func linkReviewItems() {
-        reviewLinks = notes?.reviewLinks() ?? [:]
+        revisingReviewItems = []
+        if let job = latestJob, job.kind == .revise, job.status == .queued || job.status == .running, let items = notes?.reviewItems,
+           let payload = try? JSONDecoder().decode(RevisePayload.self, from: Data((job.payload ?? "{}").utf8)) {
+            let asked = Set(payload.answers.map(\.question))
+            revisingReviewItems = Set(items.indices.filter { asked.contains(items[$0].question) })
+        }
+        let hidden = revisingReviewItems
+        reviewLinks = (notes?.reviewLinks() ?? [:]).compactMapValues { indexes in
+            let shown = indexes.filter { !hidden.contains($0) }
+            return shown.isEmpty ? nil : shown
+        }
     }
 
     mutating func loadDocuments(_ rows: [MeetingDocument]) {
@@ -142,6 +164,9 @@ struct MeetingDetail: Equatable {
     mutating func loadSpeakers(_ rows: [SpeakerName]) {
         speakers = Dictionary(uniqueKeysWithValues: rows.map { ($0.idx, $0.name) })
         speakerSources = Dictionary(uniqueKeysWithValues: rows.map { ($0.idx, $0.nameSource) })
+        speakerVoice = Dictionary(uniqueKeysWithValues: rows.map {
+            ($0.idx, SpeakerVoiceState(learnable: $0.embedding != nil && $0.speechSeconds >= AppDatabase.voiceprintMinimumSeconds, learn: $0.learnVoice))
+        })
         speakerSuggestions = Dictionary(uniqueKeysWithValues: rows.compactMap { row in
             guard row.nameSource == "default", let name = row.suggestedName else { return nil }
             return (row.idx, SpeakerNaming.Suggestion(speaker: row.idx, name: name, reason: row.suggestionReason ?? "",
@@ -208,6 +233,10 @@ final class AppModel {
     let models = ModelStore()
     let player = Player()
     let recorder = Recorder()
+    /// 实时逐字稿翻译（design §106、R132）
+    let liveTranslator = LiveTranslator()
+    /// 会议页逐字稿的翻译（design §106.6、R132.9）：看的那一场
+    let transcriptTranslation = TranscriptTranslation()
     let notifier = Notifier()
     let updater = Updater()
 
@@ -223,6 +252,8 @@ final class AppModel {
             // 程序换到多选以外的会议（还原、录音停止后跳到那场）时，多选换成那一场
             if selectedMeetings.count > 1, selection.map({ !selectedMeetings.contains($0) }) ?? true { selectedMeetings = [] }
             if oldValue != selection {
+                // 选了会议就不是看「与我分享」的预览（design §99.4）
+                if selection != nil { selectedShared = nil }
                 reviewExpanded = false
                 userNotesExpanded = false
                 reviewFinished = []
@@ -282,6 +313,8 @@ final class AppModel {
     var meetingAssistance: MeetingAssistance?
     var showPreparationSheet = false
     var preparationMeetingId: Int64?
+    /// 字幕窗口现在开着（R132.7、design §106.5）
+    var subtitlesVisible = false
     /// 待确认的回答（design §31.2）：待确认标签页和记录旁的就地回答共用；换会议就换一份（`syncReviewDraft`）
     var reviewDraft: ReviewDraft?
     var tab: DetailTab = .summary
@@ -308,6 +341,9 @@ final class AppModel {
     var highlightScreen: Int64?
     /// 要删除的画面（确认弹窗）、要改时间的画面（弹窗）
     var confirmDeleteScreen: Int64?
+    /// 词汇页（R138、design §110）：删除好几个词、删除群组的确认
+    var confirmDeleteTerms: [Int64]?
+    var confirmDeleteGlossaryGroup: Int64?
     var movingScreen: Int64?
     /// 放大（Quick Look）：目前这张、可以 ← → 的全部
     var screenPreview: URL?
@@ -349,7 +385,30 @@ final class AppModel {
     /// 重命名的弹窗（R102、design §76）：会议、文件夹、新文件夹、人物、标记都用这一个
     var renameTarget: RenameTarget?
     var glossary: [GlossaryTerm] = []
+    /// 词汇表的群组（design §100、R126）：群组、词的 id → 群组的 id
+    var glossaryGroups: [GlossaryGroup] = []
+    var glossaryMemberships: [Int64: [Int64]] = [:]
+    /// 设置的词汇表看哪一组（不记住；DEBUG 的 glossaryfilter 也改这里）
+    var glossaryFilter: GlossaryFilter = .all
+    /// 词汇页「找或添加」框里的字、选到的词（R138.2、R138.4；换页回来照旧）
+    var glossaryQuery = ""
+    var glossarySelection: Set<Int64> = []
     var glossarySuggestions: [GlossarySuggestion] = []
+    /// 分享会议（design §99.4、R125）：与我分享、侧栏选到的那一场、分享窗口开着的会议、会议页的「已分享给 N 人」、上传下载的进度
+    var sharedWithMe: [EnterpriseShares.SharedItem] = []
+    var selectedShared: String?
+    var shareTarget: ShareTarget?
+    /// 「从链接导入」的弹窗（R135）：不是 nil 时打开
+    var linkImport: LinkImport?
+    /// 旧用户的「账号」弹窗（R136.4）
+    var showAccountSheet = false
+    var shareDetails: [Int64: EnterpriseShares.Detail] = [:]
+    var shareProgress: Double?
+    var shareBusy = false
+    /// 分享、更新内容的上传（分享窗口的「取消」停掉它）
+    var shareTask: Task<Void, Never>?
+    /// 导出对话框打开时先选好的项目（分享窗口的「用文件分享…」选封包）
+    var exportInitialItem: ExportItem?
     /// 公司词汇表（R53）：设置页显示、建议的新词要排除
     var companyGlossary: [String] = CompanyGlossary.terms
     var templates: [TemplateRecord] = []
@@ -386,6 +445,8 @@ final class AppModel {
     /// 确认对话框要删的会议：按下 ⌘⌫ 时就决定，不然确认前选中的会议变了（例如录音停止后跳到那场）会删到别场
     var deleteTargets: [Int64] = []
     var queuedCount = 0
+    /// 排队等转录的会议 id，照转录的顺序（design §96.2）
+    var transcribeQueue: [Int64] = []
     var errorMessage: String?
     var noticeMessage: String?
     /// 目前这场会议的待办哪些在提醒事项里：item 键 → 完成了没（design §52.2）
@@ -466,14 +527,24 @@ final class AppModel {
         }
         recorder.onFinished = { [weak self] result in self?.recordingFinished(result) }
         recorder.onLiveFinal = { [weak self] id, start, end, text in
-            try? self?.db.appendLiveSegment(id, start: start, end: end, text: text)
+            guard let self else { return }
+            try? self.db.appendLiveSegment(id, start: start, end: end, text: text)
+            if self.recorder.isRecording && self.recorder.meetingId == id {
+                self.liveTranslator.enqueue(self.recorder.liveLines)
+            }
         }
         recorder.onReviewed = { [weak self] id, start, end, text in
             try self?.db.appendReviewedSegment(id, start: start, end: end, text: text)
         }
+        recorder.onLiveDisplayChanged = { [weak self] in
+            guard let self else { return }
+            self.liveTranslator.enqueue(self.recorder.liveLines)
+        }
         recorder.onLanguageChange = { [weak self] id, language in
             guard let self else { return }
             self.perform { try self.db.setLanguage(id, language) }
+            // 换了会议语言（R16）：已经翻好的句子留着
+            Task { await self.liveTranslator.start(language: language, enabled: AppSettings.liveTranslation, keepTranslations: true) }
         }
         notifier.onOpen = { [weak self] id in self?.reveal(id) }
     }
@@ -484,6 +555,8 @@ final class AppModel {
         guard !started else { return }
         started = true
         notifier.activate()
+        // 与我分享（design §99.4）：启动、回到前景、每 15 分钟查一次
+        startSharePolling()
         // 检测在线会议、提醒录音（design §21.7、R19.4）
         meetingDetector.isRecording = { [weak self] in self?.recorder.isRecording ?? false }
         meetingDetector.onPrompt = { [weak self] in self?.showMeetingPrompt($0) }
@@ -531,11 +604,17 @@ final class AppModel {
         GlobalHotKey.shared.onPress = { [weak self] in self?.toggleRecording() }
         GlobalHotKey.shared.onBookmark = { [weak self] in self?.bookmarkFromHotKey() }
         GlobalHotKey.shared.onScreenshot = { [weak self] in self?.captureScreen() }
+        GlobalHotKey.shared.onSubtitle = { [weak self] in self?.toggleSubtitles() }
+        GlobalHotKey.shared.onMic = { [weak self] in self?.micFromHotKey() }
         recorder.onStarted = { [weak self] in
             GlobalHotKey.shared.setBookmarkEnabled(AppSettings.bookmarkHotKey)
             if let self, let id = self.recorder.meetingId { self.coach.begin(id) }
             GlobalHotKey.shared.setScreenshotEnabled(AppSettings.screenshotHotKey)
+            GlobalHotKey.shared.setSubtitleEnabled(AppSettings.subtitleHotKey)
+            GlobalHotKey.shared.setMicEnabled(AppSettings.micHotKey)
+            self?.recordingStartedTranslation()
         }
+        recorder.onVolatileText = { [weak self] text in self?.liveTranslator.noteVolatile(text) }
         recorder.onLevelHint = { [weak self] hint in self?.levelHintAppeared(hint) }
         recorder.microphoneUser = { [weak self] in self?.meetingDetector.microphoneUser() }
         recorder.onMicHint = { [weak self] hint in self?.micHintAppeared(hint) }
@@ -565,13 +644,21 @@ final class AppModel {
             meetings = try db.meetingRows()
             trash = try db.meetingRows(trash: true)
             glossary = try db.glossary()
+            glossaryGroups = try db.glossaryGroups()
+            glossaryMemberships = try db.glossaryMemberships()
             // 公司已经有的词不再建议（R53.3）
             glossarySuggestions = try db.glossarySuggestions().filter { !CompanyGlossary.contains($0.term) }
             templates = try db.templates()
             meetingPeople = try db.meetingPeople()
             folderRules = try db.folderRules()
             folderList = try db.folders()
-            queuedCount = try db.activeJobs().filter { $0.status == .queued }.count
+            // 一次查完：排队中的数量、转录线的顺序（同 claimNext：priority 大的先，再照 id）
+            let queued = try db.activeJobs().filter { $0.status == .queued }
+            queuedCount = queued.count
+            let queue = queued.filter { $0.kind == .transcribe }
+                .sorted { $0.priority != $1.priority ? $0.priority > $1.priority : ($0.id ?? 0) < ($1.id ?? 0) }
+                .map(\.meetingId)
+            if queue != transcribeQueue { transcribeQueue = queue }
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -716,6 +803,7 @@ final class AppModel {
         loaded.loadSpeakers(speakerRows)
         loaded.loadDocuments((try? db.documents(id)) ?? [])
         loaded.screens = (try? db.screens(id)) ?? []
+        loaded.micPauses = (try? db.micPauses(id)) ?? []
         loaded.speakerCandidates = (try? db.voiceprintCandidates(id)) ?? [:]
         loaded.cleanLines = (try? db.cleanLines(id)) ?? [:]
         loaded.cleanFailure = ((try? db.lastJob(id, kind: .clean)) ?? nil).flatMap { $0.status == .failed ? ($0.error ?? "") : nil }
@@ -790,6 +878,14 @@ final class AppModel {
         }
     }
 
+    /// ⌃⌥⌘M（R116.6、design §90.1）：在别的 app 里暂停或继续录麦克风；只有一个音源时响一声错误提示
+    func micFromHotKey() {
+        guard recorder.isRecording else { return }
+        guard recorder.canPauseMic else { NSSound.beep(); return }
+        recorder.setMicPaused(!recorder.micPaused)
+        NSSound(named: "Pop")?.play()
+    }
+
     var menuBarSymbol: String {
         if bookmarkFlash { return "star.circle.fill" }
         if screenFlash { return "camera.circle.fill" }
@@ -797,7 +893,9 @@ final class AppModel {
         // 图标同提示列（mic.badge.exclamationmark 不是系统有的 SF Symbol，4.1～4.8.1 菜单列在这时是空白的）
         if recorder.isRecording {
             if let hint = recorder.levelHint { return hint.symbol }
-            return recorder.micHint != nil || recorder.idlePrompt ? "mic.badge.xmark" : "record.circle.fill"
+            if recorder.micHint != nil || recorder.idlePrompt { return "mic.badge.xmark" }
+            // 麦克风暂停中（R116.6）：在别的 app 里也看得到
+            return recorder.micPaused ? "mic.slash.circle.fill" : "record.circle.fill"
         }
         if runner.isBusy || queuedCount > 0 { return "waveform.circle.fill" }
         return "waveform"
@@ -1016,23 +1114,23 @@ final class AppModel {
 
     #if DEBUG
     /// 只在 DEBUG：用音频档模拟录音（shiyinctl record-sim）
-    func startSimulatedRecording(file: URL, speed: Double, both: Bool, systemSilent: Bool = false) {
+    func startSimulatedRecording(file: URL, speed: Double, both: Bool, systemSilent: Bool = false, stereo: Bool = false, systemOnly: Bool = false) {
         guard !recorder.isRecording else { return }
         let meeting: Meeting
         do {
             if var prepared = try selectedPreparedMeeting() {
                 prepared.source = "recording"
-                prepared.channels = both ? "both" : "mic"
+                prepared.channels = both ? "both" : systemOnly ? "system" : "mic"
                 try db.updateMeeting(prepared)
                 meeting = prepared
             } else {
                 meeting = try db.insertMeeting(Meeting(
                     meetingDate: DateText.string(Date()), sourceFilename: String(localized: "模拟录音"), source: "recording",
-                    channels: both ? "both" : "mic", folderId: currentFolder, language: AppSettings.defaultMeetingLanguage.rawValue),
+                    channels: both ? "both" : systemOnly ? "system" : "mic", folderId: currentFolder, language: AppSettings.defaultMeetingLanguage.rawValue),
                     audioExtension: nil)
             }
         } catch { errorMessage = error.localizedDescription; return }
-        recorder.startSimulated(meetingId: meeting.id!, file: file, speed: speed, both: both, systemSilent: systemSilent, language: meeting.meetingLanguage)
+        recorder.startSimulated(meetingId: meeting.id!, file: file, speed: speed, both: both, systemSilent: systemSilent, stereo: stereo, systemOnly: systemOnly, language: meeting.meetingLanguage)
         reload()
         selection = meeting.id
     }
@@ -1043,8 +1141,14 @@ final class AppModel {
         coach.stop()
         MeetingPromptPanel.shared.close()   // 还开着的「要停止录音吗？」不用了
         closeStopTimerPrompt()   // 定时停止的倒数（按了停止、倒数完）
-        GlobalHotKey.shared.setBookmarkEnabled(false)   // 不录音时不占用 ⌃⌥⌘B、⌃⌥⌘S
+        GlobalHotKey.shared.setBookmarkEnabled(false)   // 不录音时不占用 ⌃⌥⌘B、⌃⌥⌘S、⌃⌥⌘T
         GlobalHotKey.shared.setScreenshotEnabled(false)
+        GlobalHotKey.shared.setSubtitleEnabled(false)
+        GlobalHotKey.shared.setMicEnabled(false)
+        // 麦克风暂停的时段（R116.7）：逐字稿标示用
+        if !result.micPauses.isEmpty { try? db.setMicPauses(result.meetingId, result.micPauses) }
+        liveTranslator.stop()
+        syncSubtitles()
         do {
             if let error = result.error {
                 errorMessage = error
@@ -1240,9 +1344,15 @@ final class AppModel {
         // 已经在垃圾桶里就不再处理，不然 30 天的期限会重新计算
         let targets = ids.filter { $0 != recording && (try? db.meeting($0))?.deletedAt == nil }
         guard !targets.isEmpty else { return }
+        let order = meetingGroups.flatMap(\.rows).map(\.id)
         targets.forEach { runner.cancel(meetingId: $0) }
         perform { for id in targets { try db.setTrashed(id, true) } }
         selectedMeetings = []
+        // 正在看的那场移走了：停止播放、改选侧栏的下一场（R9.3）
+        if let current = selection, targets.contains(current) {
+            player.unload()
+            selection = MeetingNeighbor.after(current, in: order, removing: Set(targets))
+        }
         noticeMessage = targets.count == 1 ? String(localized: "已移到垃圾桶，30 天内都可以还原")
                                            : String(localized: "已把 \(targets.count) 场会议移到垃圾桶，30 天内都可以还原")
     }
@@ -1272,6 +1382,7 @@ final class AppModel {
             for meeting in meetings {
                 try db.deleteMeeting(meeting.id!)
                 if meeting.hasAudio { try? FileManager.default.removeItem(at: meeting.audioURL) }
+                TranscriptTranslation.removeCache(meetingId: meeting.id!)
             }
             purgeExpiredEdits()
         }
@@ -1287,12 +1398,53 @@ final class AppModel {
         for meeting in (try? db.expiredTrash(olderThan: 30)) ?? [] {
             try? db.deleteMeeting(meeting.id!)
             if meeting.hasAudio { try? FileManager.default.removeItem(at: meeting.audioURL) }
+            TranscriptTranslation.removeCache(meetingId: meeting.id!)
         }
     }
 
     func cancelJobs() {
         guard let id = selection else { return }
         runner.cancel(meetingId: id)
+    }
+
+    // MARK: 先转录这场（design §96.2、R122）
+
+    /// 这场会议排在转录队伍的第几个（0 是下一个；不算正在转的那场）；没有在排队等转录是 nil
+    func queuePosition(_ meetingId: Int64) -> Int? { transcribeQueue.firstIndex(of: meetingId) }
+
+    /// 选到的会议里排队等转录的那几场；它们已经是队伍最前面那几场（按了也不会变）时是空的
+    func prioritizeTargets(_ ids: [Int64]) -> [Int64] {
+        let wanted = Set(ids)
+        let targets = transcribeQueue.filter { wanted.contains($0) }
+        return Set(transcribeQueue.prefix(targets.count)) == Set(targets) ? [] : targets
+    }
+
+    /// 菜单、多选画面的按钮上的字（design §96.3）；不能做（没有排队的、已经在最前面）是 nil
+    func prioritizeTitle(_ ids: [Int64]) -> String? {
+        let targets = prioritizeTargets(ids)
+        if targets.isEmpty { return nil }
+        if ids.count == 1 { return String(localized: "先转录这场") }
+        return targets.count == ids.count ? String(localized: "先转录这 \(targets.count) 场") : String(localized: "先转录其中排队的 \(targets.count) 场")
+    }
+
+    /// 选到的会议排队中的转录排到最前面：目前正在转的不中断，转完接着转这几场。announce：菜单来的才提示（会议页那一条本身会变）
+    func prioritizeTranscription(_ ids: [Int64], announce: Bool) {
+        let targets = prioritizeTargets(ids)
+        guard !targets.isEmpty else { return }
+        do {
+            try db.prioritizeTranscription(targets)
+        } catch {
+            errorMessage = error.localizedDescription
+            return
+        }
+        reload()
+        runner.wake()
+        guard announce else { return }
+        if targets.count == 1, let meeting = meetings.first(where: { $0.id == targets[0] })?.meeting {
+            noticeMessage = String(localized: "「\(meeting.displayTitle)」排在下一个转录")
+        } else {
+            noticeMessage = String(localized: "这 \(targets.count) 场排到最前面，接着转录")
+        }
     }
 
     func retry() {
@@ -1757,8 +1909,9 @@ final class AppModel {
         }
     }
 
-    /// source：manual（用户改名）或 suggestion（套用 AI 猜的名字，design §21.5）
-    func renameSpeaker(_ idx: Int, to name: String, source: String = "manual") {
+    /// source：manual（用户改名）或 suggestion（套用 AI 猜的名字，design §21.5）。
+    /// learnVoice：要不要用这段声音认他（R130.1）；nil 照这位说话者上次的选择（套用建议、待确认传 true，R130.3）
+    func renameSpeaker(_ idx: Int, to name: String, source: String = "manual", learnVoice: Bool? = nil) {
         guard let id = selection else { return }
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         // 清空就回到默认名称，用会议语言（会带进会议记录和导出），不是界面语言
@@ -1769,7 +1922,9 @@ final class AppModel {
         perform(.detail([.speakers, .meeting])) {
             try db.renameSpeaker(id, idx: idx, name: name)
             // 记住这个人的声音（design §21.4）；改回默认名称就忘掉这场会议的这一份
-            if AppSettings.voiceprints { try db.learnVoiceprint(id, idx: idx, name: name, source: source) }
+            if AppSettings.voiceprints {
+                try db.learnVoiceprint(id, idx: idx, name: name, source: source, learn: learnVoice ?? (detail?.speakerVoice[idx]?.learn ?? true))
+            }
             try db.clearSpeakerSuggestion(id, idx: idx)
             // 会议记录里的旧名字换成新名字（design §21.6）
             if let old { try db.replaceSpeakerNameInNotes(id, from: old, to: name) }
@@ -1792,7 +1947,7 @@ final class AppModel {
 
     func applySpeakerSuggestion(_ idx: Int) {
         guard let suggestion = detail?.speakerSuggestions[idx] else { return }
-        renameSpeaker(idx, to: suggestion.name, source: "suggestion")
+        renameSpeaker(idx, to: suggestion.name, source: "suggestion", learnVoice: true)
     }
 
     func applyAllSpeakerSuggestions() {
@@ -1819,7 +1974,7 @@ final class AppModel {
             if yes {
                 applySpeakerSuggestion(idx)
             } else if !name.isEmpty {
-                renameSpeaker(idx, to: name)
+                renameSpeaker(idx, to: name, learnVoice: true)   // 待确认回答的照旧会学（R130.3）
             } else {
                 dismissSpeakerSuggestion(idx)
             }
@@ -1930,6 +2085,8 @@ final class AppModel {
     /// 正在问哪里：一场会议或所有会议
     var asking: AskTarget?
     var askRequest: AskRequest?
+    /// 问所有会议问到哪一步（R133.2、design §107）：想要找什么、找到几场正在回答
+    var askPhase: AskPhase?
     /// 目前会议的问答记录、问所有会议的问答记录
     var meetingQuestions: [QuestionRecord] = []
     var allQuestions: [QuestionRecord] = []
@@ -2008,13 +2165,17 @@ final class AppModel {
     func dismissGlossarySuggestion(_ term: String) { perform { try db.dismissGlossarySuggestion(term) } }
     func deleteTerm(_ id: Int64) { perform { try db.deleteTerm(id) } }
 
-    /// 添加词汇（R94.1）：一次粘贴好几个时用换行、逗号、顿号、分号分开，已经有的跳过
-    func addTerms(_ text: String) {
+    /// 添加词汇（R94.1）：一次粘贴好几个时用换行、逗号、顿号、分号分开，已经有的跳过。
+    /// 看着某一组时新加的和已经有的都放进这一组（R126.4）
+    func addTerms(_ text: String, group: Int64? = nil) {
         let terms = GlossaryInput.split(text)
         guard !terms.isEmpty else { return }
         var added = 0
-        perform { added = try db.addTerms(terms) }
-        if terms.count == 1 && added == 0 {
+        perform { added = try db.addTerms(terms, group: group) }
+        if let group, let name = glossaryGroupName(group) {
+            noticeMessage = added == terms.count ? String(localized: "已加入 \(added) 个词汇到「\(name)」")
+                : String(localized: "已把 \(terms.count) 个词汇放进「\(name)」，其中 \(added) 个是新加的")
+        } else if terms.count == 1 && added == 0 {
             noticeMessage = String(localized: "「\(terms[0])」已经在词汇表里了")
         } else if terms.count > 1 {
             noticeMessage = added == terms.count ? String(localized: "已加入 \(added) 个词汇")
@@ -2022,9 +2183,41 @@ final class AppModel {
         }
     }
 
-    /// 词汇表导出成文字档（R117.1、design §91）：只有自己的词，顺序同画面
-    func exportGlossary(to url: URL) {
-        let terms = glossary.map(\.term)
+    // MARK: 词汇表的群组（design §100.3、R126）
+
+    enum GlossaryFilter: Hashable { case all, ungrouped, group(Int64) }
+
+    func glossaryGroupName(_ id: Int64) -> String? { glossaryGroups.first { $0.id == id }?.name }
+
+    @discardableResult
+    func createGlossaryGroup(_ name: String, terms: [Int64] = []) -> Int64? {
+        var id: Int64?
+        perform {
+            id = try db.createGlossaryGroup(name)
+            if let id, !terms.isEmpty { try db.setGroup(id, terms: terms, on: true) }
+        }
+        return id
+    }
+
+    /// 改成已经有的名字时合并过去；看着这一组时改看留下的那一组
+    @discardableResult
+    func renameGlossaryGroup(_ id: Int64, to name: String) -> Int64 {
+        var kept = id
+        perform { kept = try db.renameGlossaryGroup(id, to: name) }
+        if glossaryFilter == .group(id) { glossaryFilter = .group(kept) }
+        return kept
+    }
+
+    func deleteGlossaryGroup(_ id: Int64) {
+        perform { try db.deleteGlossaryGroup(id) }
+        if glossaryFilter == .group(id) { glossaryFilter = .all }
+    }
+
+    func setGroup(_ id: Int64, terms: [Int64], on: Bool) { perform { try db.setGroup(id, terms: terms, on: on) } }
+
+    /// 词汇表导出成文字档（R117.1、design §91）：只有自己的词，顺序同画面；看着某一组时只有那一组（R126.4）
+    func exportGlossary(to url: URL, terms: [GlossaryTerm]? = nil) {
+        let terms = (terms ?? glossary).map(\.term)
         do {
             try GlossaryFile.export(terms).write(to: url, atomically: true, encoding: .utf8)
             noticeMessage = String(localized: "已导出 \(terms.count) 个词汇")
@@ -2033,8 +2226,8 @@ final class AppModel {
         }
     }
 
-    /// 从文字档导入词汇（R117.2、R117.3）：一律合并，已经有的跳过，不删原本的
-    func importGlossary(from url: URL) {
+    /// 从文字档导入词汇（R117.2、R117.3）：一律合并，已经有的跳过，不删原本的；看着某一组时都放进这一组（R126.4）
+    func importGlossary(from url: URL, group: Int64? = nil) {
         let data: Data
         do {
             let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
@@ -2057,7 +2250,12 @@ final class AppModel {
             return
         }
         var added = 0
-        perform { added = try db.addTerms(terms) }
+        perform { added = try db.addTerms(terms, group: group) }
+        if let group, let name = glossaryGroupName(group) {
+            noticeMessage = added == terms.count ? String(localized: "已从文件加入 \(added) 个词汇到「\(name)」")
+                : String(localized: "已从文件把 \(terms.count) 个词汇放进「\(name)」，其中 \(added) 个是新加的")
+            return
+        }
         noticeMessage = added == 0 ? String(localized: "文件里的 \(terms.count) 个词汇都已经在词汇表里了")
             : added == terms.count ? String(localized: "已从文件加入 \(added) 个词汇")
             : String(localized: "已从文件加入 \(added) 个词汇，\(terms.count - added) 个已经有了")
@@ -2167,9 +2365,35 @@ final class AppModel {
                             documents: d.documents, screens: d.screens, folderName: folderName(d.meeting.folderId))
     }
 
-    /// 写出文件
-    func export(_ item: ExportItem, format: String, times: Bool, speakers: Bool, meetingId: Int64, to url: URL) async throws {
+    /// 写出文件。
+    /// progress：完成的比例（R120、design §94），只有录音、封包会回报，在背景的线程调用。
+    /// 取消（Task.cancel）时删掉写到一半的文件（md 连同旁边的画面文件夹），丢 CancellationError
+    /// translations：逐字稿附上翻译（R132.10，原文 → 译文）；nil 时输出不变
+    func export(_ item: ExportItem, format: String, times: Bool, speakers: Bool, meetingId: Int64, to url: URL,
+                translations: [String: String]? = nil, progress: (@Sendable (Double) -> Void)? = nil) async throws {
         let b = try exportBundle(meetingId: meetingId)
+        let before = ExportFileStamp(url)
+        do {
+            try await exportItem(item, b, format: format, times: times, speakers: speakers, translations: translations, to: url,
+                                 progress: progress)
+            try Task.checkCancellation()
+        } catch {
+            if error is CancellationError || Task.isCancelled {
+                // 这次写的才删：存档时选了取代的原本那份还没被换掉就留着，连同它旁边的画面文件夹（图片的文件名跟这次的一样）
+                if ExportFileStamp(url) != before {
+                    try? FileManager.default.removeItem(at: url)
+                    if format == "md" && (item == .notes || item == .transcript) {
+                        ScreenExport.removeFolder(b.screens, next: url, language: b.meeting.meetingLanguage)
+                    }
+                }
+                throw CancellationError()
+            }
+            throw error
+        }
+    }
+
+    private func exportItem(_ item: ExportItem, _ b: ExportBundle, format: String, times: Bool, speakers: Bool,
+                            translations: [String: String]?, to url: URL, progress: (@Sendable (Double) -> Void)?) async throws {
         switch item {
         case .notes:
             // 会议中的画面（design §83.6）：最后一节；没有画面时跟以前一字不差
@@ -2194,22 +2418,37 @@ final class AppModel {
             }
         case .transcript:
             if format == "docx" {
-                try await Self.docxWithScreens(ExportScript.html(TranscriptExporter.html(b, times: times, speakers: speakers, screens: true), b), b.screens)
+                try await Self.docxWithScreens(ExportScript.html(TranscriptExporter.html(b, times: times, speakers: speakers, screens: true,
+                                                                                         translations: translations), b), b.screens)
                     .write(to: url)
             } else {
                 // 文字格式、封包在背景写，长会议不卡住画面（design §21.13）；Word、PDF 用异步的 HTML 转换。
                 // md 在时间点插画面、图片放旁边的文件夹（design §83.6）；txt、srt、vtt 不放
                 let folder = format == "md" ? ScreenExport.folderName(for: url, language: b.meeting.meetingLanguage) : nil
                 try await Task.detached(priority: .userInitiated) {
-                    try ExportScript.text(TranscriptExporter.text(b, format: format, times: times, speakers: speakers, screenFolder: folder), b)
+                    try ExportScript.text(TranscriptExporter.text(b, format: format, times: times, speakers: speakers, screenFolder: folder,
+                                                                  translations: translations), b)
                         .write(to: url, atomically: true, encoding: .utf8)
                     if folder != nil { try ScreenExport.writeFolder(b.screens, next: url, language: b.meeting.meetingLanguage) }
                 }.value
             }
         case .audio:
-            try await AudioExporter.export(b, format: format, to: url)
+            try await AudioExporter.export(b, format: format, to: url, progress: progress)
         case .package:
-            try await Task.detached(priority: .userInitiated) { try MeetingPackage.export(b, to: url) }.value
+            // 在背景的 Task 里做：外面取消时把取消传进去（ditto 会被停掉）
+            let work = Task.detached(priority: .userInitiated) { try MeetingPackage.export(b, to: url, progress: progress) }
+            try await withTaskCancellationHandler { try await work.value } onCancel: { work.cancel() }
+        }
+    }
+
+    /// 文件的修改时间和大小：导出取消时分得出是不是这次写的（R120.2）
+    private struct ExportFileStamp: Equatable {
+        let date: Date?
+        let size: Int64?
+        init?(_ url: URL) {
+            guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path) else { return nil }
+            date = attributes[.modificationDate] as? Date
+            size = (attributes[.size] as? NSNumber)?.int64Value
         }
     }
 
@@ -2424,6 +2663,8 @@ final class AppModel {
     }
 
     private func jobFinished(_ job: Job, error: Error?) {
+        // 用了云端的方案（转录的分钟、整理的次数）：设置页的用量跟着更新（design §109.3）
+        if EnterpriseServer.shared.kind == .cloud { Task { await EnterpriseServer.shared.refreshCloudAccount(force: true) } }
         guard let meeting = try? db.meeting(job.meetingId) else { return }
         notifier.jobFinished(job, meeting: meeting, error: error)
     }
@@ -2431,12 +2672,71 @@ final class AppModel {
 
 extension AppModel {
     /// 登录企业服务器后默认转录、整理都用它（R49.3）：设置页的登录、加入链接共用
+    /// 转录改用服务器（公司或云端）、改回这台电脑（R136.6）：改用服务器前记住原本的本机引擎，改回时用它。
+    /// 引导、弹窗的「转录」菜单和设置页的开关共用
+    func setServerTranscription(_ on: Bool) {
+        let defaults = UserDefaults.standard
+        let engine = defaults.string(forKey: AppSettings.transcriptionEngineKey) ?? "breeze"
+        if on {
+            if engine != "server" { defaults.set(engine, forKey: "accountLocalEngine") }  // l10n-skip
+            defaults.set("server", forKey: AppSettings.transcriptionEngineKey)
+        } else {
+            let local = defaults.string(forKey: "accountLocalEngine") ?? "breeze"  // l10n-skip
+            defaults.set(local == "server" ? "breeze" : local, forKey: AppSettings.transcriptionEngineKey)
+        }
+        runner.wake()
+        refreshEnvironment()
+    }
+
     func applyEnterpriseDefaults(llm: Bool) {
-        UserDefaults.standard.set("server", forKey: AppSettings.transcriptionEngineKey)
-        if llm { UserDefaults.standard.set(LLMProvider.enterprise.rawValue, forKey: AppSettings.providerKey) }
+        // 记住登录前的设置：取消「用企业服务器转录／整理」时改回去（ServerUseToggles）
+        let defaults = UserDefaults.standard
+        if let engine = defaults.string(forKey: AppSettings.transcriptionEngineKey), engine != "server" { defaults.set(engine, forKey: "accountLocalEngine") }
+        if llm, let provider = defaults.string(forKey: AppSettings.providerKey), provider != LLMProvider.enterprise.rawValue {
+            defaults.set(provider, forKey: "accountPreviousProvider")
+        }
+        // 公司关掉服务器转录时转录留在这台电脑（R50.9）
+        if EnterpriseServer.shared.transcribes { defaults.set("server", forKey: AppSettings.transcriptionEngineKey) }
+        if llm { defaults.set(LLMProvider.enterprise.rawValue, forKey: AppSettings.providerKey) }
         runner.wake()
         refreshEnvironment()
         NotificationCenter.default.post(name: .summarizerStateChanged, object: nil)
+    }
+
+    /// 旧用户更新后跳一次「账号」弹窗（R136.4、R136.8、design §109.3）：完成过引导、没登录、不在录音，而且还没跳过
+    /// （或跳的时候云端还没开放、现在开放了，再跳一次）；已经登录公司服务器的人直接记成跳过了。打开时就记，当掉也不会一直跳
+    func promptAccountIfNeeded() {
+        let defaults = UserDefaults.standard
+        let shown = defaults.bool(forKey: AppSettings.accountPromptShownKey)
+        let sawCloud = defaults.bool(forKey: AppSettings.accountPromptCloudKey)
+        guard defaults.bool(forKey: "hasCompletedOnboarding"), !shown || (!sawCloud && CloudService.isAvailable) else { return }
+        if EnterpriseServer.shared.kind != .none { Self.markAccountPrompt(); return }
+        guard !recorder.isRecording, !showAccountSheet else { return }
+        Self.markAccountPrompt()
+        Task { @MainActor in
+            // 主窗口先出来
+            try? await Task.sleep(for: .seconds(1))
+            guard !self.recorder.isRecording else { defaults.set(false, forKey: AppSettings.accountPromptShownKey); return }
+            self.showAccountSheet = true
+        }
+    }
+
+    /// 账号那一步看过了（旧用户的弹窗、走完引导）：记下当时云端开放了没，开放后没看过的再跳一次（R136.8）
+    static func markAccountPrompt() {
+        UserDefaults.standard.set(true, forKey: AppSettings.accountPromptShownKey)
+        UserDefaults.standard.set(CloudService.isAvailable, forKey: AppSettings.accountPromptCloudKey)
+    }
+
+    /// 「升级方案…」（R136.5、R136.7）：云端给的方案页；还没拿到账号资料时用云端网址的 /pricing
+    func openCloudPricing() {
+        let server = EnterpriseServer.shared
+        NSWorkspace.shared.open(server.cloudAccount?.pricingURL ?? (server.savedURL ?? CloudService.url).appending(path: "pricing"))
+    }
+
+    /// 「管理账号…」：云端的账号页（名字、密码、两步骤验证、付款、删除账号）
+    func openCloudAccountPage() {
+        let server = EnterpriseServer.shared
+        NSWorkspace.shared.open(server.cloudAccount?.accountURL ?? (server.savedURL ?? CloudService.url).appending(path: "account"))
     }
 
     func refreshSummarizerProblem() {

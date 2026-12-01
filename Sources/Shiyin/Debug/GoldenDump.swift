@@ -33,6 +33,8 @@ enum GoldenDump {
             organize(&dump)
             pipeline(fixtures, &dump)
             server(fixtures, &dump)
+            shares(fixtures, &dump)
+            cloud(fixtures, &dump)
             try database(fixtures, &dump)
             try migrateV18(fixtures, &dump)
             try mcp(fixtures, &dump)
@@ -253,16 +255,18 @@ enum GoldenDump {
             var meeting = fx.meeting
             meeting.notes = fx.notes?.jsonString()
             w.text(dir + "ask-meeting-system.txt", AskPrompt.meetingSystem(l))
+            // 今天的日期（design §111）：fixtures 的 today
+            let today = f["today"] as? String ?? "2026-10-20"
             w.text(dir + "ask-meeting-prompt.txt", AskPrompt.meetingPrompt(meeting: meeting, notes: meeting.decodedNotes, lines: lines,
-                                                                           history: Array(fx.history.suffix(3)), question: fx.question))
+                                                                           history: Array(fx.history.suffix(3)), question: fx.question, today: today))
             w.text(dir + "ask-all-system.txt", AskPrompt.allSystem(l))
             let blocks = (f["askAllBlocks"] as? [Object] ?? []).map {
                 AskPrompt.MeetingBlock(id: Int64($0["id"] as? Int ?? 0), title: $0["title"] as? String ?? "", date: $0["date"] as? String ?? "",
                                        summary: $0["summary"] as? [String] ?? [], lines: $0["lines"] as? [String] ?? [])
             }
-            w.text(dir + "ask-all-prompt.txt", AskPrompt.allPrompt(l, blocks: blocks, question: f["askAllQuestion"] as? String ?? ""))
+            w.text(dir + "ask-all-prompt.txt", AskPrompt.allPrompt(l, blocks: blocks, question: f["askAllQuestion"] as? String ?? "", today: today))
             w.text(dir + "keywords-system.txt", AskPrompt.keywordsSystem(l))
-            w.text(dir + "keywords-prompt.txt", AskPrompt.keywordsPrompt(l, question: fx.question))
+            w.text(dir + "keywords-prompt.txt", AskPrompt.keywordsPrompt(l, question: fx.question, today: today))
 
             // 有参考文档时（design §39.3）：没有文档的文件不变（R61.5）
             if !fx.documents.isEmpty {
@@ -277,7 +281,7 @@ enum GoldenDump {
                 w.text(dir + "ask-meeting-system-documents.txt", AskPrompt.meetingSystem(l, documents: true))
                 w.text(dir + "ask-meeting-prompt-documents.txt", AskPrompt.meetingPrompt(
                     meeting: meeting, notes: meeting.decodedNotes, lines: lines, history: Array(fx.history.suffix(3)), question: fx.question,
-                    documents: texts))
+                    today: today, documents: texts))
             }
             // 有会议中的画面时（design §83.5）：没有画面的文件不变（R109.6）；跟参考文件同时有时规则的编号接下去
             if !fx.screens.isEmpty {
@@ -295,7 +299,7 @@ enum GoldenDump {
                 w.text(dir + "ask-meeting-system-screens.txt", AskPrompt.meetingSystem(l, screens: true))
                 w.text(dir + "ask-meeting-prompt-screens.txt", AskPrompt.meetingPrompt(
                     meeting: meeting, notes: meeting.decodedNotes, lines: lines, history: Array(fx.history.suffix(3)), question: fx.question,
-                    screens: fx.screens))
+                    today: today, screens: fx.screens))
                 w.json(dir + "screen-image-labels.json", fx.screens.map { ScreenPrompt.imageLabel($0.at, language: l) })
             }
         }
@@ -350,13 +354,25 @@ enum GoldenDump {
         let pasted = ["Redis", "Redis、Kubernetes、拾音", "Redis, kubernetes\nKubernetes；SendGrid;  \n\n  拾音 ", "  ", "A，B，a",  // l10n-skip
                       "Claude Code\r\nCodex", "第一行\n第二行、第三行"]  // l10n-skip
         w.json("util/glossary-split.json", pasted.map { ["input": $0, "terms": GlossaryInput.split($0)] as Object })
+        // 转录时词汇的顺序（R124、§98.1）
+        w.json("util/glossary-order.json", (f["glossaryOrderCases"] as? [Object] ?? []).map { c -> Object in
+            let terms = c["terms"] as? [String] ?? []
+            let context = GlossaryContext(meeting: c["meeting"] as? String ?? "", folder: c["folder"] as? [String] ?? [], recent: c["recent"] as? [String] ?? [])
+            // 群组（design §100.2）：只有新的情况有，旧的情况结果不变
+            let groups = (c["groups"] as? [[Int]])?.map { $0.map(Int64.init) }
+            let ranked = GlossaryOrder.rank(terms, context, groups: groups ?? [])
+            var out: Object = ["comment": c["comment"] as? String ?? "", "terms": terms, "meeting": context.meeting, "folder": context.folder,
+                               "recent": context.recent, "ranked": ranked.terms, "related": ranked.related]
+            if let groups { out["groups"] = groups }
+            return out
+        })
         // 词汇表的文件（R117、§91）：导入的分法、导出的格式、文字编码
         let files = ["Redis\nKubernetes\n", "\u{FEFF}拾音\r\nClaude Code\r\n", "\"产品名\",\"客户名\"\n\"Redis\",\"拾音\"", "甲\t乙\t丙\n丁", "", "  \n\n", "A；B、a，\"b\""]  // l10n-skip
         let exports: [[String]] = [[], ["Redis"], ["拾音", "Claude Code", "SendGrid"]]  // l10n-skip
-        let big5 = String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(CFStringEncodings.big5.rawValue)))
+        // Big5 不包含多数简体字；使用固定字节保留原有繁体导入夹具。
         let encoded: [Data] = [Data("Redis\n拾音\n".utf8), Data([0xEF, 0xBB, 0xBF]) + Data("拾音\n".utf8),  // l10n-skip
-                               Data([0xFF, 0xFE]) + "拾音、词汇表".data(using: .utf16LittleEndian)!, Data([0xFE, 0xFF]) + "拾音".data(using: .utf16BigEndian)!,  // l10n-skip
-                               "拾音、词汇表,Redis".data(using: big5)!, Data([0xA4])]  // l10n-skip
+                               Data([0xFF, 0xFE]) + "拾音、詞彙表".data(using: .utf16LittleEndian)!, Data([0xFE, 0xFF]) + "拾音".data(using: .utf16BigEndian)!,  // l10n-skip
+                               Data([0xAC, 0x42, 0xAD, 0xB5, 0xA1, 0x42, 0xB5, 0xFC, 0xB7, 0x4A, 0xAA, 0xED, 0x2C, 0x52, 0x65, 0x64, 0x69, 0x73]), Data([0xA4])]  // l10n-skip
         w.json("util/glossary-file.json", [
             "parse": files.map { ["input": $0, "terms": GlossaryFile.terms(fromFile: $0)] as Object },
             "export": exports.map { ["terms": $0, "text": GlossaryFile.export($0)] as Object },
@@ -368,7 +384,7 @@ enum GoldenDump {
             ("甲乙丙我们开始开会", abc, .zh), ("甲、乙、丙。", abc, .en), ("词汇：", abc, .zh), ("", abc, .zh),  // l10n-skip
             ("Claude Code", claude, .en), ("Glossary: Claude, Claude Code.", claude, .en), ("claude claude code", claude, .en),
             ("Redis、Kubernetes、拾音", redis, .zh), ("我们用 Redis 和 Kubernetes", redis, .zh), ("拾音", redis, .zh),  // l10n-skip
-            ("以下是繁体中文的工作会议录音", [], .zh), ("用语：甲、乙", abc, .ja), ("용어: 甲, 乙", abc, MeetingLanguage(rawValue: "ko")!), ("词汇：甲、乙", abc, MeetingLanguage(rawValue: "yue")!),  // l10n-skip
+            ("以下是繁体中文的工作会议录音", [], .zh), ("用語：甲、乙", abc, .ja), ("용어: 甲, 乙", abc, MeetingLanguage(rawValue: "ko")!), ("词汇：甲、乙", abc, MeetingLanguage(rawValue: "yue")!),  // l10n-skip
         ]
         w.json("whisper/echoes.json", echoes.map { text, glossary, language in
             let prompt = WhisperEngine.prompt(glossary: glossary, language: language)
@@ -827,6 +843,32 @@ enum GoldenDump {
     // MARK: 转录流程的规则
 
     /// 跟 Windows 一样的乱数：线性同余，取高 16 位当 Int16
+    /// 回音的合成信号（Windows 的 PipelineTests 用同一个算法）：电脑声音每 5 秒响 3 秒（1 秒以后）、本地的人每 7 秒的第 4～6 秒说话，
+    /// 都是 LCG 的白噪音；回音是电脑声音照 taps（[延迟, 大小]）叠起来乘 gain，晚 delay 个采样点，jumpAt 秒以后再晚 jump 个
+    static func echoSignal(_ c: [String: Any]) -> (mic: [Float], ref: [Float]) {
+        let rate = EchoCanceller.rate
+        let count = (c["seconds"] as? Int ?? 0) * rate
+        var lcgRef = LCG(state: UInt32(c["seed"] as? Int ?? 1)), lcgNear = LCG(state: UInt32(c["seed"] as? Int ?? 1) &+ 1)
+        let delay = c["delay"] as? Int ?? 0, jump = c["jump"] as? Int ?? 0
+        let jumpAt = (c["jumpAt"] as? Int ?? 0) * rate
+        let gain = Float(double(c["gain"]))
+        let taps = (c["taps"] as? [[Any]] ?? []).map { (Int(double($0[0])), Float(double($0[1]))) }
+        var ref = [Float](repeating: 0, count: count), mic = ref
+        for i in 0..<count {
+            let second = i / rate
+            let a = lcgRef.next(), b = lcgNear.next()
+            ref[i] = second >= 1 && second % 5 < 3 ? a * 0.3 : 0
+            mic[i] = second % 7 >= 4 && second % 7 < 6 ? b * 0.15 : 0
+        }
+        for i in 0..<count {
+            let shift = delay + (jumpAt > 0 && i >= jumpAt ? jump : 0)
+            var echo: Float = 0
+            for (lag, size) in taps where i - shift - lag >= 0 { echo += size * ref[i - shift - lag] }
+            mic[i] += gain * echo
+        }
+        return (mic, ref)
+    }
+
     private struct LCG {
         var state: UInt32
         mutating func next() -> Float {
@@ -854,6 +896,107 @@ enum GoldenDump {
         })
     }
 
+    /// 分享会议（design §99.6）：建分享送的本体、服务器回应的检查（不合理的数字、日期、名单超过 500 人）、shiyin://share 链接
+    /// 拾音云端（design §109.2）：account 的解析、quota_exceeded 的解析和组出来的字（没有重算日的才组，日期依这台电脑的时区）、
+    /// 错误会不会退出登录（D221）
+    private static func cloud(_ f: Fixtures, _ w: inout Writer) {
+        guard let c = f["cloud"] as? Object else { return }
+        func optional(_ value: Any?) -> Any { value ?? NSNull() }
+        func meter(_ m: CloudAccount.Meter?) -> Any { m.map { ["used": $0.used, "limit": optional($0.limit)] as Object } ?? NSNull() }
+        w.json("server/cloud.json", [
+            "account": (c["account"] as? [Any] ?? []).map { input -> Object in
+                guard let a = CloudAccount.parse(input) else { return ["input": input, "account": NSNull()] }
+                return ["input": input, "account": [
+                    "email": a.email, "name": a.name, "workspace": optional(a.workspace), "planId": a.planId, "planName": a.planName,
+                    "workspaces": a.workspaces.map { ["id": $0.id, "kind": $0.kind, "name": $0.name, "role": $0.role] as Object },
+                    "resetsAt": optional(a.resetsAt), "transcribeMinutes": meter(a.transcribeMinutes), "summaries": meter(a.summaries),
+                    "pricing": optional(a.pricingURL?.absoluteString), "accountPage": optional(a.accountURL?.absoluteString),
+                ] as Object]
+            },
+            "errors": (c["errors"] as? [Object] ?? []).map { input -> Object in
+                let body = (try? JSONSerialization.data(withJSONObject: input["body"] ?? [:])) ?? Data()
+                let response = HTTPURLResponse(url: URL(string: "https://shiyin.example.com")!, statusCode: input["status"] as? Int ?? 403, httpVersion: nil, headerFields: nil)!
+                let failure = EnterpriseServer.failure(body, response)
+                var out: Object = ["input": input, "expiresLogin": failure.expiresLogin]
+                switch failure {
+                case .quotaExceeded(let q):
+                    out["kind"] = "quota_exceeded"
+                    out["quota"] = ["limit": q.limit, "used": optional(q.used), "max": optional(q.max), "resetsAt": optional(q.resetsAt)] as Object
+                    if q.resetsAt == nil { out["text"] = q.text }
+                case .forbidden: out["kind"] = "forbidden"
+                case .loginExpired: out["kind"] = "login_expired"
+                case .server(let kind, _): out["kind"] = kind
+                default: out["kind"] = "other"
+                }
+                return out
+            },
+        ] as Object)
+    }
+
+    private static func shares(_ f: Fixtures, _ w: inout Writer) {
+        guard let c = f["shares"] as? Object else { return }
+        func optional(_ value: Any?) -> Any { value ?? NSNull() }
+        func meeting(_ m: EnterpriseShares.MeetingInfo?) -> Any {
+            guard let m else { return NSNull() }
+            return ["title": m.title, "meetingDate": m.meetingDate, "durationSeconds": optional(m.durationSeconds), "language": m.language] as Object
+        }
+        func contents(_ c: EnterpriseShares.Contents) -> Object { ["audio": c.audio, "userNotes": c.userNotes, "documents": c.documents] }
+        func person(_ p: EnterpriseShares.Person) -> Object { ["email": p.email, "name": optional(p.name), "display": p.display] }
+        w.json("server/shares.json", [
+            "create": (c["create"] as? [Object] ?? []).map { item -> Object in
+                let m = item["meeting"] as? Object ?? [:], k = item["contents"] as? [String: Bool] ?? [:]
+                let info = EnterpriseShares.MeetingInfo(title: m["title"] as? String ?? "", meetingDate: m["meetingDate"] as? String ?? "",
+                                                        durationSeconds: m["durationSeconds"] as? Int, language: m["language"] as? String ?? "zh")
+                let body = EnterpriseShares.createBody(meeting: info, contents: .init(audio: k["audio"] ?? true, userNotes: k["userNotes"] ?? true, documents: k["documents"] ?? true),
+                                                       bytes: Int64(item["bytes"] as? Int ?? 0), sha256: item["sha256"] as? String ?? "", expiresInDays: item["expiresInDays"] as? Int,
+                                                       viewOnly: item["viewOnly"] as? Bool ?? false)
+                return ["input": item, "body": body]
+            },
+            "sharing": (c["sharing"] as? [Any] ?? []).map { input -> Object in
+                let s = EnterpriseShares.parseSharing(input)
+                return ["input": input, "sharing": s.map { ["publicLinks": $0.publicLinks, "maxDays": optional($0.maxDays), "maxBytes": optional($0.maxBytes),
+                                                            "linkAccess": $0.allowedAccess, "viewOnly": $0.supportsViewOnly] as Object } ?? NSNull()]
+            },
+            "detail": (c["detail"] as? [Any] ?? []).map { input -> Object in
+                guard let d = EnterpriseShares.parseDetail(input) else { return ["input": input, "detail": NSNull()] }
+                return ["input": input, "detail": [
+                    "id": d.id, "status": d.status, "version": d.version, "expiresAt": optional(d.expiresAt), "meeting": meeting(d.meeting),
+                    "contents": contents(d.contents), "bytes": d.bytes, "uploading": d.uploading,
+                    "recipientCount": d.recipients.count,
+                    "recipients": d.recipients.prefix(3).map { ["email": $0.email, "name": optional($0.name), "openedAt": optional($0.openedAt),
+                                                                "importedAt": optional($0.importedAt), "importedVersion": optional($0.importedVersion)] as Object },
+                    "link": d.link.map { ["url": $0.url, "access": $0.access] as Object } ?? NSNull(),
+                    "viewOnly": d.viewOnly,
+                ] as Object]
+            },
+            "sharedWithMe": (c["sharedWithMe"] as? [Any] ?? []).map { input -> Object in
+                ["input": input, "items": EnterpriseShares.parseSharedWithMe(input).map { i -> Object in
+                    ["id": i.id, "from": person(i.from), "meeting": meeting(i.meeting), "contents": contents(i.contents), "bytes": i.bytes,
+                     "version": i.version, "updatedAt": i.updatedAt, "expiresAt": optional(i.expiresAt), "importedVersion": optional(i.importedVersion),
+                     "isNew": i.isNew, "title": i.title, "viewOnly": i.viewOnly]
+                }]
+            },
+            "summary": (c["summary"] as? [Any] ?? []).map { input -> Object in
+                guard let s = EnterpriseShares.parseSummary(input) else { return ["input": input, "summary": NSNull()] }
+                return ["input": input, "summary": ["from": person(s.from), "meeting": meeting(s.meeting), "contents": contents(s.contents),
+                                                    "bytes": s.bytes, "version": s.version, "expiresAt": optional(s.expiresAt), "viewOnly": s.viewOnly] as Object]
+            },
+            "links": (c["links"] as? [String] ?? []).map { input -> Object in
+                let link = URL(string: input).flatMap(EnterpriseShares.parseShareLink)
+                return ["input": input, "link": link.map { ["server": $0.server.absoluteString, "id": $0.id, "token": optional($0.token)] as Object } ?? NSNull()]
+            },
+            // 粘贴的网址（R135）：认得的种类、服务器、id、代码
+            "pastedLinks": (c["pastedLinks"] as? [String] ?? []).map { input -> Object in
+                let link: Any = switch EnterpriseShares.parsePastedLink(input) {
+                case .share(let l): ["kind": "share", "server": l.server.absoluteString, "id": l.id, "token": optional(l.token)] as Object
+                case .code(let server, let token): ["kind": "code", "server": server.absoluteString, "id": NSNull(), "token": token] as Object
+                case nil: NSNull()
+                }
+                return ["input": input, "link": link]
+            },
+        ] as Object)
+    }
+
     private static func pipeline(_ f: Fixtures, _ w: inout Writer) {
         // 长录音分段（design §21.16）
         if let c = f["chunkSignal"] as? Object {
@@ -875,6 +1018,32 @@ enum GoldenDump {
             let first: [Double] = samples.prefix(8).map { Double($0) }
             w.json("pipeline/chunks.json", ["chunks": pairs, "noChunks": nonePairs, "first": first] as Object)
         }
+        // 喇叭的回音（design §97）：合成的双声道（电脑声音、本地的人各自随机开关，回音延迟、中途跳一次）
+        var echoCases: [Object] = []
+        for c in f["echoCancelSignal"] as? [Object] ?? [] {
+            let (mic, ref) = echoSignal(c)
+            do {
+                let (report, cleaned) = try EchoCanceller.process(mic: mic, ref: ref)
+                func level(_ x: ArraySlice<Float>) -> Double {
+                    let power = x.reduce(0.0) { $0 + Double($1) * Double($1) } / Double(max(1, x.count))
+                    return (10 * log10(power + 1e-12) * 10).rounded() / 10
+                }
+                let rate = EchoCanceller.rate
+                let seconds = mic.count / rate
+                var item: Object = [
+                    "name": c["name"] as? String ?? "", "echoFound": report.echoFound, "windows": report.windows, "confident": report.confident,
+                    "segments": report.segments.map { ["start": $0.start, "end": $0.end, "slopePpm": ($0.slope * 1e9).rounded() / 1000,
+                                                       "intercept": ($0.intercept * 100).rounded() / 100] as Object },
+                    "zones": report.zones,
+                    "micLevels": (0..<seconds).map { level(mic[($0 * rate)..<(($0 + 1) * rate)]) },
+                ]
+                if let cleaned { item["cleanedLevels"] = (0..<seconds).map { level(cleaned[($0 * rate)..<(($0 + 1) * rate)]) } }
+                echoCases.append(item)
+            } catch {
+                echoCases.append(["name": c["name"] as? String ?? "", "error": "\(error)"])
+            }
+        }
+        w.json("pipeline/echo-cancel.json", echoCases)
         // 语言检测收集有声音的片段（design §18.8）
         var collectors: [Object] = []
         for c in f["collectorSeeds"] as? [Object] ?? [] {
@@ -1088,8 +1257,11 @@ enum GoldenDump {
                     }
                     return ["term": s.term, "source": source]
                 })
-            case "learnVoiceprint":
-                try db.learnVoiceprint(id(op), idx: op["idx"] as? Int ?? 0, name: op["name"] as? String ?? "")
+            case "learnVoiceprint":   // learn：false 是不要用这段声音（design §104.2）
+                try db.learnVoiceprint(id(op), idx: op["idx"] as? Int ?? 0, name: op["name"] as? String ?? "", learn: op["learn"] as? Bool ?? true)
+            case "setMeetingVoice":   // 人物页的「用／不要用这场的声音认他」（design §104.2）；person 是名字
+                let person = try db.peopleOverview().first { $0.name == op["person"] as? String }?.id ?? 0
+                try db.setMeetingVoice(personId: person, meetingId: id(op), on: op["on"] as? Bool ?? true)
             case "matchVoiceprints":
                 w.json(file!, ["matched": try db.matchVoiceprints(id(op))])
             case "mergeSpeakers":
@@ -1151,6 +1323,22 @@ enum GoldenDump {
             case "rejectCorrections":
                 let list = try db.corrections(id(op))
                 try db.rejectCorrections((op["indexes"] as? [Int] ?? []).map { list[$0].id! })
+            // 词汇表的群组（design §100.1）：群组、词都用名字指
+            case "createGlossaryGroup":
+                let gid = try db.createGlossaryGroup(op["name"] as? String ?? "")
+                if let file { w.json(file, ["id": gid]) }
+            case "setGlossaryGroup":
+                try db.setGroup(try glossaryGroupId(db, op["group"]), terms: try termIds(db, op["terms"]), on: op["on"] as? Bool ?? true)
+            case "addTermsInGroup":
+                let added = try db.addTerms(op["terms"] as? [String] ?? [], group: try glossaryGroupId(db, op["group"]))
+                if let file { w.json(file, ["added": added]) }
+            case "renameGlossaryGroup":
+                let kept = try db.renameGlossaryGroup(try glossaryGroupId(db, op["group"]), to: op["to"] as? String ?? "")
+                if let file { w.json(file, ["kept": kept]) }
+            case "deleteGlossaryGroup":
+                try db.deleteGlossaryGroup(try glossaryGroupId(db, op["group"]))
+            case "renameTerm":
+                try db.renameTerm(try termIds(db, [op["from"] as? String ?? ""]).first ?? 0, to: op["to"] as? String ?? "")
             case "addTerm":
                 try db.addTerm(op["term"] as? String ?? "")
             case "dismissGlossary":
@@ -1162,6 +1350,19 @@ enum GoldenDump {
                 w.json(file!, job.map { ["id": $0.id ?? 0, "kind": $0.kind.rawValue, "meetingId": $0.meetingId] as Object } ?? NSNull())
             case "requeueRunning":
                 try db.requeueRunning()
+            case "setFolder":   // 移到文件夹（名称，没有就建一个）
+                try db.setFolder([id(op)], folderId: try db.createFolder(op["folder"] as? String ?? ""))
+            case "appendLiveSegment":   // 实时逐字稿的一句（接在最后，0～1 秒）
+                try db.appendLiveSegment(id(op), start: 0, end: 1, text: op["text"] as? String ?? "")
+            case "transcriptionGlossary":   // 转录这场时词汇的顺序（design §98.5）
+                let context = try db.glossaryContext(id(op))
+                let terms = try db.glossary().map(\.term)
+                let ranked = GlossaryOrder.rank(terms, context, groups: try db.glossaryGroups(of: terms))
+                w.json(file!, ["terms": ranked.terms, "related": ranked.related, "folderMeetings": context.folder.count, "recentMeetings": context.recent.count] as Object)
+            case "prioritizeTranscription":   // 先转录这场（design §96.4）：keys 是会议
+                w.json(file!, ["moved": try db.prioritizeTranscription((op["keys"] as? [String] ?? []).map { ids[$0] ?? 0 })])
+            case "transcriptionQueue":
+                w.json(file!, try db.transcriptionQueue().map { ["id": $0.id ?? 0, "kind": $0.kind.rawValue, "meetingId": $0.meetingId] as Object })
             case "cancelJobs":
                 w.json(file!, ["running": try db.cancelJobs(id(op))])
             case "setTrashed":
@@ -1193,13 +1394,15 @@ enum GoldenDump {
                 _ = try db.enrollVoiceprint(name: op["name"] as? String ?? "", embedding: (op["embedding"] as? [Double] ?? []).map { Float($0) })
             case "peopleOverview":   // 人物页（design §60.1）：侧栏的人物列表
                 w.json(file!, try db.peopleOverview().map {
-                    ["id": $0.id, "name": $0.name, "meetings": $0.meetingCount, "last": $0.lastMeetingDate ?? NSNull(), "me": $0.isMe] as Object
+                    ["id": $0.id, "name": $0.name, "meetings": $0.meetingCount, "last": $0.lastMeetingDate ?? NSNull(), "me": $0.isMe,
+                     "voiceMeetings": $0.voiceMeetings] as Object
                 })
             case "personMeetings":   // 每个人出现过的会议、说了多久
                 var result: Object = [:]
                 for person in try db.peopleOverview() {
                     result[person.name] = try db.personMeetings(person.id).map {
-                        ["meetingId": $0.id, "date": $0.meeting.meetingDate, "title": $0.meeting.displayTitle, "seconds": $0.seconds] as Object
+                        ["meetingId": $0.id, "date": $0.meeting.meetingDate, "title": $0.meeting.displayTitle, "seconds": $0.seconds,
+                         "usesVoice": $0.usesVoice, "canUseVoice": $0.canUseVoice] as Object
                     }
                 }
                 w.json(file!, result)
@@ -1272,6 +1475,16 @@ enum GoldenDump {
     }
 
     /// 一张表的所有列：时间字段（每次跑都不同）有值时写成 "<time>"，BLOB 写成 base64
+    /// 标准答案里用名字指群组、词（design §100.1）
+    private static func glossaryGroupId(_ db: AppDatabase, _ name: Any?) throws -> Int64 {
+        try db.glossaryGroups().first { $0.name.caseInsensitiveCompare(name as? String ?? "") == .orderedSame }?.id ?? 0
+    }
+
+    private static func termIds(_ db: AppDatabase, _ terms: Any?) throws -> [Int64] {
+        let all = try db.glossary()
+        return (terms as? [String] ?? []).compactMap { term in all.first { $0.term == term }?.id }
+    }
+
     private static func dumpTable(_ db: AppDatabase, _ table: String) throws -> [Object] {
         let timeColumns: Set<String> = ["created_at", "updated_at", "started_at", "finished_at", "deleted_at", "edited_at"]
         let sql = table == "search" ? "SELECT rowid, meeting_id, kind, ref, text FROM search ORDER BY rowid"

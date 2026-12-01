@@ -96,10 +96,10 @@ final class ReviewDraft {
         }
     }
 
-    /// 「全部略过」（R41.5）：还没回答的题目都标成略过，已经有回答的不动
-    func skipAllUnanswered(questionCount: Int, speakers: [Int]) {
+    /// 「全部略过」（R41.5）：还没回答的题目都标成略过，已经有回答的不动。questions 是画面上列出来的题号（修正中的不算，R41.3）
+    func skipAllUnanswered(questions: [Int], speakers: [Int]) {
         var skipQuestions = dismissed
-        for index in 0..<max(0, questionCount) where (answers[index] ?? "").trimmingCharacters(in: .whitespaces).isEmpty {
+        for index in questions where (answers[index] ?? "").trimmingCharacters(in: .whitespaces).isEmpty {
             skipQuestions.insert(index)
         }
         dismissed = skipQuestions
@@ -109,8 +109,8 @@ final class ReviewDraft {
     }
 
     /// 还有没回答也没略过的题目（「全部略过」才有东西可以略）
-    func hasUnanswered(questionCount: Int, speakers: [Int]) -> Bool {
-        (0..<max(0, questionCount)).contains { !dismissed.contains($0) && (answers[$0] ?? "").trimmingCharacters(in: .whitespaces).isEmpty }
+    func hasUnanswered(questions: [Int], speakers: [Int]) -> Bool {
+        questions.contains { !dismissed.contains($0) && (answers[$0] ?? "").trimmingCharacters(in: .whitespaces).isEmpty }
             || speakers.contains { !speakerSkipped.contains($0) && (speakerAnswers[$0] ?? "").isEmpty }
     }
 

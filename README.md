@@ -44,7 +44,10 @@ macOS 的会议记录 app。录下会议（现场或在线），录音中就能�
    - 上述增强均面向 **macOS 版**（Windows 版基本沿用上游，Windows 版简体适配与跨平台标准答案未在本 Fork 同步改写）。
    - 采用 `main` 单主线持续合并上游更新，日常通过本地构建安装使用，不再单独发布 Fork 版 DMG Release（协作与验证规则见 [AGENTS.md](AGENTS.md)）。
 
-![会议记录](docs/images/summary.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/summary-dark.png">
+  <img src="docs/images/summary.png" alt="会议记录">
+</picture>
 
 ## 怎么用
 
@@ -68,7 +71,7 @@ macOS 的会议记录 app。录下会议（现场或在线），录音中就能�
   - 录音中在任何 app 按 ⌃⌥⌘B 标记重点，有音效和菜单列图标的反馈
   - 磁盘空间不够时会提醒；写不进磁盘时自动停止，已经录到的部分会保留、照常转录
   - app 当掉或电脑突然关机，下次打开会自动复原录音
-- **导入**：音频和视频（m4a、mp3、wav、aac、flac、caf、aiff、mp4、mov）、逐字稿（srt、vtt、txt）、Markdown 笔记、整场会议封包（.shiyin）。可以拖进窗口、⌘O、拖到 Dock 图标，或在 Finder 用「打开方式」
+- **导入**：音频和视频（m4a、mp3、wav、aac、flac、caf、aiff、mp4、mov）、逐字稿（srt、vtt、txt）、Markdown 笔记、整场会议封包（.shiyin）。可以拖进窗口、⌘O、拖到 Dock 图标，或在 Finder 用「打开方式」。排队中的会议可以选「先转录这场」。
 - **本机转录**：whisper.cpp + Breeze ASR 25（联发科），词汇表会当成提示词；设置里可以改选 llama.cpp + Qwen3-ASR 1.7B（阿里巴巴开源，多人会议漏字少，Mac 输出统一为简体中文，全程本机）；日文、韩文会议用 Whisper large-v3-turbo（第一次转录时才下载）；广东话会议一律用 Qwen3-ASR，Mac 版照粤语口语转成简体（第一次转录时才下载）。也可以改用 macOS 内置识别（不用下载模型、速度快很多，但不参考词汇表）。模型还没下载好时，先用 macOS 内置识别转录，下载好之后可以一键重新转录。长录音分段转录，4 小时的会议也不会吃掉太多内存
 - **会议语言**：每场会议可以选中文、英文、日文、广东话或韩文，转录、会议记录、导出的标题都跟着这个语言；日文、韩文会议的内容用各自的字形，PDF、Word 用各自的字体。广东话的逐字稿照粤语口语写（系、唔、咗），Mac 版会议记录写成简体中文的书面语。韩文是实验性的：会议记录、导出都是韩文，但提示词没有像中文、英文、日文那样逐字调过。默认语言在设置里改。每种语言的做法写在一份语言档（`Resources/languages.json`），Mac、Windows 共用
 - **自动检测语言**：开始录音后听约 10 秒，判断是中文、英文、日文还是韩文；跟会议语言不同而且有把握时，自动切换实时逐字稿和会议语言，录音画面可以改回来。广东话会判成中文，两者之间不会自动切换，广东话会议要自己选
@@ -100,22 +103,32 @@ macOS 的会议记录 app。录下会议（现场或在线），录音中就能�
   | 录音 | m4a、wav |
   | 整场会议 | .shiyin 封包（录音、逐字稿、说话者、记录、笔记、重点、参考文件），对方双击就能导入 |
 
-  导出时也可以直接用 AirDrop、Mail、消息分享。
+  导出时也可以直接用 AirDrop、Mail、消息分享。导出录音、整场会议封包时看得到完成的百分比，可以中途取消。
 - **对会议提问**：在会议的「提问」标签页用自然语言问（例如「预算最后决定多少？」），提交后立即显示原问题、处理阶段和已用时间，完成后显示完整回答及录音时间点；取消或失败时保留问题，可以重试。工具列的「提问」可以问所有会议、目前的文件夹或最近 30 天，同样显示进展，回答附上是哪一场会议
 - **让 AI 工具读取会议（MCP）**：设置 → AI 工具打开「让 AI 工具读取会议」，一键加到 Claude Code、Codex 或 Claude Desktop（其他支持 MCP 的工具可以复制设置）。AI 工具可以列出、搜索会议，读会议记录、逐字稿和跨会议的待办，回答附上会议和时间点的链接，点了打开拾音跳过去；可以跟其他工具一起用（把待办开成工单、写周报）。只能读、不能改，拾音不用开着；公司的企业服务器可以关掉这个功能
 - **管理**：文件夹（依项目或客户分类，在侧栏原地展开；拖动或右键移进去，可以设条件自动归类）、全文搜索所有会议、垃圾桶（30 天内可还原）
 - **编辑会议**：裁掉开头、结尾的闲聊，删掉中间一段，从某一句分成两场，或把两场合并；录音、逐字稿、标记重点一起改，30 天内可以从「更多」还原
 - **其他**：倍速播放（0.75×～2×）、用词修正（逐字稿和记录一起改）、转录完自动把录音压缩成 m4a、完成或失败时发通知、app 内更新、「辅助说明 → 回报问题…」（附上版本和环境，不含会议内容）
 
-![心智图](docs/images/mindmap.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/mindmap-dark.png">
+  <img src="docs/images/mindmap.png" alt="心智图">
+</picture>
 
-![逐字稿与说话者](docs/images/transcript.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/transcript-dark.png">
+  <img src="docs/images/transcript.png" alt="逐字稿与说话者">
+</picture>
 
-<sub>逐字稿截屏的示范录音取自 [AMI Meeting Corpus](https://groups.inf.ed.ac.uk/ami/corpus/)（ES2004a，CC BY 4.0）。</sub>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/recording-dark.png">
+  <img src="docs/images/recording.png" alt="录音中">
+</picture>
 
-![录音中](docs/images/recording.png)
-
-![文件夹](docs/images/organize.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/organize-dark.png">
+  <img src="docs/images/organize.png" alt="文件夹">
+</picture>
 
 ## 系统需求
 
@@ -363,6 +376,18 @@ sqlite3 ~/Library/Application\ Support/Shiyin/shiyin.sqlite             # 看资
 - 广东话、韩文会议的转录（用 macOS 语音合成的开发周会和 FLEURS 朗读句子，2026-11-04）：广东话用 Qwen3-ASR，字错误率约 2～4%，照粤语口语写；韩文用 Whisper large-v3-turbo，约 6%。还没有用真人会议量过。
 - 还没有：其他会议语言（加在语言档里，见 design §41）、日文和韩文界面、行事历集成、iPhone 版。
 
+## 开发笔记
+
+拾音怎么做的、哪里卡住，写在作者的博客 [Wei Builds](https://www.weibuilds.com/projects/shiyin/)：
+
+- [Mac 本机转录中文会议谁准：Breeze ASR 25、Qwen3-ASR、macOS 内置实测](https://www.weibuilds.com/blog/shiyin-local-asr/)
+- [语音识别模型的官方分数和会议实测差三倍](https://www.weibuilds.com/blog/asr-benchmark-vs-meeting/)
+- [消除会议回音，拾音试过四种方法](https://www.weibuilds.com/blog/shiyin-echo/)
+- [macOS 内置语音识别的繁体错字，用 OpenCC 依词改正](https://www.weibuilds.com/blog/macos-speech-traditional-chinese/)
+- [onScrollGeometryChange 让拾音录久了当掉](https://www.weibuilds.com/blog/swiftui-scroll-geometry-crash/)
+- [没有显卡的 CI，怎么验拾音的 AMD 加速](https://www.weibuilds.com/blog/shiyin-vulkan-gpu/)
+- [拾音做本地 MCP，卡在 Gatekeeper 和 SQLite](https://www.weibuilds.com/blog/shiyin-local-mcp/)
+
 ## 使用的开源项目与模型
 
 | 名称 | 用途 | 授权 |
@@ -385,4 +410,4 @@ sqlite3 ~/Library/Application\ Support/Shiyin/shiyin.sqlite             # 看资
 
 ## 授权
 
-[MIT](LICENSE)。使用的开源项目和模型各自依上表的授权条款。
+[GNU AGPL-3.0](LICENSE)：可以自由使用、修改、散布；散布修改过的版本，或让别人通过网络使用修改过的版本时，要用同样的授权公开源代码。5.5.0（含）以前的版本以 MIT 授权发布，那些版本照旧适用 MIT。使用的开源项目和模型各自依上表的授权条款。

@@ -16,8 +16,9 @@ enum AudioDecoderError: LocalizedError {
 enum AudioDecoder {
     static let sampleRate: Double = 16_000
 
-    static func decode(_ url: URL) async throws -> [Float] {
-        try await read(url, channels: 1)
+    /// progress：读到第几秒 ÷ 总长度（导出的进度，design §94）；有给时每约 10 秒看一次取消
+    static func decode(_ url: URL, progress: ((Double) -> Void)? = nil) async throws -> [Float] {
+        try await read(url, channels: 1, progress: progress)
     }
 
     /// 保留声道解码（design §17.3）：双声道录音的麦克风、电脑声音分开转录用。每个声道一个数组；单声道的文件回传一个
@@ -36,11 +37,20 @@ enum AudioDecoder {
     }
 
     /// 解码成 16 kHz Float32；channels 大于 1 时是交错排列（左右左右…）
-    private static func read(_ url: URL, channels: Int) async throws -> [Float] {
+    private static func read(_ url: URL, channels: Int, progress: ((Double) -> Void)? = nil) async throws -> [Float] {
         let stream = try await Stream(url, channels: channels)
         var samples: [Float] = []
         samples.reserveCapacity((stream.estimatedCount + 16_000) * channels)
-        try stream.fill(&samples, upTo: .max)
+        guard let progress else {
+            try stream.fill(&samples, upTo: .max)
+            return samples
+        }
+        let chunk = Int(sampleRate) * 10 * channels
+        while !stream.finished {
+            try Task.checkCancellation()
+            try stream.fill(&samples, upTo: samples.count + chunk)
+            progress(min(1, Double(samples.count / channels) / Double(max(1, stream.estimatedCount))))
+        }
         return samples
     }
 
@@ -101,7 +111,8 @@ enum AudioDecoder {
     }
 
     /// 写成 16 kHz 单声道 16-bit WAV（导出 wav、macOS 内置识别的暂存档都用这个）
-    static func writeWAV(_ samples: [Float], to url: URL) throws {
+    /// progress：写了多少 ÷ 全部（导出的进度，design §94）；有给时每一段看取消，取消时删掉写到一半的文件
+    static func writeWAV(_ samples: [Float], to url: URL, progress: ((Double) -> Void)? = nil) throws {
         let file = try AVAudioFile(forWriting: url, settings: [
             AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: sampleRate, AVNumberOfChannelsKey: 1,
             AVLinearPCMBitDepthKey: 16, AVLinearPCMIsFloatKey: false, AVLinearPCMIsBigEndianKey: false,
@@ -116,6 +127,14 @@ enum AudioDecoder {
             }
             try file.write(from: buffer)
             index += count
+            if let progress {
+                if Task.isCancelled {
+                    file.close()
+                    try? FileManager.default.removeItem(at: url)
+                    throw CancellationError()
+                }
+                progress(Double(index) / Double(max(1, samples.count)))
+            }
         }
         file.close()
     }

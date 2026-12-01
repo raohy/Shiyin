@@ -15,10 +15,10 @@ namespace Shiyin.Tests;
 /// 企業伺服器（R49～R51、M§36、design-windows §12.11）：用本機的假伺服器（照 M§36.2 的 API）測登入、換 token、
 /// 上傳續傳、等伺服器、改在這台電腦轉錄、整理
 /// </summary>
-public sealed class EnterpriseTests : IDisposable
+public sealed partial class EnterpriseTests : IDisposable
 {
     /// <summary>照 M§36.2 的假伺服器：一個工作、一個帳號，可以設定失敗</summary>
-    sealed class FakeEnterprise : IDisposable
+    sealed partial class FakeEnterprise : IDisposable
     {
         public readonly TestServer Server = new();
         public readonly List<string> Requests = [];
@@ -33,6 +33,8 @@ public sealed class EnterpriseTests : IDisposable
         public bool Llm = true;
         /// <summary>公司讓不讓 AI 工具讀取會議（R69.6）；null 是舊的伺服器（info 沒有這個欄位）</summary>
         public bool? Mcp;
+        /// <summary>伺服器轉錄的模組（R50.9）：null 是舊的伺服器（沒有 enabled）</summary>
+        public bool? TranscriptionEnabled;
         /// <summary>公司詞彙表（R53）；null 是舊的伺服器（404）</summary>
         public List<string>? GlossaryTerms = [];
         // 工作
@@ -96,7 +98,10 @@ public sealed class EnterpriseTests : IDisposable
                         ["server"] = "shiyin", ["apiVersion"] = 1, ["minAppApi"] = 1, ["name"] = Name, ["version"] = "1.0.0",
                         ["maxAudioSeconds"] = 28800, ["transcription"] = new JsonObject { ["engine"] = "breeze" }, ["llm"] = Llm,
                     };
+                    if (TranscriptionEnabled is bool enabled) info["transcription"]!["enabled"] = enabled;
                     if (Mcp is bool mcp) info["mcp"] = mcp;
+                    if (Sharing is not null) info["sharing"] = Sharing.DeepClone();
+                    if (Cloud) info["cloud"] = true;
                     await Json(c, 200, info);
                     return;
                 case ("GET", "/login"):
@@ -139,9 +144,19 @@ public sealed class EnterpriseTests : IDisposable
                     c.Response.Close();
                     return;
             }
+            // 拾音雲端的工作區（M§109.2）：記下帶了哪個；不是成員的回 403 workspace_forbidden
+            if (Authorized() && Cloud)
+            {
+                var workspace = c.Request.Headers["X-Shiyin-Workspace"];
+                lock (Requests) WorkspaceHeaders.Add($"{method} {path} {workspace ?? "-"}");
+                if (workspace is not null && !Workspaces.Any(w => w.Id == workspace)) { await Error(c, 403, "workspace_forbidden", "你不是這個工作區的成員"); return; }
+            }
+            // 分享會議（M§99.2）：用連結打開的不用登入
+            if (await HandleShare(c, method, path, body, Authorized())) return;
             if (!Authorized()) { await Error(c, Disabled ? 403 : 401, Disabled ? "forbidden" : "unauthorized"); return; }
             if (Busy) { await Error(c, 503, "busy", "伺服器忙"); return; }
             if (ServerError) { await Error(c, 500, "server_error", "伺服器出錯"); return; }
+            if (await HandleCloud(c, method, path)) return;
             if (method == "GET" && path == "/api/v1/glossary")
             {
                 if (GlossaryTerms is null) { await Error(c, 404, "not_found"); return; }
@@ -326,6 +341,7 @@ public sealed class EnterpriseTests : IDisposable
     {
         Assert.Equal("https://shiyin.example.com/", EnterpriseServer.Normalized("shiyin.example.com")?.ToString());
         Assert.Equal("https://shiyin.example.com/base/", EnterpriseServer.Normalized("https://shiyin.example.com/base/api/v1/info")?.ToString());
+        Assert.Equal("https://shiyin.example.com/", EnterpriseServer.Normalized("https://shiyin.example.com/join/")?.ToString());   // 邀請訊息裡的加入連結（R49.2）
         Assert.Null(EnterpriseServer.Normalized("http://shiyin.example.com"));
         Assert.Null(EnterpriseServer.Normalized("http://127.0.0.1:8787"));
         Assert.NotNull(EnterpriseServer.Normalized("http://127.0.0.1:8787", allowLocalHttp: true));
@@ -1010,6 +1026,110 @@ public sealed class EnterpriseTests : IDisposable
         await server.SignOut();
         settings.Set(AppSettings.ProviderKey, "enterprise");
         Assert.Equal(SummarizerProblemKind.EnterpriseSignedOut, settings.SummarizerProblem?.Kind);
+    }
+
+    [Fact]
+    public async Task CompanyCanTurnOffServerTranscription()
+    {
+        // 登入時伺服器不提供轉錄（R50.9）：轉錄留在這台電腦，整理照樣用公司的
+        fake.TranscriptionEnabled = false;
+        settings.Set(AppSettings.TranscriptionEngineKey, "qwen");
+        var server = await SignedIn();
+        ServerUse.AfterSignIn(settings, server);
+        Assert.False(server.Transcribes);
+        Assert.False(server.Account?.Transcription);
+        Assert.Equal("qwen", settings.TranscriptionEngine);
+        Assert.Equal(LLMProvider.Enterprise, settings.ChosenProvider);
+        // 公司打開：記下來，但不自動切回伺服器
+        fake.TranscriptionEnabled = true;
+        await server.RefreshInfo();
+        Assert.True(server.Transcribes);
+        Assert.Null(server.Account?.Transcription);
+        Assert.Equal("qwen", settings.TranscriptionEngine);
+        // 員工自己選伺服器之後公司又關掉：改回之前的本機引擎，轉錄也不再走伺服器
+        ServerUse.SetTranscription(settings, true);
+        var paths = new ShiyinPaths(home.Path);
+        paths.EnsureDirectories();
+        var runner = new JobRunner(new AppDatabase(paths.Database, paths.Backups), settings, paths,
+            new ModelStore(paths.Models, http, new Dictionary<ModelStore.Model, ModelStore.ModelInfo>()),
+            new LLMClient(new MemoryKeys(), new NoTools(), new ProcessRunner(), http), new WavDecoder(), new NoEngines(), new NoCompressor(), NoPower.Instance)
+            { Enterprise = server };
+        Assert.True(runner.UsesEnterprise);
+        fake.TranscriptionEnabled = false;
+        await server.RefreshInfo();
+        Assert.Equal("qwen", settings.TranscriptionEngine);
+        Assert.False(runner.UsesEnterprise);
+        // 舊的設定還是 server（例如換掉之前就排著的工作）：一樣照本機轉
+        settings.Set(AppSettings.TranscriptionEngineKey, "server");
+        Assert.False(runner.UsesEnterprise);
+        // 換了一個 EnterpriseServer（等於 app 重開）：從設定讀回來
+        Assert.False(Server().Transcribes);
+    }
+
+    [Fact]
+    public async Task SigningInWhereTranscriptionIsOffFixesStaleServerSetting()
+    {
+        // 從有提供轉錄的公司換到關掉的公司（加入連結換一台、重新登入）：設定還是 server 時改回之前的本機引擎（R50.9），不會卡在 server
+        settings.Set(AppSettings.TranscriptionEngineKey, "server");
+        settings.Set(ServerUse.LocalEngineKey, "qwen");
+        fake.TranscriptionEnabled = false;
+        var server = await SignedIn();
+        ServerUse.AfterSignIn(settings, server);
+        Assert.False(server.Transcribes);
+        Assert.Equal("qwen", settings.TranscriptionEngine);
+        Assert.False(ServerUse.UsesServerTranscription(settings));
+    }
+
+    [Fact]
+    public async Task UploadedJobStillCollectsFromServerAfterCompanyTurnsTranscriptionOff()
+    {
+        // 已經送到伺服器、還沒拿到結果的工作（有 RemoteId）：公司後來關掉伺服器轉錄也照樣去伺服器拿，伺服器的訊息照 R50.5 顯示（R50.9）
+        var server = await SignedIn();
+        ServerUse.SetTranscription(settings, true);
+        var paths = new ShiyinPaths(home.Path);
+        paths.EnsureDirectories();
+        var runner = new JobRunner(new AppDatabase(paths.Database, paths.Backups), settings, paths,
+            new ModelStore(paths.Models, http, new Dictionary<ModelStore.Model, ModelStore.ModelInfo>()),
+            new LLMClient(new MemoryKeys(), new NoTools(), new ProcessRunner(), http), new WavDecoder(), new NoEngines(), new NoCompressor(), NoPower.Instance)
+            { Enterprise = server };
+        var job = new Job { Id = 7, Kind = JobKind.Transcribe };
+        fake.TranscriptionEnabled = false;
+        await server.RefreshInfo();
+        Assert.False(runner.UsesEnterprise);
+        Assert.True(runner.TranscribesOnServer(job, new TranscribePayload(null, "job1")));
+        // 還沒送出去的照本機轉
+        Assert.False(runner.TranscribesOnServer(job, new TranscribePayload(null)));
+        // 登出了：沒辦法去拿，照本機轉
+        await server.SignOut();
+        Assert.False(runner.TranscribesOnServer(job, new TranscribePayload(null, "job1")));
+    }
+
+    [Fact]
+    public async Task UploadedJobFollowsOwnChoiceWhileCompanyStillTranscribes()
+    {
+        // 公司照樣提供轉錄、使用者自己改成這台電腦：已經送出去的也照本機轉（同改之前）
+        var server = await SignedIn();
+        ServerUse.SetTranscription(settings, false);
+        var paths = new ShiyinPaths(home.Path);
+        paths.EnsureDirectories();
+        var runner = new JobRunner(new AppDatabase(paths.Database, paths.Backups), settings, paths,
+            new ModelStore(paths.Models, http, new Dictionary<ModelStore.Model, ModelStore.ModelInfo>()),
+            new LLMClient(new MemoryKeys(), new NoTools(), new ProcessRunner(), http), new WavDecoder(), new NoEngines(), new NoCompressor(), NoPower.Instance)
+            { Enterprise = server };
+        Assert.True(server.Transcribes);
+        Assert.False(runner.TranscribesOnServer(new Job { Id = 8, Kind = JobKind.Transcribe }, new TranscribePayload(null, "job1")));
+    }
+
+    [Fact]
+    public async Task CollectOnlyDoesNotUploadAgainWhenServerJobIsGone()
+    {
+        // 只去拿（R50.9）：伺服器上那份不見了（not_found）就改在這台電腦轉，不重新建立、不重新上傳
+        var server = await SignedIn();
+        var (wav, bytes, sha) = Wav(2);
+        var transcriber = new ServerTranscriber(server) { CollectOnly = true };
+        await Assert.ThrowsAsync<ServerTranscriber.SwitchToLocalException>(() =>
+            transcriber.Transcribe(wav, bytes, sha, new TranscriptionOptions(), "gone", CancellationToken.None));
+        Assert.Equal(0, fake.CreateCount);
     }
 
     [Fact]

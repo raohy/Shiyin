@@ -51,6 +51,9 @@ struct Meeting: SnakeCaseRecord, Identifiable, Hashable {
     var speakerHintDismissed: Bool = false
     // v12（design §72）：文件夹已经决定了（自动放过、自己移过、建议按了不用）。定期会议的 series_id 字段留着不用（D177）
     var folderDecided: Bool = false
+    // v21（design §99.3）：导入的分享是谁分享的（显示用）、哪一个分享（再导入时找之前那份）；不是分享来的是 nil
+    var sharedFrom: String?
+    var sharedId: String?
 
     var meetingLanguage: MeetingLanguage { MeetingLanguage(rawValue: language) ?? .zh }
 
@@ -127,6 +130,28 @@ struct SpeakerName: SnakeCaseRecord, Hashable {
     var suggestedName: String?
     var suggestionReason: String?
     var suggestionTime: String?
+    // v23（design §104.1）：false 是用户说不要用这场这位说话者的声音认人（R130.2）
+    var learnVoice: Bool = true
+}
+
+extension SpeakerName {
+    /// v23 以前存的编辑快照（EditSnapshot，§81.3）没有 learnVoice：没有这个键当成 true，旧的快照照样还原得了（design §104.1）。
+    /// 其他字段照自动产生的规则（写在 extension 里，逐栏的初始化照旧能用）
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        meetingId = try c.decode(Int64.self, forKey: .meetingId)
+        idx = try c.decode(Int.self, forKey: .idx)
+        name = try c.decode(String.self, forKey: .name)
+        nameSource = try c.decode(String.self, forKey: .nameSource)
+        personId = try c.decodeIfPresent(Int64.self, forKey: .personId)
+        embedding = try c.decodeIfPresent(Data.self, forKey: .embedding)
+        speechSeconds = try c.decode(Double.self, forKey: .speechSeconds)
+        audioSource = try c.decode(String.self, forKey: .audioSource)
+        suggestedName = try c.decodeIfPresent(String.self, forKey: .suggestedName)
+        suggestionReason = try c.decodeIfPresent(String.self, forKey: .suggestionReason)
+        suggestionTime = try c.decodeIfPresent(String.self, forKey: .suggestionTime)
+        learnVoice = try c.decodeIfPresent(Bool.self, forKey: .learnVoice) ?? true
+    }
 }
 
 /// 录音中按 ⌘B 标的重点（R2.4）
@@ -254,6 +279,8 @@ struct Job: SnakeCaseRecord, Identifiable, Hashable {
     var crashes = 0
     /// 失败的种类（Error.logSummary，design §21.9）
     var errorKind: String?
+    /// 排队的顺序（migration v19、design §96.1）：大的先拿，一样的照 id；平常是 0
+    var priority = 0
 
     mutating func didInsert(_ inserted: InsertionSuccess) { id = inserted.rowID }
 }
@@ -277,7 +304,17 @@ struct GlossaryTerm: SnakeCaseRecord, Identifiable, Hashable {
     mutating func didInsert(_ inserted: InsertionSuccess) { id = inserted.rowID }
 }
 
-/// 会议的参考文档的种类（design §39.2）：PDF、幻灯片有页码
+/// 词汇表的群组（design §100.1、R126）：像标签，一个词可以在好几组
+struct GlossaryGroup: SnakeCaseRecord, Identifiable, Hashable {
+    static let databaseTableName = "glossary_groups"
+    var id: Int64?
+    var name: String
+    var createdAt: String = Clock.now()
+
+    mutating func didInsert(_ inserted: InsertionSuccess) { id = inserted.rowID }
+}
+
+/// 会议的参考文件的种类（design §39.2）：PDF、幻灯片有页码
 enum DocumentKind: String, Codable, CaseIterable {
     case pdf, docx, pptx, text, image
 

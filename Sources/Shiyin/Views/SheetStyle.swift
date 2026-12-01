@@ -65,6 +65,27 @@ struct SheetTextField: View {
     }
 }
 
+/// 小一号的输入框（账号的网址、链接的密码）：做法同 SheetTextField（plain＋外框），提示字才是灰的；secure 是密码
+struct SheetCompactField: View {
+    let placeholder: String
+    @Binding var text: String
+    var secure = false
+    var onSubmit: () -> Void = {}
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        Group {
+            if secure { SecureField(placeholder, text: $text) } else { TextField(placeholder, text: $text) }
+        }
+        .textFieldStyle(.plain)
+        .font(.system(size: 13))
+        .focused($focused)
+        .focusEffectDisabled()
+        .onSubmit(onSubmit)
+        .sheetFieldBox(focused: focused, compact: true)
+    }
+}
+
 /// 就地编辑、页面里的输入框（逐字稿改句子、待确认的回答、提问）用同一种框：`.textFieldStyle(.sheet)`；
 /// compact 是放在清单里、小一号的
 struct SheetFieldStyle: TextFieldStyle {

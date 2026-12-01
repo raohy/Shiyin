@@ -119,9 +119,10 @@ extension AppDatabase {
         return result
     }
 
-    /// 说话者被取名（手动、套用建议）之后：连到同名的人（没有就创建），把这场会议的声纹存起来（design §21.4）。
-    /// 名字是默认的「说话者 N」时，取消链接、删掉这场会议这位说话者存过的声纹
-    func learnVoiceprint(_ meetingId: Int64, idx: Int, name: String, source: String = "manual") throws {
+    /// 说话者被取名（手动、套用建议）之后：连到同名的人（没有就建立），把这场会议的声纹存起来（design §21.4）。
+    /// 名字是默认的「说话者 N」时，取消链接、删掉这场会议这位说话者存过的声纹。
+    /// learn 是 false（R130.2、design §104.2）：照样连到那个人，但不存声纹、记成不学
+    func learnVoiceprint(_ meetingId: Int64, idx: Int, name: String, source: String = "manual", learn: Bool = true) throws {
         try pool.write { db in
             // 这位说话者之前存过的声纹（例如改正自动带入的名字）先删掉
             try db.execute(sql: "DELETE FROM voiceprints WHERE meeting_id = ? AND speaker_idx = ?", arguments: [meetingId, idx])
@@ -137,24 +138,40 @@ extension AppDatabase {
                 person = created
             }
             guard let personId = person?.id else { return }
-            try db.execute(sql: "UPDATE speakers SET person_id = ?, name_source = ? WHERE meeting_id = ? AND idx = ?",
-                           arguments: [personId, source, meetingId, idx])
-            guard let speaker = try SpeakerName.filter(Column("meeting_id") == meetingId && Column("idx") == idx).fetchOne(db),
-                  let embedding = speaker.embedding, speaker.speechSeconds >= Self.voiceprintMinimumSeconds else { return }
-            let vector = Voiceprint.vector(embedding)
-            let existing = try Row.fetchAll(db, sql: "SELECT embedding FROM voiceprints WHERE person_id = ?", arguments: [personId])
-                .map { Voiceprint.vector($0["embedding"] as Data) }
-            // 跟已有的某份几乎一样就不重复存
-            guard !existing.contains(where: { Voiceprint.similarity(vector, $0) > 0.95 }) else { return }
-            try db.execute(sql: """
-                INSERT INTO voiceprints (person_id, embedding, audio_source, meeting_id, speaker_idx, created_at) VALUES (?, ?, ?, ?, ?, ?)
-                """, arguments: [personId, embedding, speaker.audioSource, meetingId, idx, Clock.now()])
-            // 录的「我的声音」不算在上限里、不删（design §56.1）
-            try db.execute(sql: """
-                DELETE FROM voiceprints WHERE person_id = ? AND audio_source <> 'enroll' AND id NOT IN
-                  (SELECT id FROM voiceprints WHERE person_id = ? AND audio_source <> 'enroll' ORDER BY id DESC LIMIT ?)
-                """, arguments: [personId, personId, Self.voiceprintsPerPerson])
+            try db.execute(sql: "UPDATE speakers SET person_id = ?, name_source = ?, learn_voice = ? WHERE meeting_id = ? AND idx = ?",
+                           arguments: [personId, source, learn, meetingId, idx])
+            if learn { try Self.storeVoiceprint(db, meetingId: meetingId, idx: idx, personId: personId) }
         }
+    }
+
+    /// 人物页的「用这场的声音认他」「不要用这场的声音认他」（design §104.2、R130.4）：这场连到这个人的说话者（通常一位）
+    func setMeetingVoice(personId: Int64, meetingId: Int64, on: Bool) throws {
+        try pool.write { db in
+            let idxs = try Int.fetchAll(db, sql: "SELECT idx FROM speakers WHERE meeting_id = ? AND person_id = ?", arguments: [meetingId, personId])
+            for idx in idxs {
+                try db.execute(sql: "DELETE FROM voiceprints WHERE meeting_id = ? AND speaker_idx = ?", arguments: [meetingId, idx])
+                try db.execute(sql: "UPDATE speakers SET learn_voice = ? WHERE meeting_id = ? AND idx = ?", arguments: [on, meetingId, idx])
+                if on { try Self.storeVoiceprint(db, meetingId: meetingId, idx: idx, personId: personId) }
+            }
+        }
+    }
+
+    /// 把这场这位说话者的声纹存给这个人：说话够长、有声纹才存；跟他已有的某份几乎一样就不重复存；每人最多 30 份（design §21.4）
+    private static func storeVoiceprint(_ db: Database, meetingId: Int64, idx: Int, personId: Int64) throws {
+        guard let speaker = try SpeakerName.filter(Column("meeting_id") == meetingId && Column("idx") == idx).fetchOne(db),
+              let embedding = speaker.embedding, speaker.speechSeconds >= voiceprintMinimumSeconds else { return }
+        let vector = Voiceprint.vector(embedding)
+        let existing = try Row.fetchAll(db, sql: "SELECT embedding FROM voiceprints WHERE person_id = ?", arguments: [personId])
+            .map { Voiceprint.vector($0["embedding"] as Data) }
+        guard !existing.contains(where: { Voiceprint.similarity(vector, $0) > 0.95 }) else { return }
+        try db.execute(sql: """
+            INSERT INTO voiceprints (person_id, embedding, audio_source, meeting_id, speaker_idx, created_at) VALUES (?, ?, ?, ?, ?, ?)
+            """, arguments: [personId, embedding, speaker.audioSource, meetingId, idx, Clock.now()])
+        // 录的「我的声音」不算在上限里、不删（design §56.1）
+        try db.execute(sql: """
+            DELETE FROM voiceprints WHERE person_id = ? AND audio_source <> 'enroll' AND id NOT IN
+              (SELECT id FROM voiceprints WHERE person_id = ? AND audio_source <> 'enroll' ORDER BY id DESC LIMIT ?)
+            """, arguments: [personId, personId, voiceprintsPerPerson])
     }
 
     /// 这场会议说话者识别至少分出几个人（design §23.2），nil 自动判断
@@ -340,4 +357,12 @@ extension AppDatabase {
     func peopleNames() throws -> [String] {
         try pool.read { db in try String.fetchAll(db, sql: "SELECT name FROM people ORDER BY name COLLATE NOCASE") }
     }
+}
+
+/// 一位说话者的声音能不能、要不要拿来认人（design §104.3、R130.1）
+struct SpeakerVoiceState: Hashable {
+    /// 说话够长、有声纹
+    var learnable: Bool
+    /// 用户没说不要（speakers.learn_voice）
+    var learn: Bool
 }

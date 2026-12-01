@@ -2,7 +2,7 @@ import Foundation
 
 /// 整理工具还没准备好的原因（R45.1、design §34.1、D112）。判断不送请求、不花额度、不读钥匙串的内容
 enum SummarizerProblem: Equatable {
-    /// 没选过、也没有 claude、codex（R35）
+    /// 没选过、也没有 claude、codex、agy（R35、R121.3）
     case notChosen
     /// 用户选了「不整理」
     case off
@@ -36,7 +36,7 @@ enum SummarizerProblem: Equatable {
             }
         case .missingKey(let provider): return String(localized: "还没有填 \(provider.shortLabel) 的 API key，请到设置 → 整理工具填写")
         case .incomplete: return String(localized: "还没有填 OpenAI 兼容 API 的网址或模型，请到设置 → 整理工具填写")
-        case .enterpriseSignedOut: return String(localized: "公司的服务器还没登录或登录已失效，请到设置 → 企业服务器登录")
+        case .enterpriseSignedOut: return EnterpriseServer.named(String(localized: "公司的服务器还没登录或登录已失效，请到设置 → 账号登录"), cloud: String(localized: "拾音云端还没登录或登录已失效，请到设置 → 账号登录"))
         case .enterpriseNoModels: return String(localized: "公司的服务器还没有提供整理用的模型，请通知管理者")
         case .paused(_, let detail): return detail
         }
@@ -90,7 +90,7 @@ extension AppSettings {
     @MainActor static var summarizerReady: Bool { summarizerProblem == nil }
 }
 
-/// claude、codex 登录状态的缓存（§34.1）。只有明确查到「没有登录」才算没准备好；还没查或看不出来是 nil
+/// claude、codex、agy 登录状态的缓存（§34.1）。只有明确查到「没有登录」才算没准备好；还没查或看不出来是 nil
 @MainActor
 enum CLILoginCache {
     private static var values: [LLMProvider: Bool] = [:]

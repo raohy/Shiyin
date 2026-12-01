@@ -33,6 +33,16 @@ enum ScreenExport {
         }
     }
 
+    /// 取消导出时收掉 writeFolder 写的图片（R120、design §94）：只删这次的文件名，文件夹空了才删文件夹
+    static func removeFolder(_ screens: [MeetingDocument], next url: URL, language: MeetingLanguage) {
+        guard !screens.isEmpty else { return }
+        let folder = url.deletingLastPathComponent().appendingPathComponent(folderName(for: url, language: language), isDirectory: true)
+        for name in fileNames(screens) { try? FileManager.default.removeItem(at: folder.appendingPathComponent(name)) }
+        if (try? FileManager.default.contentsOfDirectory(atPath: folder.path))?.isEmpty == true {
+            try? FileManager.default.removeItem(at: folder)
+        }
+    }
+
     /// HTML 里图片的位置标记（一段只有这个字的段落）：简繁转换做完才换成图片，不让几 MB 的图片资料经过转换
     static func marker(_ index: Int) -> String { String(format: "SHIYINSCREEN%04d", index + 1) }
 

@@ -8,11 +8,16 @@
 
 import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
+import { stripTypeScriptTypes } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { loadAllReleases, loadStars } from './src/releases.mjs';
-import { ROUTES, homePage, changelogPage, notFoundPage, guidePage, guidesIndexPage, guidePath, guideLangs, guidesLangs, windowsPage } from './src/pages.mjs';
+import { ROUTES, homePage, changelogPage, notFoundPage, guidePage, guidesIndexPage, guidePath, guideLangs, guidesLangs, windowsPage, enterprisePage, docPage, topicPage, setSite, legalPage, pricingPage } from './src/pages.mjs';
+import { pricingUpdated } from './src/pricing.mjs';
+import { legalUpdated } from './src/legal.mjs';
+import { DOCS, DOC_LANGS, TOPICS, docPath, pagePath, pageContent } from './src/docs.mjs';
+import { enterpriseUpdated } from './src/enterprise.mjs';
 import { GUIDES } from './src/guides.mjs';
 import { content, LANGS } from './src/content.mjs';
 import { llmsTxt, INDEXNOW_KEY } from './src/seo.mjs';
@@ -22,8 +27,12 @@ const repo = path.resolve(here, '..');
 const { values: args } = parseArgs({ options: { releases: { type: 'string' }, repo: { type: 'string' }, out: { type: 'string' } } });
 const out = path.resolve(args.out ?? path.join(here, 'dist'));
 const site = (process.env.SITE_URL || 'https://shiyin.weibuilds.com').replace(/\/+$/, '');
-// Windows 版的截圖（docs/website.md §16.1）在 windows/ 底下
-const SHOTS = ['', 'en/', 'windows/', 'en/windows/'].flatMap((dir) => ['summary', 'recording', 'transcript', 'mindmap', 'organize'].map((name) => `docs/images/${dir}${name}.png`));
+// Windows 版的截圖（docs/website.md §16.1）在 windows/ 底下；Mac 的淺色、深色各一張（<name>-dark.png，§16.5）
+const NAMES = ['summary', 'recording', 'transcript', 'mindmap', 'organize'];
+const SHOTS = [
+  ...['', 'en/'].flatMap((dir) => NAMES.flatMap((name) => [`docs/images/${dir}${name}.png`, `docs/images/${dir}${name}-dark.png`])),
+  ...['windows/', 'en/windows/'].flatMap((dir) => NAMES.map((name) => `docs/images/${dir}${name}.png`)),
+];
 
 try {
   const { mac: releases, windows } = await loadAllReleases({ file: args.releases });
@@ -52,6 +61,10 @@ try {
   const platformJs = await readFile(path.join(here, 'src/platform.js'));
   await writeFile(path.join(out, 'platform.js'), platformJs);
   const platform = `/platform.js?v=${createHash('sha256').update(platformJs).digest('hex').slice(0, 10)}`;
+  // 動畫（docs/website.md §4.7）：TypeScript 只拿掉型別就是瀏覽器跑得動的 JavaScript，不用裝 TypeScript
+  const motionJs = stripTypeScriptTypes(await readFile(path.join(here, 'src/motion.ts'), 'utf8'));
+  await writeFile(path.join(out, 'motion.js'), motionJs);
+  const motion = `/motion.js?v=${createHash('sha256').update(motionJs).digest('hex').slice(0, 10)}`;
 
   // 介紹影片的雜湊（docs/website.md §15）：網址加 ?v=，換影片後瀏覽器不會用快取裡的舊檔
   const videos = {};
@@ -59,19 +72,43 @@ try {
     const file = path.join(here, `public/videos/shiyin-promo-${lang}.mp4`);
     videos[lang] = createHash('sha256').update(await readFile(file)).digest('hex').slice(0, 10);
   }
-  const page = { site, css, releases, windows: windows[0] ?? null, stats, videos };
+  // 功能段落的小動畫（docs/website.md §4.10）：樣式只寫進首頁、Windows 頁
+  const scenesCss = await readFile(path.join(here, 'src/scenes.css'), 'utf8');
+  // 使用情境（首頁）、方案頁的樣式（docs/website.md §4.12）
+  const usecasesCss = await readFile(path.join(here, 'src/usecases.css'), 'utf8');
+  const pricingCss = await readFile(path.join(here, 'src/pricing.css'), 'utf8');
+  const page = { site, css, scenesCss, usecasesCss, pricingCss, releases, windows: windows[0] ?? null, stats, videos, motion };
+  // 每一頁都有的：動畫和公告列的 script、頂部公告列的最新版（docs/website.md §4.12）
+  setSite({ motion, latest: releases[0] });
   for (const lang of LANGS) {
     await write(ROUTES.home(lang) + 'index.html', homePage({ lang, ...page, demo, platform }));
     // Windows 版的頁面（docs/website.md §16）：有 Windows 版的 release 才產生
-    if (page.windows) await write(ROUTES.windows(lang) + 'index.html', windowsPage({ lang, ...page }));
+    if (page.windows) await write(ROUTES.windows(lang) + 'index.html', windowsPage({ lang, ...page, platform }));
     await write(ROUTES.changelog(lang) + 'index.html', changelogPage({ lang, ...page }));
+    // 企業版（docs/website.md §18）
+    await write(ROUTES.enterprise(lang) + 'index.html', enterprisePage({ lang, ...page }));
+    await write(ROUTES.pricing(lang) + 'index.html', pricingPage({ lang, ...page }));
+    // 隱私權政策、使用條款（docs/website.md §4.12）
+    for (const kind of ['privacy', 'terms']) await write(ROUTES[kind](lang) + 'index.html', legalPage({ lang, ...page, kind }));
     await write(ROUTES.home(lang) + '404.html', notFoundPage({ lang, ...page }));
   }
-  // 指南（docs/website.md §14.2）
+  // 指南（docs/website.md §14.2、§19）：教學文章、主題的總覽、小頁、指南的首頁都用說明文件的版面；樣式另外一份，搜尋是另一個小 script
+  const searchJs = stripTypeScriptTypes(await readFile(path.join(here, 'src/docs-search.ts'), 'utf8'));
+  await writeFile(path.join(out, 'docs-search.js'), searchJs);
+  const docs = {
+    css: await readFile(path.join(here, 'src/docs.css'), 'utf8'),
+    script: `/docs-search.js?v=${createHash('sha256').update(searchJs).digest('hex').slice(0, 10)}`,
+  };
   for (const guide of GUIDES) {
-    for (const lang of guideLangs(guide)) await write(guidePath(lang, guide.slug) + 'index.html', guidePage({ lang, ...page, guide }));
+    for (const lang of guideLangs(guide)) await write(guidePath(lang, guide.slug) + 'index.html', guidePage({ lang, ...page, guide, docs }));
   }
-  for (const lang of guidesLangs()) await write(ROUTES.guides(lang) + 'index.html', guidesIndexPage({ lang, ...page }));
+  for (const topic of TOPICS) {
+    for (const lang of DOC_LANGS) {
+      await write(docPath(lang, topic.id) + 'index.html', topicPage({ lang, ...page, topic, docs }));
+      for (const p of topic.pages) await write(pagePath(lang, topic.id, p.slug) + 'index.html', docPage({ lang, ...page, topic, page: p, docs }));
+    }
+  }
+  for (const lang of guidesLangs()) await write(ROUTES.guides(lang) + 'index.html', guidesIndexPage({ lang, ...page, docs }));
 
   // /download 永遠轉到最新版的 DMG，給 README、社群貼文用
   const dmg = releases[0].dmg.url;
@@ -81,7 +118,12 @@ try {
     + (win ? `${content[lang].prefix}/download/windows ${win.x64.url} 302\n${content[lang].prefix}/download/windows-arm64 ${win.arm64.url} 302\n` : '')).join(''));
   await write('/robots.txt', `User-agent: *\nAllow: /\n\nSitemap: ${site}/sitemap.xml\n`);
   await write('/sitemap.xml', sitemap(releases[0].date, win?.date));
-  await write('/llms.txt', llmsTxt({ site, latest: releases[0], windows: win ?? null, guides: GUIDES }));
+  // llms.txt 的說明文件：英文的主題總覽和小頁
+  const docLinks = TOPICS.flatMap((t) => [
+    { name: t.en.name, path: docPath('en', t.id), description: t.en.lead },
+    ...t.pages.map((p) => { const c = pageContent('en', t, p); return { name: `${t.en.name}: ${c.h1}`, path: pagePath('en', t.id, p.slug), description: c.desc }; }),
+  ]);
+  await write('/llms.txt', llmsTxt({ site, latest: releases[0], windows: win ?? null, guides: GUIDES, docs: docLinks }));
   await write(`/${INDEXNOW_KEY}.txt`, INDEXNOW_KEY);
 
   console.log(`網站已產生：${path.relative(process.cwd(), out) || '.'}`);
@@ -131,7 +173,16 @@ ${langs.map((l) => `    <xhtml:link rel="alternate" hreflang="${content[l].lang}
     ...entries(all('home'), updated.slice(0, 10)),
     ...entries(all('changelog'), updated.slice(0, 10)),
     ...(windowsUpdated ? entries(all('windows'), windowsUpdated.slice(0, 10)) : []),
-    ...(GUIDES.length ? entries(all('guides', guidesLangs()), GUIDES.map((g) => g.updated).sort().at(-1)) : []),
+    ...entries(all('enterprise'), enterpriseUpdated),
+    ...entries(all('pricing'), pricingUpdated),
+    ...entries(all('privacy'), legalUpdated),
+    ...entries(all('terms'), legalUpdated),
+    ...(GUIDES.length ? entries(all('guides', guidesLangs()), [...GUIDES, ...DOCS].map((g) => g.updated).sort().at(-1)) : []),
+    // 指南的主題總覽、小頁（§19）：中文、英文
+    ...TOPICS.flatMap((t) => [
+      ...entries(Object.fromEntries(DOC_LANGS.map((l) => [l, docPath(l, t.id)])), t.pages.map((p) => pageContent('en', t, p).updated).sort().at(-1)),
+      ...t.pages.flatMap((p) => entries(Object.fromEntries(DOC_LANGS.map((l) => [l, pagePath(l, t.id, p.slug)])), pageContent('en', t, p).updated)),
+    ]),
     ...GUIDES.flatMap((g) => entries(Object.fromEntries(guideLangs(g).map((l) => [l, guidePath(l, g.slug)])), g.updated)),
   ];
   return `<?xml version="1.0" encoding="UTF-8"?>

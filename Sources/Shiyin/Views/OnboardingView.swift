@@ -33,8 +33,21 @@ struct OnboardingView: View {
     /// startStep：DEBUG 的 preview 命令直接打开某一步（design §19.5）
     init(startStep: Int = 0) { _step = State(initialValue: startStep) }
 
-    /// 三步（R44.6、design §33.4、D111）：权限（开头是原本欢迎页的三句话）、整理工具（先问平常用哪个 AI）、开始（模型在背景下载）
-    private let titles = [String(localized: "欢迎使用拾音"), String(localized: "整理工具"), String(localized: "准备好了")]
+    /// 三步（R44.6、design §33.4、D111）：权限（开头是原本欢迎页的三句话）、整理工具（先问平常用哪个 AI）、开始（模型在背景下载）；
+    /// 整理工具前一步「账号」（R136.3、R136.8、design §109.3）：拾音云端还没开放时也有，云端那一格禁用
+    private enum Page { case welcome, account, providers, done }
+    private let pages: [Page] = [.welcome, .account, .providers, .done]
+    private var titles: [String] {
+        pages.map {
+            switch $0 {
+            case .welcome: String(localized: "欢迎使用拾音")
+            case .account: String(localized: "账号")
+            case .providers: String(localized: "整理工具")
+            case .done: String(localized: "准备好了")
+            }
+        }
+    }
+    @State private var signIn = AccountSignIn()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -47,10 +60,11 @@ struct OnboardingView: View {
             Text(titles[step]).font(.songti(28))
                 .padding(.bottom, 12)
             Group {
-                switch step {
-                case 0: permissions
-                case 1: providers
-                default: done
+                switch pages[min(step, pages.count - 1)] {
+                case .welcome: permissions
+                case .account: account
+                case .providers: providers
+                case .done: done
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -88,6 +102,14 @@ struct OnboardingView: View {
         }
     }
 
+    /// 账号（R136.3）：拾音云端、公司的服务器、只用这台电脑三个一样大
+    private var account: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("要不要登录？之后可以在「设置 → 账号」改。").foregroundStyle(.secondary)
+            AccountChooser(mode: .onboarding, signIn: signIn) { step += 1 }
+        }
+    }
+
     private var permissions: some View {
         VStack(alignment: .leading, spacing: 18) {
             // 原欢迎页的重点，三行（R44.6）
@@ -121,7 +143,7 @@ struct OnboardingView: View {
             }
             // 「录制系统音频」不放按钮（画面查看 O-2）：macOS 的清单要等拾音第一次录电脑声音之后才会出现拾音
             HStack(alignment: .top, spacing: 14) {
-                Image(systemName: "speaker.wave.2").font(.title2).foregroundStyle(Color.celadon).frame(width: 30)
+                Image(systemName: "speaker.wave.2").font(.title2).foregroundStyle(.secondary).frame(width: 30)
                 VStack(alignment: .leading, spacing: 4) {
                     Text("录制系统音频").font(.headline)
                     Text("录在线会议对方的声音用。第一次选「麦克风＋电脑声音」录音时 macOS 会询问，按允许就好。")
@@ -134,7 +156,7 @@ struct OnboardingView: View {
     private func permissionRow(icon: String, title: String, detail: String, status: String?,
                                buttonTitle: String = String(localized: "允许"), action: @escaping () -> Void) -> some View {
         HStack(alignment: .top, spacing: 14) {
-            Image(systemName: icon).font(.title2).foregroundStyle(Color.celadon).frame(width: 30)
+            Image(systemName: icon).font(.title2).foregroundStyle(.secondary).frame(width: 30)
             VStack(alignment: .leading, spacing: 4) {
                 Text(title).font(.headline)
                 Text(detail).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
@@ -160,15 +182,12 @@ struct OnboardingView: View {
         let shown = pending ?? shownProvider(in: list)
         return VStack(alignment: .leading, spacing: 14) {
             Text("会议记录要用哪个 AI 整理？之后可以在设置里更改。").foregroundStyle(.secondary)
-            Picker("你平常用哪个 AI？", selection: Binding(get: { usualValue }, set: { pick($0, claude: claude, codex: codex, agy: agy) })) {
-                Text("Claude").tag("claude")
-                Text("ChatGPT").tag("chatgpt")
-                Text("Gemini").tag("gemini")
-                Text("其他").tag("other")
-                Text("先不用").tag("none")
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
+            // 登录了拾音云端、云端有提供整理：排第一个（R136.6）
+            QuietSegmentedPicker(name: String(localized: "你平常用哪个 AI？"),
+                                 options: (cloudLLM ? [("cloud", String(localized: "拾音云端"))] : [])
+                                    + [("claude", "Claude"), ("chatgpt", "ChatGPT"), ("gemini", "Gemini"),
+                                       ("other", String(localized: "其他")), ("none", String(localized: "先不用"))],
+                                 selection: Binding(get: { usualValue }, set: { pick($0, claude: claude, codex: codex, agy: agy) }))
             // 只有 Claude 桌面版：说明怎么装 Claude Code（R56.2）
             if usualValue == "claude" && claude == nil && DesktopApps.hasClaude {
                 ClaudeCodeInstallHint {
@@ -246,7 +265,11 @@ struct OnboardingView: View {
     private struct ProviderOption { var provider: LLMProvider; var title: String; var cost: String }
 
     /// 还没选第一段时：照目前的整理工具推回去（有 claude CLI 就是 Claude…），没有就「先不用」
+    /// 登录了拾音云端、云端有提供整理
+    private var cloudLLM: Bool { EnterpriseServer.shared.kind == .cloud && EnterpriseServer.shared.account?.llm == true }
+
     private func guessedUsual(claude: URL?, codex: URL?, agy: URL?) -> String {
+        if cloudLLM && (storedProvider.isEmpty || storedProvider == LLMProvider.enterprise.rawValue) { return "cloud" }
         switch LLMProvider(rawValue: storedProvider) ?? (claude != nil ? .claude : codex != nil ? .codex : agy != nil ? .agy : .none) {
         case .claude, .anthropic: return "claude"
         case .codex, .openai: return "chatgpt"
@@ -335,6 +358,8 @@ struct OnboardingView: View {
         let subscription = String(localized: "用你的订阅，不另外收费")
         let api = String(localized: "要 API key，依用量计费，一小时的会议通常不到人民币 3 元（2026-10 估）")
         switch usual {
+        case "cloud":
+            return [.init(provider: .enterprise, title: String(localized: "拾音云端"), cost: String(localized: "不用自己的 API key，扣方案的整理次数"))]
         case "claude":
             var list: [ProviderOption] = []
             if claude != nil { list.append(.init(provider: .claude, title: String(localized: "Claude Code（这台 Mac 已经装了 claude CLI）"), cost: subscription)) }
@@ -351,13 +376,17 @@ struct OnboardingView: View {
             list.append(.init(provider: .openai, title: String(localized: "OpenAI API"), cost: api))
             return list
         case "gemini":
+            // 装了 agy 就排在 Gemini API 前面（R121.2）
             var list: [ProviderOption] = []
-            if agy != nil { list.append(.init(provider: .agy, title: String(localized: "Antigravity（这台 Mac 已经装了 agy CLI）"), cost: subscription)) }
+            if agy != nil {
+                list.append(.init(provider: .agy, title: String(localized: "Antigravity（这台 Mac 已经装了 agy CLI）"),
+                                  cost: String(localized: "用你的 Google 账号，不另外收费（每周有用量额度）")))
+            }
             list.append(.init(provider: .gemini, title: String(localized: "Gemini API"), cost: api))
             return list
         case "other":
             // 登录了企业服务器、服务器有提供整理：排第一个（R51.1）
-            let enterprise: [ProviderOption] = EnterpriseServer.shared.account?.llm == true
+            let enterprise: [ProviderOption] = EnterpriseServer.shared.kind == .company && EnterpriseServer.shared.account?.llm == true
                 ? [.init(provider: .enterprise, title: String(localized: "企业服务器（\(EnterpriseServer.shared.account?.serverName ?? "")）"),
                          cost: String(localized: "公司提供，不用自己的 key"))] : []
             return enterprise + [.init(provider: .openaiCompatible, title: String(localized: "OpenAI 兼容 API"), cost: String(localized: "Groq、OpenRouter、Ollama、LM Studio；网址和 key 到设置填"))]
@@ -372,7 +401,8 @@ struct OnboardingView: View {
                 .fixedSize(horizontal: false, vertical: true)
             // 模型在背景下载的状态，一行（R44.6）
             if AppSettings.usesEnterpriseTranscription {
-                Label("正式转录用企业服务器（\(EnterpriseServer.shared.account?.serverName ?? "")），这台 Mac 不用下载转录模型。", systemImage: "checkmark.circle.fill")
+                Label(EnterpriseServer.named(String(localized: "正式转录用企业服务器（\(EnterpriseServer.shared.account?.serverName ?? "")），这台 Mac 不用下载转录模型。"),
+                                             cloud: String(localized: "正式转录用拾音云端，这台 Mac 不用下载转录模型。")), systemImage: "checkmark.circle.fill")
                     .foregroundStyle(Color.celadon).fixedSize(horizontal: false, vertical: true)
             } else if !AppSettings.useSystemTranscriber {
                 let state = model.models.combinedState(primaryModel)
@@ -393,6 +423,8 @@ struct OnboardingView: View {
 
     private func finish() {
         hasCompletedOnboarding = true
+        // 引导里已经有账号那一步：之后不用再跳旧用户的弹窗（R136.4；云端开放后没看过的再跳一次，R136.8）
+        AppModel.markAccountPrompt()
         hasSeenGuide = true
         model.refreshEnvironment()
         openWindow(id: "guide")

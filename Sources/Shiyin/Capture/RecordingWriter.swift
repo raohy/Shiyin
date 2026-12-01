@@ -26,6 +26,11 @@ final class RecordingWriter: @unchecked Sendable {
     private var frameEnergy: [Float]
     private var frameSamples: [Int]
     private var recent: [[Float]]
+    #if DEBUG
+    /// 验证用：各声道收到的采样数（含暂停），state 的 recorder.capture 拿来算实际的采样速度（design §50.4）
+    private var received: [Int]
+    var debugReceived: [Int] { lock.withLock { received } }
+    #endif
 
     init(url: URL, channels: Int) throws {
         self.url = url
@@ -38,6 +43,9 @@ final class RecordingWriter: @unchecked Sendable {
         frameEnergy = Array(repeating: 0, count: channels)
         frameSamples = Array(repeating: 0, count: channels)
         recent = Array(repeating: [], count: channels)
+        #if DEBUG
+        received = Array(repeating: 0, count: channels)
+        #endif
         lastReceived = Array(repeating: ProcessInfo.processInfo.systemUptime, count: channels)
         file = try AVAudioFile(forWriting: url, settings: [
             AVFormatIDKey: kAudioFormatLinearPCM,
@@ -66,6 +74,9 @@ final class RecordingWriter: @unchecked Sendable {
         let rms = (sum / Float(samples.count)).squareRoot()
         let now = ProcessInfo.processInfo.systemUptime
         lock.withLock {
+            #if DEBUG
+            received[channel] += samples.count
+            #endif
             lastReceived[channel] = now
             // 暂停麦克风：照样收（看门狗用），写进去的是同样长度的 0，音量、无声的秒数、最近的音量都不算
             let muted = micMuted && channel == 0

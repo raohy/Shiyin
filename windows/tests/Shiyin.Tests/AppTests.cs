@@ -252,6 +252,42 @@ public sealed class AppTests : IDisposable
         Assert.Contains("找到上次沒有正常結束的錄音，已經復原並開始轉錄。", notices);
     }
 
+    /// <summary>
+    /// 匯出中取消（R120、design-windows §11.53）：寫到一半的檔案刪掉；存檔時選了取代的原本那份（封包寫暫存檔、最後才換掉）
+    /// 還沒被換掉，取消後留著、內容不變
+    /// </summary>
+    [Fact]
+    public async Task ExportCancelKeepsReplacedFile()
+    {
+        var controller = Controller(AppSettings.InMemory(), out _);
+        var meeting = db.InsertMeeting(new Meeting { SourceFilename = "a.wav" }, "wav");
+        WriteWav(paths.AudioPath(meeting), 120);   // 約 3.8 MB：錄音分好幾段放進 zip，取消得到一半
+        var id = meeting.Id!.Value;
+
+        var fresh = Path.Combine(home.Path, "新的.shiyin");
+        using (var cancel = new CancellationTokenSource())
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => controller.Export(ExportItem.Package, "shiyin", true, true, id, fresh,
+                cancel.Token, new Reporter(v => { if (v > 0.3) cancel.Cancel(); })));
+        Assert.False(File.Exists(fresh));
+        Assert.False(File.Exists(fresh + ".tmp"));
+
+        var existing = Path.Combine(home.Path, "原本的.shiyin");
+        File.WriteAllText(existing, "原本的封包");
+        using (var cancel = new CancellationTokenSource())
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => controller.Export(ExportItem.Package, "shiyin", true, true, id, existing,
+                cancel.Token, new Reporter(v => { if (v > 0.3) cancel.Cancel(); })));
+        Assert.Equal("原本的封包", File.ReadAllText(existing));
+
+        // 沒取消：照常換掉
+        await controller.Export(ExportItem.Package, "shiyin", true, true, id, existing);
+        Assert.NotEqual("原本的封包", File.ReadAllText(existing, Encoding.Latin1));
+    }
+
+    sealed class Reporter(Action<double> report) : IProgress<double>
+    {
+        public void Report(double value) => report(value);
+    }
+
     [Fact]
     public void TrashAndChecksBeforeActions()
     {
@@ -594,6 +630,49 @@ public sealed class AppTests : IDisposable
     }
 
     /// <summary>
+    /// 修正中的題目（R41.3、M§31.2；GitHub #32）：送去依回答修正的題目在工作排隊、進行中時不列、不標、不算題數，
+    /// 畫面上的題號跳過它；工作失敗後再出現
+    /// </summary>
+    [Fact]
+    public void RevisingReviewItemsHiddenUntilJobEnds()
+    {
+        var settings = AppSettings.InMemory(new Dictionary<string, string> { ["llmProvider"] = "anthropic" });
+        settings.HasKey = _ => true;
+        var controller = Controller(settings, out _);
+        var id = db.InsertMeeting(new Meeting { SourceFilename = "a" }, null).Id!.Value;
+        db.SaveTranscript(id, [new Segment { MeetingId = id, Seq = 0, Start = 0, End = 30, Text = "一", Speaker = 1 }], 30, 1);
+        db.SaveNotes(id, new MeetingNotes
+        {
+            Title = "週會", Summary = [new("決定省錢", "00:01"), new("預算下週定", "00:20")],
+            ReviewItems = [new("00:01", "省多少？"), new("00:20", "誰定預算？"), new("00:25", "哪一週？")],
+        }, "anthropic", "整理", NotesSource.Generated);
+        var before = MeetingDetail.Load(db, id)!;
+        Assert.Empty(before.RevisingReviewItems);
+        Assert.Equal(3, before.ReviewCount);
+        Assert.Equal([0], before.ReviewLinks[NoteItemRef.Summary(0)]);
+
+        Assert.True(controller.SubmitReview(id, new Dictionary<int, string> { [0] = "一成" }, new HashSet<int>()));
+        var queued = MeetingDetail.Load(db, id)!;
+        Assert.Equal(JobStatus.Queued, queued.LatestJob!.Status);
+        Assert.Equal([0], queued.RevisingReviewItems);
+        Assert.Equal(2, queued.ReviewCount);
+        Assert.False(queued.ReviewLinks.ContainsKey(NoteItemRef.Summary(0)));
+        Assert.Equal([1, 2], queued.ReviewLinks[NoteItemRef.Summary(1)]);
+        Assert.Equal([1, 2], new[] { queued.ReviewNumber(1), queued.ReviewNumber(2) });
+
+        var job = db.ClaimNext(JobLane.Llm)!;
+        Assert.Equal(JobKind.Revise, job.Kind);
+        Assert.Equal([0], MeetingDetail.Load(db, id)!.RevisingReviewItems);
+
+        db.Finish(job.Id!.Value, JobStatus.Failed, "逾時");
+        var failed = MeetingDetail.Load(db, id)!;
+        Assert.Empty(failed.RevisingReviewItems);
+        Assert.Equal(3, failed.ReviewCount);
+        Assert.Equal(3, failed.ReviewNumber(2));
+        Assert.Equal([0], failed.ReviewLinks[NoteItemRef.Summary(0)]);
+    }
+
+    /// <summary>
     /// 「人物」的每一張（R92.2、M§66）：有重點的人才有；名字不分大小寫、去頭尾空白對說話者；說了幾秒、百分比只算正式逐字稿、
     /// 對不到說話者時沒有；負責人跟名字一樣或包含名字（不分大小寫）的待辦和原本的位置
     /// </summary>
@@ -905,7 +984,13 @@ public sealed class AppTests : IDisposable
         Assert.Equal("結論是？", record.Question);
         Assert.Equal("要省錢", AskPrompt.Answer.Decode(record.Answer)!.Text);
         Assert.Single(db.Questions(id));
-        var all = await ask.AskAll("預算怎麼決定", AskScope.Recent, null, default);
+        // 問到哪一步（R133.2、M§107）：先想要找什麼，再用這些詞找到幾場
+        var phases = new List<AskPhase>();
+        var all = await ask.AskAll("預算怎麼決定", AskScope.Recent, null, default, phases.Add);
+        Assert.IsType<AskPhase.Keywords>(phases[0]);
+        var answering = Assert.IsType<AskPhase.Answering>(phases[1]);
+        Assert.Equal(["預算"], answering.Words);
+        Assert.Equal(1, answering.Count);
         var answer = AskPrompt.Answer.Decode(all.Answer)!;
         Assert.Equal(["預算"], answer.Keywords!);
         Assert.Equal([id], answer.MeetingIds!);
@@ -914,6 +999,43 @@ public sealed class AppTests : IDisposable
         Assert.Equal("recent", all.Scope);
         Assert.Null(ask.UnavailableReason);
         Assert.NotNull(new AskService(db, AppSettings.InMemory(new Dictionary<string, string> { ["llmProvider"] = "none" }), Llm()).UnavailableReason);
+    }
+
+    [Fact]
+    public void PrioritizeTranscriptionMovesQueuedMeetingsAhead()
+    {
+        // 先轉錄這場（R122、M§96）：執行中的不動；選到的排到最前面、彼此照原本的先後；後按的更前面；已經在最前面時選單不出現
+        var controller = Controller(AppSettings.InMemory(), out _);
+        var notices = new List<string>();
+        controller.Notice += notices.Add;
+        var (a, b, c, d) = (Meet("A"), Meet("B"), Meet("C"), Meet("D"));
+        long Meet(string title) => db.InsertMeeting(new Meeting { Title = title }, null).Id!.Value;
+        foreach (var id in new[] { a, b, c, d }) db.Enqueue(id, JobKind.Transcribe);
+        Assert.Equal(a, db.ClaimNext(JobLane.Transcribe)!.MeetingId);
+        Assert.Equal([b, c, d], controller.TranscribeQueue());
+
+        Assert.Equal([d], AppController.PrioritizeTargets([b, c, d], [d]));
+        Assert.Empty(AppController.PrioritizeTargets([b, c, d], [b]));            // 已經是下一個
+        Assert.Empty(AppController.PrioritizeTargets([b, c, d], [c, b]));         // 已經是最前面兩場
+        Assert.Equal([c, d], AppController.PrioritizeTargets([b, c, d], [a, d, c]));   // 照隊伍的順序，執行中的不算
+        Assert.Empty(AppController.PrioritizeTargets([b, c, d], [a]));
+
+        controller.PrioritizeTranscription([d], announce: true);
+        Assert.Equal([d, b, c], controller.TranscribeQueue());
+        Assert.Equal("「D」排在下一個轉錄", notices[^1]);
+        controller.PrioritizeTranscription([c, b], announce: true);
+        Assert.Equal([b, c, d], controller.TranscribeQueue());
+        Assert.Equal("這 2 場排到最前面，接著轉錄", notices[^1]);
+        controller.PrioritizeTranscription([b], announce: true);              // 已經是下一個：不改、不提示
+        Assert.Equal(2, notices.Count);
+
+        // 新排的（重試、匯入）在最後；結束拾音時執行中的放回最前面，下次先轉它
+        var e = Meet("E");
+        db.Enqueue(e, JobKind.Transcribe);
+        db.ReleaseRunning();
+        Assert.Equal([a, b, c, d, e], controller.TranscribeQueue());
+        Assert.Equal(a, db.ClaimNext(JobLane.Transcribe)!.MeetingId);
+        Assert.Equal(b, db.ClaimNext(JobLane.Transcribe)!.MeetingId);
     }
 
     [Fact]

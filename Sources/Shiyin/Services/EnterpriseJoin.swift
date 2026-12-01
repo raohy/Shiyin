@@ -35,7 +35,7 @@ enum EnterpriseJoin {
         let confirm = NSAlert()
         confirm.messageText = String(localized: "加入 \(host) 的企业服务器？")
         var info = String(localized: "这台服务器自称「\(attempt.info.name)」。") + "\n\n"
-            + String(localized: "会打开 \(host) 的登录页，用公司账号登录。登录后录音交给公司的服务器转录，整理也用公司设置的模型。")
+            + joinDetail(host, attempt.info)
         if let current = server.account {
             info += "\n\n" + String(localized: "登录成功之后，才会退出登录目前的「\(current.serverName)」（\(server.host)）；没有登录成功就维持原本的登录。")
         }
@@ -48,11 +48,31 @@ enum EnterpriseJoin {
             try await server.completeSignIn(attempt, callback: callback)
             AppModel.shared.applyEnterpriseDefaults(llm: attempt.info.llm)
             notice(String(localized: "已加入「\(attempt.info.name)」"),
-                   String(localized: "录音会交给公司的服务器转录。要改回这台 Mac，到「设置 → 企业服务器」。"))
+                   server.transcribes ? String(localized: "录音会交给公司的服务器转录。要改回这台 Mac，到「设置 → 账号」。") : joinedLocal(attempt.info))
         } catch let failure as ASWebAuthenticationSessionError where failure.code == .canceledLogin {
         } catch let failure as EnterpriseServer.Failure where failure == .cancelled {
         } catch {
             notice(String(localized: "没办法登录"), error.localizedDescription, style: .warning)
+        }
+    }
+
+    /// 加入前的说明：照服务器提供的写（公司可以关掉服务器转录、整理，R50.9、R51）
+    private static func joinDetail(_ host: String, _ info: EnterpriseServer.Info) -> String {
+        switch (info.transcription.enabled != false, info.llm) {
+        case (true, true): String(localized: "会打开 \(host) 的登录页，用公司账号登录。登录后录音交给公司的服务器转录，整理也用公司设置的模型。")
+        case (true, false): String(localized: "会打开 \(host) 的登录页，用公司账号登录。登录后录音交给公司的服务器转录。")
+        case (false, true): String(localized: "会打开 \(host) 的登录页，用公司账号登录。公司的服务器没有提供转录，录音照样在这台 Mac 上转录；登录后整理用公司设置的模型。")
+        case (false, false): String(localized: "会打开 \(host) 的登录页，用公司账号登录。公司的服务器没有提供转录，录音照样在这台 Mac 上转录。")
+        }
+    }
+
+    /// 加入后、公司关掉服务器转录时（R50.9）：只写公司真的有提供的整理、分享
+    private static func joinedLocal(_ info: EnterpriseServer.Info) -> String {
+        switch (info.llm, info.sharing?.enabled == true) {
+        case (true, true): String(localized: "录音在这台 Mac 上转录，整理和分享用公司的服务器。")
+        case (true, false): String(localized: "录音在这台 Mac 上转录，整理用公司的服务器。")
+        case (false, true): String(localized: "录音在这台 Mac 上转录，分享用公司的服务器。")
+        case (false, false): String(localized: "录音在这台 Mac 上转录。")
         }
     }
 

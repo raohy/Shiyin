@@ -60,6 +60,8 @@ struct LanguageProfile: Decodable {
     let transcriptNote: Notes?
     let locale: String
     let live: Live
+    /// macOS Translation 用的语言（design §106.1）；nil 是系统不支持（粤语）
+    let translation: String?
     let transcription: Transcription
     /// 粤语：Qwen3-ASR 的简体输出转繁体后，「系」「繫」多半是「係」、「曬」多半是「晒」
     let scriptFixes: [ScriptFix]?

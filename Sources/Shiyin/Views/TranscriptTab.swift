@@ -1,4 +1,5 @@
 import SwiftUI
+import Translation
 
 /// 逐字稿标签页（R4）：时间点跳播、播放时高亮跟随、搜索、单段编辑、全文取代
 struct TranscriptTab: View {
@@ -25,6 +26,8 @@ struct TranscriptTab: View {
     /// 正在改名的说话者和点的那一段：改名窗口挂在点的那一段（逐字稿是延迟创建的，第一段可能还不存在）
     @State private var renaming: (speaker: Int, segment: Int64)?
     @State private var renameText = ""
+    /// 改名时要不要用这段声音认他（R130.1）
+    @State private var renameLearn = true
     /// 拆成两句（design §46.2）：正在拆的那一句、光标的位置（UTF-16）、后半句的说话者（nil 是新的说话者）
     @State private var splittingId: Int64?
     @State private var splitOffset: Int?
@@ -33,6 +36,32 @@ struct TranscriptTab: View {
     /// 原文／精简（R96、design §70）
     @AppStorage(AppSettings.transcriptViewKey) private var transcriptView = "original"
     private var cleanMode: Bool { transcriptView == "clean" }
+    /// 翻译（R132.9、design §106.6）：同录音中的开关、显示方式
+    @AppStorage(AppSettings.liveTranslationKey) private var translateOn = false
+    @AppStorage(AppSettings.translationDisplayKey) private var translationDisplay: TranslationDisplay = .translationFirst
+    private var canTranslate: Bool { LiveTranslator.pair(for: detail.meeting.meetingLanguage) != nil }
+    /// 这一段要显示的译文（翻译关着、还没翻好是 nil）
+    private func translation(of text: String) -> String? {
+        guard translateOn, canTranslate, model.transcriptTranslation.meetingId == detail.meeting.id else { return nil }
+        return model.transcriptTranslation.texts[text]
+    }
+    /// 显示中的那一份（原文或精简）的文字：要翻的就是这些
+    private var translationSources: [String] {
+        let clean = cleanMode && !detail.cleanLines.isEmpty
+        return detail.segments.map { segment in clean ? (segment.id.flatMap { detail.cleanLines[$0] } ?? segment.text) : segment.text }
+    }
+    /// 翻译工作的键：会议、开关、显示的内容变了才重排
+    private struct TranslationRequest: Equatable {
+        var meetingId: Int64?
+        var enabled: Bool
+        var fingerprint: Int
+    }
+    private var translationRequest: TranslationRequest {
+        var hasher = Hasher()
+        let sources = canTranslate && translateOn ? translationSources : []
+        for text in sources { hasher.combine(text) }
+        return TranslationRequest(meetingId: detail.meeting.id, enabled: translateOn && canTranslate, fingerprint: hasher.finalize())
+    }
 
     init(detail: MeetingDetail, speakerFilter: Int? = nil) {
         self.detail = detail
@@ -65,6 +94,21 @@ struct TranscriptTab: View {
         VStack(spacing: 0) {
             PlaybackFollower(detail: detail, current: $currentSegmentId)
             searchBar
+                // 翻译（design §106.6）：会议、开关、显示的内容换了就重排；语言还没下载时跳出系统的下载确认
+                .task(id: translationRequest) {
+                    guard let id = detail.meeting.id else { return }
+                    await model.transcriptTranslation.update(meetingId: id, language: detail.meeting.meetingLanguage,
+                                                             sources: translateOn && canTranslate ? translationSources : [],
+                                                             enabled: translateOn && canTranslate)
+                }
+                .translationTask(model.transcriptTranslation.downloadConfiguration) { session in
+                    do {
+                        try await session.prepareTranslation()
+                        model.transcriptTranslation.downloadFinished(true)
+                    } catch {
+                        model.transcriptTranslation.downloadFinished(false)
+                    }
+                }
             Divider()
             // 我的笔记收在逐字稿顶部（R44.3，design §33.1）
             UserNotesDisclosure(detail: detail)
@@ -115,6 +159,8 @@ struct TranscriptTab: View {
                 let segments = visibleSegments
                 // 会议中的画面夹在逐字稿里（design §83.4）
                 let placement = ScreenPlacement.place(detail.screens, starts: segments.map(\.start))
+                // 麦克风暂停的时段（R116.7、design §90.2）也照时间夹进去
+                let pauses = MicPausePlacement.place(detail.micPauses, starts: segments.map(\.start))
                 ScrollViewReader { proxy in
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 2) {
@@ -122,10 +168,14 @@ struct TranscriptTab: View {
                                 if let screens = placement.before[index] {
                                     ForEach(screens) { screenRow($0) }
                                 }
+                                if let paused = pauses.before[index] {
+                                    ForEach(paused, id: \.start) { MicPauseRow(pause: $0) }
+                                }
                                 row(segment)
                                     .id(segment.id)
                             }
                             ForEach(placement.trailing) { screenRow($0) }
+                            ForEach(pauses.trailing, id: \.start) { MicPauseRow(pause: $0) }
                         }
                         .contentFont()   // 文字大小（design §38.5）
                         .frame(maxWidth: 760 * scale, alignment: .leading)
@@ -234,7 +284,7 @@ struct TranscriptTab: View {
             .padding(.horizontal, 8)
             .padding(.vertical, 5)
             .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 6))
-            .frame(maxWidth: 360)
+            .frame(minWidth: 150, maxWidth: 360)
             // ⌘F 聚焦搜索框（design §9.4）
             Button("搜索") { searchFocused = true }
                 .keyboardShortcut("f")
@@ -252,40 +302,70 @@ struct TranscriptTab: View {
                 .hidden()
                 .frame(width: 0)
             if !detail.speakers.isEmpty {
-                Picker("说话者", selection: $speakerFilter) {
-                    Text("所有说话者").tag(Int?.none)
-                    ForEach(detail.speakers.keys.sorted(), id: \.self) { idx in
-                        Text(detail.speakers[idx] ?? detail.meeting.meetingLanguage.defaultSpeaker(idx)).tag(Int?.some(idx))
-                    }
+                // 自己画的菜单（R105.5），字写目前选的那一位
+                let name = { (idx: Int) in detail.speakers[idx] ?? detail.meeting.meetingLanguage.defaultSpeaker(idx) }
+                FloatingMenuDropdown(speakerFilter.map(name) ?? String(localized: "所有说话者"), name: String(localized: "说话者"), bordered: true,
+                                     help: String(localized: "只看某一位说话者的内容")) { [speakers = detail.speakers.keys.sorted()] in
+                    // 目前选的在打开时才读（State 的值），不在建画面时复制一份
+                    MenuEntry.choices([(Int?.none, String(localized: "所有说话者"))] + speakers.map { (Int?.some($0), name($0)) },
+                                      selected: self.speakerFilter) { self.speakerFilter = $0 }
                 }
-                .labelsHidden()
-                .frame(width: 150)
-                .help("只看某一位说话者的内容")
             }
             // 原文／精简（R96）
-            Picker("逐字稿", selection: $transcriptView) {
-                Text("原文").tag("original")
-                Text("精简").tag("clean")
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .fixedSize()
+            QuietSegmentedPicker(name: String(localized: "逐字稿"), options: [("original", String(localized: "原文")), ("clean", String(localized: "精简"))],
+                                 selection: $transcriptView)
             .disabled(detail.segments.isEmpty)
             .help("精简：用整理工具去掉赘字、重复和改口的版本；播放、搜索、导出照旧用原文")
-            Spacer()
-            if detail.segments.contains(where: \.lowConfidence) {
+            Spacer(minLength: 0)
+            // 放不下时先收起琥珀色的说明（段落上的鼠标提示照样有），再让「翻译」只留图标
+            ViewThatFits(in: .horizontal) {
+                trailingTools(legend: true, compact: false)
+                trailingTools(legend: false, compact: false)
+                trailingTools(legend: false, compact: true)
+            }
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 10)
+    }
+
+    /// 翻译的进度、失败（design §106.6）：翻完就收起
+    /// 上方那一列右边：琥珀色的说明、翻译、用词修正
+    private func trailingTools(legend: Bool, compact: Bool) -> some View {
+        HStack(spacing: 10) {
+            if legend && detail.segments.contains(where: \.lowConfidence) {
                 Label("琥珀色是识别信心低的段落", systemImage: "circle.fill")
                     .labelStyle(SmallDotLabelStyle())
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                    .fixedSize()
+            }
+            if canTranslate {
+                translationStatus.fixedSize()
+                TranslationMenu(iconOnly: compact)
             }
             Button("用词修正…") { showReplace = true }
                 // 转录或整理中不能改：工作完成时会整份写回逐字稿或会议记录
                 .disabled(detail.segments.isEmpty || model.detailStatus?.isActive == true)
                 .help("把逐字稿和会议记录里的同一个词一起改掉")
+                .fixedSize()
         }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 10)
+    }
+
+    @ViewBuilder private var translationStatus: some View {
+        let t = model.transcriptTranslation
+        if translateOn, t.meetingId == detail.meeting.id {
+            Group {
+                if case .failed(let reason) = t.status {
+                    Text("翻译暂时无法使用：\(reason)").lineLimit(1).truncationMode(.tail)
+                } else if t.downloadConfiguration != nil {
+                    Text("正在准备翻译的语言…")
+                } else if t.total > 0, t.done < t.total {
+                    Text("正在翻译 \(Int(Double(t.done) / Double(t.total) * 100))%").monospacedDigit()
+                }
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+        }
     }
 
     /// 还没有精简版（R96.2）：说明和「产生精简版」；产生中显示进度；上次失败写原因
@@ -455,11 +535,13 @@ struct TranscriptTab: View {
         let isCurrent = segment.id == currentSegmentId
         let isHighlighted = segment.id == model.highlightSegment
         HStack(alignment: .firstTextBaseline, spacing: 14) {
-            TimeButton(time: TimeFormat.string(segment.start), seek: segment.start)
+            // 正在播放的那一段，时间点用强调色（design §101.2）
+            TimeButton(time: TimeFormat.string(segment.start), seek: segment.start, highlighted: isCurrent)
                 .frame(width: 58 * scale, alignment: .trailing)
             if let idx = segment.speaker {
                 Button {
                     renameText = detail.speakerName(idx) ?? ""
+                    renameLearn = detail.speakerVoice[idx]?.learn ?? true
                     if let id = segment.id { renaming = (idx, id) }
                 } label: {
                     // 头像加名字（design §58.2、R83.2）
@@ -478,6 +560,7 @@ struct TranscriptTab: View {
                 .popover(isPresented: Binding(get: { renaming?.segment == segment.id && segment.id != nil },
                                               set: { if !$0 { renaming = nil } })) {
                     RenameSpeakerForm(name: $renameText, automatic: detail.speakerSources[idx] == "voiceprint",
+                                      learnVoice: detail.speakerVoice[idx]?.learnable == true ? $renameLearn : nil,
                                       onReject: { model.rejectVoiceprintMatch(idx); renaming = nil },
                                       mergeTargets: otherSpeakers(than: idx),
                                       onMerge: { into in
@@ -486,7 +569,7 @@ struct TranscriptTab: View {
                                       },
                                       undoLabel: detail.speakerUndoLabel,
                                       onUndo: { renaming = nil; model.undoSpeakerEdit() }) {
-                        model.renameSpeaker(idx, to: renameText)
+                        model.renameSpeaker(idx, to: renameText, learnVoice: detail.speakerVoice[idx]?.learnable == true ? renameLearn : nil)
                         renaming = nil
                     }
                 }
@@ -511,13 +594,27 @@ struct TranscriptTab: View {
                 // 精简（R96）：显示精简版的文字，不标校正建议（校正对的是原文）；改过的句子没有精简版，照原文
                 let clean = cleanMode ? segment.id.flatMap { detail.cleanLines[$0] } : nil
                 let corrections = clean == nil ? (segment.id.flatMap { detail.correctionsBySegment[$0] } ?? []) : []
+                // 译文（R132.9）：照显示方式排在原文上面、下面，或只看译文（design §106.4）
+                let translated = translation(of: clean ?? segment.text)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(clean.map { AttributedString($0) } ?? highlighted(segment.text, corrections: corrections,
-                                                                         current: segment.id != nil && segment.id == currentMatch)).meetingText()
+                    if let translated, translationDisplay == .translationFirst { translationText(translated, primary: true, segment) }
+                    if translated == nil || translationDisplay != .translationOnly {
+                        let original = Text(clean.map { AttributedString($0) } ?? highlighted(segment.text, corrections: corrections,
+                                                                                            current: segment.id != nil && segment.id == currentMatch))
+                        Group {
+                            if translated != nil && translationDisplay == .translationFirst {
+                                original.contentFont(.callout).foregroundStyle(.secondary)
+                            } else {
+                                original.meetingText()
+                            }
+                        }
                         .textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .onDoubleClick { startEdit(segment) }
+                    }
+                    if let translated, translationDisplay == .translationOnly { translationText(translated, primary: true, segment) }
+                    if let translated, translationDisplay == .originalFirst { translationText(translated, primary: false, segment) }
                     ForEach(corrections) { correctionLine($0) }
                 }
             }
@@ -535,6 +632,17 @@ struct TranscriptTab: View {
         // app 层级的事件监看比文字先收到右键，这一句的任何地方都是同一份
         .floatingContextMenu { segmentMenu(segment) }
         .help(segment.lowConfidence ? "识别信心低，建议对照录音确认" : "")
+    }
+
+    /// 一段的译文：主要的（翻译在上、只看翻译）用一般的字，次要的（原文在上）灰色小一号；双击同样是改原文
+    @ViewBuilder private func translationText(_ text: String, primary: Bool, _ segment: Segment) -> some View {
+        Group {
+            if primary { Text(text).meetingText() } else { Text(text).contentFont(.callout).foregroundStyle(.secondary) }
+        }
+        .textSelection(.enabled)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .onDoubleClick { startEdit(segment) }
     }
 
     // MARK: 拆成两句（R70、design §46.2）
@@ -579,16 +687,21 @@ struct TranscriptTab: View {
                     .font(.caption).foregroundStyle(.secondary).meetingText()
             }
             HStack {
-                Picker("后半句是", selection: $splitTarget) {
-                    ForEach(detail.speakers.keys.sorted(), id: \.self) { idx in
-                        let name = detail.speakerName(idx) ?? ""
-                        Text(idx == segment.speaker ? String(localized: "\(name)（同一位）") : name).tag(Optional(idx))
-                    }
-                    Divider()
-                    Text("新的说话者").tag(Int?.none)
+                // 自己画的菜单（R105.5）
+                let label = { (idx: Int?) -> String in
+                    guard let idx else { return String(localized: "新的说话者") }
+                    let name = detail.speakerName(idx) ?? ""
+                    return idx == segment.speaker ? String(localized: "\(name)（同一位）") : name
                 }
-                .fixedSize()
-                .controlSize(.small)
+                HStack(spacing: 6) {
+                    Text("后半句是").foregroundStyle(.secondary)
+                    FloatingMenuDropdown(label(splitTarget), name: String(localized: "后半句是"), bordered: true) { [speakers = detail.speakers.keys.sorted()] in
+                        MenuEntry.choices(speakers.map { (Int?.some($0), label($0)) }, selected: self.splitTarget) { self.splitTarget = $0 }
+                            + [.divider]
+                            + MenuEntry.choices([(Int?.none, label(nil))], selected: self.splitTarget) { self.splitTarget = $0 }
+                    }
+                }
+                .font(.callout)
                 Spacer()
                 Button("取消") { splittingId = nil }
                     .buttonStyle(SheetPillButtonStyle(.secondary, compact: true))
@@ -739,6 +852,8 @@ struct RenameSpeakerForm: View {
     @Binding var name: String
     /// 名字是声纹自动带入的：多一个「不是他」（design §21.4）
     var automatic = false
+    /// 「用这段声音认得他」（R130.1）；nil：这位说话者的声音不能拿来认人（太短、没有声纹），不显示
+    var learnVoice: Binding<Bool>? = nil
     var onReject: (() -> Void)? = nil
     /// 「合并到…」（design §24.2）：其他说话者
     var mergeTargets: [(idx: Int, name: String)] = []
@@ -759,27 +874,27 @@ struct RenameSpeakerForm: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Text("整场逐字稿和之后的会议记录都会用这个名字；拾音也会记住这个人的声音，之后的会议自动带入。")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            if let learnVoice, LearnVoiceToggle.shows(for: name) {
+                Text("整场逐字稿和之后的会议记录都会用这个名字。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                LearnVoiceToggle(isOn: learnVoice)
+            } else {
+                Text("整场逐字稿和之后的会议记录都会用这个名字；拾音也会记住这个人的声音，之后的会议自动带入。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             HStack(spacing: 8) {
                 if automatic, let onReject {
                     Button("不是他", action: onReject).buttonStyle(SheetPillButtonStyle(.secondary))
                 }
                 if !mergeTargets.isEmpty, let onMerge {
-                    Menu {
-                        ForEach(mergeTargets, id: \.idx) { target in
-                            Button(target.name) { onMerge(target.idx) }
-                        }
-                    } label: {
-                        Text("合并到…")
+                    // 自己画的菜单（R105.5），按钮照弹窗的次要按钮
+                    MenuPillButton(title: String(localized: "合并到…"), help: String(localized: "同一个人被分成两位时，把这位说的话全部算到另一位")) { [mergeTargets] in
+                        mergeTargets.map { target in .action(target.name, icon: "person") { onMerge(target.idx) } }
                     }
-                    .menuStyle(.button)
-                    .buttonStyle(SheetPillButtonStyle(.secondary))
-                    .menuIndicator(.hidden)
-                    .fixedSize()
-                    .help("同一个人被分成两位时，把这位说的话全部算到另一位")
                 }
                 Spacer()
                 Button("保存", action: onSave)
@@ -795,6 +910,27 @@ struct RenameSpeakerForm: View {
         }
         .padding(18)
         .frame(width: 320)
+    }
+}
+
+/// 弹窗里的次要按钮（胶囊）按了打开自己画的菜单（R105.5）：改名小窗口的「合并到…」
+private struct MenuPillButton: View {
+    let title: String
+    let help: String
+    let entries: () -> [MenuEntry]
+    @State private var box = MenuAnchorBox()
+
+    var body: some View {
+        Button(title) {
+            if let view = box.view { FloatingMenuController.shared.show(entries(), below: view) }
+        }
+        .buttonStyle(SheetPillButtonStyle(.secondary))
+        .background(MenuAnchor(box: box))
+        .fixedSize()
+        .help(help)
+        #if DEBUG
+        .onAppear { FloatingMenuDropdownRegistry.shared.add(title, box: box, entries: entries) }
+        #endif
     }
 }
 
@@ -979,6 +1115,30 @@ private final class DoubleClickRegistry {
             guard let action = hit?.action else { return event }
             action()
             return nil
+        }
+    }
+}
+
+/// 改名时的「用这段声音认得他」（R130.1、design §104.3）：默认勾；取消就只改名字、不记这段声音
+struct LearnVoiceToggle: View {
+    @Binding var isOn: Bool
+
+    /// 声纹功能打开、名字不是空的或默认的「说话者 N」时才显示
+    static func shows(for name: String) -> Bool {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return AppSettings.voiceprints && !trimmed.isEmpty && !AppDatabase.isDefaultSpeakerName(trimmed)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Toggle("用这段声音认得他", isOn: $isOn)
+                .toggleStyle(.checkbox)
+                .font(.callout)
+            Text("之后的会议会自动认出他。这段声音混了别人或收音很差时取消勾选。")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.leading, 20)
         }
     }
 }

@@ -107,6 +107,8 @@ public sealed partial class AppDatabase
         var now = Clock.Now();
         var others = new List<long>();
         foreach (var p in plan.Pieces) if (p.MeetingId != id && !others.Contains(p.MeetingId)) others.Add(p.MeetingId);
+        // 麥克風暫停的標示（M§90.2）：編輯後時間對不上，拿掉
+        foreach (var meetingId in others.Prepend(id)) db.Execute("DELETE FROM mic_pauses WHERE meeting_id = ?", meetingId);
 
         // 快照：第一次編輯才存（M§81.3）
         var record = FetchEditRecord(db, id);
@@ -251,6 +253,8 @@ public sealed partial class AppDatabase
         }
         meeting.DurationSeconds = (int)Math.Round(plan.Duration, MidpointRounding.AwayFromZero);
         if (audioExtension is not null) meeting.AudioFile = $"{id}.{audioExtension}";
+        // 合併了別場就不再是當初匯入的那份（再匯入時「取代」不碰它，M§99.4）
+        if (others.Count > 0) meeting.SharedId = null;
         meeting.UpdatedAt = now;
         UpdateMeetingRow(db, meeting);
         db.Execute("DELETE FROM speaker_undo WHERE meeting_id = ?", id);
@@ -311,7 +315,7 @@ public sealed partial class AppDatabase
                 MeetingId = id, Idx = (int)(s.Long("idx") ?? 0), Name = s.Str("name") ?? "", NameSource = s.Str("nameSource") ?? "default", PersonId = person,
                 Embedding = s.Str("embedding") is { } e ? Convert.FromBase64String(e) : null, SpeechSeconds = s.Double("speechSeconds") ?? 0,
                 AudioSource = s.Str("audioSource") ?? "mix", SuggestedName = s.Str("suggestedName"), SuggestionReason = s.Str("suggestionReason"),
-                SuggestionTime = s.Str("suggestionTime"),
+                SuggestionTime = s.Str("suggestionTime"), LearnVoice = s.Bool("learnVoice") ?? true,
             });
         }
         var keepDocuments = SnapshotArray(snapshot, "documentIds").Select(x => x.ValueKind == JsonValueKind.Number ? x.GetInt64() : 0).ToHashSet();
@@ -386,7 +390,7 @@ public sealed partial class AppDatabase
             if (s.SuggestedName is { } n) o.Add("suggestedName", n);
             if (s.SuggestionReason is { } r) o.Add("suggestionReason", r);
             if (s.SuggestionTime is { } t) o.Add("suggestionTime", t);
-            return (JNode)o;
+            return (JNode)o.Add("learnVoice", JNode.Of(s.LearnVoice));   // Mac 的 SpeakerName 多了 learnVoice（v23），JSONEncoder 寫在最後
         }).ToList());
         var documents = new JNode.Arr(db.Query("SELECT id FROM documents WHERE meeting_id = ? ORDER BY id", id).Select(r => (JNode)new JNode.Int(r.Long("id"))).ToList());
         var snapshot = new JNode.Obj().Add("audioFile", meeting.AudioFile);
@@ -441,7 +445,7 @@ public sealed partial class AppDatabase
             {
                 MeetingId = id, Idx = next, Name = s.NameSource == "default" ? language.DefaultSpeaker(next) : s.Name, NameSource = s.NameSource,
                 PersonId = s.PersonId, Embedding = s.Embedding, SpeechSeconds = 0, AudioSource = s.AudioSource, SuggestedName = s.SuggestedName,
-                SuggestionReason = s.SuggestionReason, SuggestionTime = s.SuggestionTime,
+                SuggestionReason = s.SuggestionReason, SuggestionTime = s.SuggestionTime, LearnVoice = s.LearnVoice,
             };
             InsertSpeakerRow(db, copy);
             mine.Add(copy);

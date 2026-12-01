@@ -257,7 +257,7 @@ ${table(['步驟', '在哪裡做', '要網路嗎'], [
   ['說話者辨識、記住聲紋', '你的 Mac', '不用'],
   ['整理會議紀錄、對會議提問', '你選的整理工具', '用 ChatGPT、Claude 或 API 時要；用本機的 Ollama、LM Studio，或選「不整理」就不用'],
 ])}
-<p>用 ChatGPT、Claude 或 API 整理時，送出去的只有文字：逐字稿、你的筆記和詞彙表、會議標題和日期。錄音檔不會送出去。</p>
+<p>用 ChatGPT、Claude 或 API 整理時，送出去的是文字：逐字稿、你的筆記和詞彙表、會議標題和日期，錄音中有截圖時截圖也會一起送。錄音檔不會送出去。</p>
 
 <h2>完全不連網的設定</h2>
 <ol>
@@ -270,7 +270,7 @@ ${table(['步驟', '在哪裡做', '要網路嗎'], [
 
 <h2>資料存在哪裡</h2>
 <p>錄音、逐字稿、會議紀錄和聲紋都存在這台 Mac 的「~/Library/Application Support/Shiyin」裡。刪除的會議會先放進垃圾桶，30 天內可以還原。「輔助說明 → 回報問題…」只會附上版本和環境，不含會議內容。</p>
-<p>拾音是開源的（MIT 授權），原始碼在 <a href="${GITHUB}">GitHub</a>，想確認它有沒有偷偷上傳資料，可以自己看。</p>
+<p>拾音是開源的（AGPL-3.0 授權），原始碼在 <a href="${GITHUB}">GitHub</a>，想確認它有沒有偷偷上傳資料，可以自己看。</p>
 
 <h2>跟雲端服務比</h2>
 <p>雲端服務的好處是手機、網頁都能用，不用自己的電腦轉錄，也比較容易跟同事共用。離線轉錄的代價是要有一台夠力的 Mac（Apple Silicon、8 GB 以上記憶體），轉錄速度看電腦而定。</p>
@@ -303,7 +303,7 @@ ${table(['Step', 'Where', 'Internet?'], [
   ['Speaker identification and voiceprints', 'Your Mac', 'No'],
   ['Meeting notes and questions', 'The summarizer you choose', 'Yes with ChatGPT, Claude or an API; no with a local model in Ollama or LM Studio, or with “Don’t summarize”'],
 ])}
-<p>When notes are written with ChatGPT, Claude or an API, only text is sent: the transcript, your notes and glossary, and the meeting title and date. The audio never leaves your Mac.</p>
+<p>When notes are written with ChatGPT, Claude or an API, what’s sent is text: the transcript, your notes and glossary, and the meeting title and date, plus any screenshots you took during the meeting. The audio never leaves your Mac.</p>
 
 <h2>A fully offline setup</h2>
 <ol>
@@ -316,7 +316,7 @@ ${table(['Step', 'Where', 'Internet?'], [
 
 <h2>Where your data lives</h2>
 <p>Recordings, transcripts, notes and voiceprints are stored in ~/Library/Application Support/Shiyin on your Mac. Deleted meetings go to a trash you can restore from for 30 days. Help → Report a Problem only includes your version and setup, never meeting content.</p>
-<p>Shiyin is open source under the MIT License. The code is on <a href="${GITHUB}">GitHub</a> if you want to check for yourself that nothing is uploaded.</p>
+<p>Shiyin is open source under the GNU AGPL-3.0. The code is on <a href="${GITHUB}">GitHub</a> if you want to check for yourself that nothing is uploaded.</p>
 
 <h2>Compared with cloud services</h2>
 <p>Cloud services work on phones and in the browser, don’t need a powerful computer, and make sharing with colleagues easier. Local transcription needs a capable Mac (Apple Silicon, 8 GB of memory or more), and its speed depends on that Mac.</p>
@@ -351,7 +351,7 @@ ${table(['処理', '場所', 'インターネット'], [
   ['話者の識別、声の記憶', 'あなたの Mac', '不要'],
   ['議事録の作成、会議への質問', '選んだまとめツール', 'ChatGPT、Claude、API を使うときは必要。ローカルの Ollama、LM Studio、または「Don’t summarize」なら不要'],
 ])}
-<p>ChatGPT、Claude、API で議事録を作るときに送られるのはテキストだけです（文字起こし、メモと用語集、会議のタイトルと日付）。録音ファイルは送られません。</p>
+<p>ChatGPT、Claude、API で議事録を作るときに送られるのはテキスト（文字起こし、メモと用語集、会議のタイトルと日付）と、録音中に撮ったスクリーンショットです。録音ファイルは送られません。</p>
 
 <h2>オンライン会議もボットなしで録音</h2>
 <p>録音ソースを「Microphone + computer audio」にすると、Zoom、Teams、Google Meet の相手の声も録音されます。会議にボットを参加させる必要はなく、ほかの参加者の画面には何も表示されません。初めてコンピュータの音声を録音するとき、macOS が「システムオーディオ録音」の許可を求めるので、許可してください。</p>
@@ -366,7 +366,7 @@ ${table(['処理', '場所', 'インターネット'], [
 <p class="note">ローカルのモデルで作る議事録の質は、モデルの大きさと Mac のメモリによって変わります。まず 1 回の会議で試してください。</p>
 
 <h2>データの保存場所</h2>
-<p>録音、文字起こし、議事録、声のデータはすべて Mac の「~/Library/Application Support/Shiyin」に保存されます。拾音は MIT ライセンスのオープンソースで、コードは <a href="${GITHUB}">GitHub</a> で確認できます。</p>
+<p>録音、文字起こし、議事録、声のデータはすべて Mac の「~/Library/Application Support/Shiyin」に保存されます。拾音は AGPL-3.0 ライセンスのオープンソースで、コードは <a href="${GITHUB}">GitHub</a> で確認できます。</p>
 `,
       faq: [
         ['料金はかかりますか？', '拾音は無料です。議事録の作成には、手持ちの ChatGPT や Claude のサブスクリプション、または API の利用料がかかります。「Don’t summarize」を選べば費用はかかりません。'],
@@ -414,7 +414,7 @@ ${table(['処理', '場所', 'インターネット'], [
 <p>沒有訂閱也可以用 API key（Anthropic、OpenAI、Gemini，或 Groq、OpenRouter 這類 OpenAI 相容的服務），或本機的 Ollama、LM Studio。</p>
 
 <h2>會送出哪些資料、要多少錢</h2>
-<p>送給整理工具的只有文字：逐字稿、你的筆記和詞彙表、會議標題和日期，錄音檔不會送出去。拾音本身免費；整理用到的是你訂閱方案的額度，或 API 的用量。各方案能用多少，以 OpenAI、Anthropic 當時的規定為準。</p>
+<p>送給整理工具的是文字：逐字稿、你的筆記和詞彙表、會議標題和日期，有截圖時連截圖一起送，錄音檔不會送出去。拾音本身免費；整理用到的是你訂閱方案的額度，或 API 的用量。各方案能用多少，以 OpenAI、Anthropic 當時的規定為準。</p>
 <p>不想讓任何文字離開 Mac 的話，看<a href="/guides/offline-transcription-mac/">離線轉錄</a>這篇。</p>
 `,
       faq: [
@@ -457,7 +457,7 @@ ${table(['処理', '場所', 'インターネット'], [
 <p>No subscription? Use an API key (Anthropic, OpenAI, Gemini, or OpenAI-compatible services such as Groq and OpenRouter), or a local model in Ollama or LM Studio.</p>
 
 <h2>What is sent, and what it costs</h2>
-<p>Only text goes to the summarizer: the transcript, your notes and glossary, and the meeting title and date. The audio never does. Shiyin itself is free; writing notes uses your plan’s allowance or your API usage, subject to whatever limits OpenAI and Anthropic set for your plan.</p>
+<p>The summarizer gets text: the transcript, your notes and glossary, and the meeting title and date, plus any screenshots you took. The audio never goes. Shiyin itself is free; writing notes uses your plan’s allowance or your API usage, subject to whatever limits OpenAI and Anthropic set for your plan.</p>
 <p>To keep every word on your Mac, see <a href="/en/guides/offline-transcription-mac/">local meeting transcription</a>.</p>
 `,
       faq: [
@@ -484,7 +484,7 @@ ${table(['処理', '場所', 'インターネット'], [
 
 <h2>一覽表</h2>
 ${table(['工具', '價格', '錄音在哪裡轉', '會議機器人', '中文', '平台'], [
-  ['拾音', '免費，MIT 開源', '你的電腦', '不用', '支援，針對台灣中文夾英文', 'Mac（macOS 26、Apple Silicon）、Windows 11（x64、ARM）'],
+  ['拾音', '免費，AGPL-3.0 開源', '你的電腦', '不用', '支援，針對台灣中文夾英文', 'Mac（macOS 26、Apple Silicon）、Windows 11（x64、ARM）'],
   ['Notta', '免費每月 120 分鐘（每次最多 3 分鐘）；Pro 年繳每月 US$8.17', '雲端', '有，可錄 Zoom、Teams、Meet、Webex', '支援', '網頁、手機、電腦'],
   ['Otter', '免費每月 300 分鐘；Pro 年繳每月 US$8.33', '雲端', '有，會加入 Zoom、Teams、Meet', '支援', '網頁、手機'],
   ['Granola', '免費版只保留 30 天紀錄；Business 每月 US$14', '錄音串流到轉錄服務（Deepgram、AssemblyAI），不保留錄音', '不用', '有多語言支援', '電腦、iOS、Android'],
@@ -495,7 +495,7 @@ ${table(['工具', '價格', '錄音在哪裡轉', '會議機器人', '中文', 
 
 <h2>拾音的不同之處</h2>
 <ul>
-<li><strong>錄音不出 Mac</strong>：轉錄、說話者辨識、聲紋都在本機。整理時只送文字，也可以選本機的 Ollama、LM Studio，完全不連網（<a href="/guides/offline-transcription-mac/">離線轉錄</a>）。</li>
+<li><strong>錄音不出 Mac</strong>：轉錄、說話者辨識、聲紋都在本機。整理時不送錄音檔（只送文字和會議中的截圖），也可以選本機的 Ollama、LM Studio，完全不連網（<a href="/guides/offline-transcription-mac/">離線轉錄</a>）。</li>
 <li><strong>台灣中文夾英文</strong>：用 Breeze ASR 25，在中英夾雜的測試資料上，錯誤率比 Whisper large-v2 少約 56%（<a href="/guides/mandarin-english-transcription/">詳細比較</a>）。</li>
 <li><strong>說話者辨識免費</strong>：自動分出說話者，記住聲音，下次自動帶名字；分錯了可以合併、改某一句。Meetily 的說話者辨識要付費版才有（<a href="${SRC.meetilyRepo}">Meetily 的說明</a>）。</li>
 <li><strong>不用再付月費</strong>：整理用你已經有的 ChatGPT、Claude 訂閱（<a href="/guides/chatgpt-claude-meeting-notes/">怎麼設定</a>）。</li>
@@ -525,7 +525,7 @@ ${table(['工具', '價格', '錄音在哪裡轉', '會議機器人', '中文', 
         ['拾音真的免費嗎？', '是。拾音免費、開源，沒有帳號也沒有用量限制。只有選擇用 ChatGPT、Claude 訂閱或 API 整理時，會用到你自己的額度。'],
         ['哪一個中文最準？', '我們沒有用同一批錄音測過所有工具，所以不排名次。拾音用的 Breeze ASR 25 在中英夾雜的測試資料上，錯誤率比 Whisper large-v2 少約 56%。最準的方法是拿你自己的一場會議試試。'],
         ['可以把其他工具的逐字稿匯進拾音嗎？', '可以匯入 srt、vtt、txt 逐字稿，拾音會照樣整理成會議紀錄。'],
-        ['拾音會一直免費嗎？', '拾音是 MIT 授權的開源專案，原始碼在 GitHub，任何人都可以下載、修改。'],
+        ['拾音會一直免費嗎？', '拾音是 AGPL-3.0 授權的開源專案，原始碼在 GitHub，任何人都可以下載、修改。'],
       ],
     },
     en: {
@@ -539,7 +539,7 @@ ${table(['工具', '價格', '錄音在哪裡轉', '會議機器人', '中文', 
 
 <h2>Open-source apps that run locally</h2>
 ${table(['App', 'Price', 'Transcription', 'Speaker identification', 'Notes written by', 'Platforms'], [
-  ['Shiyin', 'Free (MIT)', 'On your computer: Breeze ASR 25, Whisper large-v3-turbo for Japanese and Korean, or Qwen3-ASR for Cantonese', 'Automatic and free; remembers voices across meetings', 'Your Claude or ChatGPT subscription (Claude Code, Codex), an API key, or a local model', 'macOS 26 on Apple Silicon; Windows 11 (x64, ARM)'],
+  ['Shiyin', 'Free (AGPL-3.0)', 'On your computer: Breeze ASR 25, Whisper large-v3-turbo for Japanese and Korean, or Qwen3-ASR for Cantonese', 'Automatic and free; remembers voices across meetings', 'Your Claude or ChatGPT subscription (Claude Code, Codex), an API key, or a local model', 'macOS 26 on Apple Silicon; Windows 11 (x64, ARM)'],
   ['Meetily', 'Community edition free (MIT); Pro $10/user/month billed annually', 'On your computer: Whisper or Parakeet', 'Pro only', 'Claude, Groq, OpenAI API or local Ollama', 'macOS, Windows; Linux from source'],
   ['Anarlog (formerly Hyprnote)', 'Free (MIT); Pro $14/person/month', 'On-device on the free plan; cloud transcription on Pro', 'Manual labels free; automatic on Pro', 'On-device models or your own API keys', 'Apple Silicon Mac'],
   ['Minutes', 'Free (MIT)', 'On your computer: Whisper or Parakeet', 'Yes (pyannote)', 'Any LLM; can use your Claude subscription through MCP', 'Mac, Windows'],

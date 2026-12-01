@@ -45,18 +45,69 @@ struct NotesSection<Content: View, Accessory: View>: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 8) {
+            // 段落标题维持宋体、小一号，内容放进卡片（design §101.1、R127.1）
             if Accessory.self == EmptyView.self {
-                Text(title).contentTitleFont(18)
+                Text(title).contentTitleFont(16)
             } else {
                 HStack(alignment: .firstTextBaseline) {
-                    Text(title).contentTitleFont(18)
+                    Text(title).contentTitleFont(16)
                     Spacer()
                     accessory
                 }
             }
-            content
+            NotesCard { content }
         }
+    }
+}
+
+/// 记录的卡片（design §101.1）：圆角 12、浅色白底加细框、深色淡淡的亮底；内距跟着文字大小
+struct NotesCard<Content: View>: View {
+    @Environment(\.textScale) private var scale
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        content
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 16 * scale)
+            .padding(.vertical, 12 * scale)
+            .background(Color.cardFill, in: RoundedRectangle(cornerRadius: 12))
+            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.cardStroke))
+    }
+}
+
+/// 时间点那一栏（design §101.1、R127.2）：靠右、固定的最小宽度，没有时间点的列也留同样的宽，内容的右缘才对齐。
+/// 条目的列右边有 22 pt 留给滑过才出现的「⋯」（floatingRowMenu）；没有「⋯」的列（待办表格、议题名称）`menuInset` 补同样的宽，时间点才上下对齐
+struct TimeColumn: View {
+    @Environment(\.textScale) private var scale
+    let time: String
+    var anchor: String? = nil
+    var menuInset = false
+
+    var body: some View {
+        Group {
+            if time.isEmpty {
+                Color.clear.frame(width: 44 * scale, height: 1)
+            } else {
+                TimeButton(time: time, anchor: anchor)
+                    .frame(minWidth: 44 * scale, alignment: .trailing)
+            }
+        }
+        .padding(.trailing, menuInset ? 22 : 0)
+    }
+}
+
+/// 从这一条的时间点开始播的那一列（design §101.2、R127.3）：淡淡的圆角底，文字的位置不动
+private struct PlayingRowBackground: ViewModifier {
+    let playing: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .padding(.horizontal, 6)
+            .padding(.vertical, 3)
+            .background(playing ? Color.celadon.opacity(0.10) : Color.clear, in: RoundedRectangle(cornerRadius: 6))
+            .padding(.horizontal, -6)
+            .padding(.vertical, -3)
     }
 }
 
@@ -69,7 +120,7 @@ struct ItemList: View {
     var ref: (Int) -> NoteItemRef? = { _ in nil }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 7) {
+        VStack(alignment: .leading, spacing: 9) {
             ForEach(Array(items.enumerated()), id: \.offset) { index, item in
                 let ref = ref(index)
                 VStack(alignment: .leading, spacing: 8) {
@@ -77,14 +128,16 @@ struct ItemList: View {
                         // 就地改这一条（R100、design §74）
                         NoteItemEditor(ref: ref)
                     } else {
-                        HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            Text("•").foregroundStyle(.secondary)
-                            (Text(item.text)).meetingText()
+                        // 内容撑满、「？」和时间点靠右成一栏（design §101.1、R127.2）；卡片里一条一条分得开，不放圆点
+                        HStack(alignment: .firstTextBaseline, spacing: 10) {
+                            Text(item.text).meetingText()
                                 .selectableUnlessEditable(ref != nil && detail != nil)
                                 .fixedSize(horizontal: false, vertical: true)
-                            if !item.time.isEmpty { TimeButton(time: item.time).font(.caption.monospacedDigit()) }
+                                .frame(maxWidth: .infinity, alignment: .leading)
                             if let ref, let detail { ReviewMarker(ref: ref, count: detail.reviewCount(ref)) }
+                            TimeColumn(time: item.time, anchor: ref?.anchor)
                         }
+                        .modifier(PlayingRowBackground(playing: ref != nil && model.player.anchor == ref?.anchor))
                         .noteItemActions(ref: detail == nil ? nil : ref, text: item.text, time: item.time)
                     }
                     if let ref, let detail, model.reviewDraft?.expanded == ref {
@@ -140,7 +193,7 @@ struct InlineReviewCard: View {
             let shown = Set(indexes.filter { items.indices.contains($0) })
             VStack(alignment: .leading, spacing: 12) {
                 ForEach(shown.sorted(), id: \.self) { index in
-                    ReviewQuestionRow(index: index, item: items[index], language: detail.meeting.meetingLanguage, draft: draft)
+                    ReviewQuestionRow(index: index, number: detail.reviewNumber(index), item: items[index], language: detail.meeting.meetingLanguage, draft: draft)
                 }
                 HStack(spacing: 12) {
                     Text("只送这一条的题目；有回答的交给整理工具依答案修正，略过的直接移除。")
@@ -247,6 +300,7 @@ struct NotesPage: View {
                         if detail.meeting.deletedAt == nil {
                             Button("加到提醒事项", systemImage: "checklist") { model.addActionItemsToReminders() }
                                 .buttonStyle(.borderless)
+                                .foregroundStyle(.secondary)
                                 .font(.callout)
                                 .disabled(model.addingReminders)
                                 .help("把这场会议的待办加到「提醒事项」app 的「\(Reminders.listTitle)」列表，加过的不会重复加")
@@ -259,13 +313,16 @@ struct NotesPage: View {
                     NotesSection(title: String(localized: "未决问题")) { ItemList(items: notes.openQuestions, detail: detail) { .openQuestions($0) } }
                 }
                 if !notes.topics.isEmpty {
+                    // 整个议题一张卡片，议题之间一条线；开始时间在议题名称那一行的最右边（design §101.1）
                     NotesSection(title: String(localized: "议题")) {
-                        VStack(alignment: .leading, spacing: 22) {
+                        VStack(alignment: .leading, spacing: 12) {
                             ForEach(Array(notes.topics.enumerated()), id: \.offset) { t, topic in
-                                VStack(alignment: .leading, spacing: 10) {
+                                if t > 0 { Divider() }
+                                VStack(alignment: .leading, spacing: 9) {
                                     HStack(alignment: .firstTextBaseline, spacing: 10) {
-                                        TimeButton(time: topic.start)
-                                        Text(topic.title).contentTitleFont(16)
+                                        Text(topic.title).contentTitleFont(15)
+                                            .frame(maxWidth: .infinity, alignment: .leading)
+                                        TimeColumn(time: topic.start, anchor: "topic:\(t)", menuInset: true)
                                     }
                                     ItemList(items: topic.points, detail: detail) { .topicPoint(t, $0) }
                                 }
@@ -301,16 +358,22 @@ struct NotesPage: View {
         }
         if let viewing = model.viewingNotes {
             NotesVersionBanner(entry: viewing).environment(\.textScale, 1)
-        } else if detail.reviewCount > 0 {
-            ReviewBanner(detail: detail)
-        } else if let id = detail.meeting.id, model.reviewFinished.contains(id), model.detailStatus?.isActive != true {
+        } else if detail.reviewCount == 0, let id = detail.meeting.id, model.reviewFinished.contains(id), model.detailStatus?.isActive != true {
             ReviewDoneBanner(meetingId: id).environment(\.textScale, 1)
         }
+        // 待确认不再是整条横幅：编辑列右边的「待确认 N」，点了在下面展开（design §102.3、R128.4）
+        let showsReview = model.viewingNotes == nil && detail.reviewCount > 0
         // 看以前的版本时不能编辑、复原（R115.2）；版本记录一直可以换
         EditBar(viewMode: $notesView, disabled: model.detailStatus?.isActive == true || model.viewingNotes != nil,
                 onUndo: detail.canUndoNotes && model.viewingNotes == nil ? { model.undoNotes() } : nil,
-                versions: detail.canUndoNotes ? { model.notesVersionMenu() } : nil) {
+                versions: detail.canUndoNotes ? { model.notesVersionMenu() } : nil,
+                review: showsReview ? (detail.reviewCount, model.reviewExpanded, {
+                    withAnimation(.easeInOut(duration: 0.15)) { model.reviewExpanded.toggle() }
+                }) : nil) {
             base = notes; editing = notes
+        }
+        if showsReview && model.reviewExpanded {
+            NotesCard { ReviewTab(detail: detail, embedded: true) }
         }
     }
 
@@ -353,41 +416,6 @@ struct NotesPage: View {
 
     private var templateName: String {
         String(localized: "模板：") + (model.templates.first { $0.id == detail.meeting.templateId }?.displayName ?? String(localized: "一般会议"))
-    }
-}
-
-/// 记录顶部「还有 N 题待确认」（R44.2，design §33.1）：点了在原地展开待确认的内容（同一份 ReviewTab），回答跟就地回答共用草稿；
-/// 展开状态只记这次选中期间（AppModel.reviewExpanded，换会议收起）
-struct ReviewBanner: View {
-    @Environment(AppModel.self) private var model
-    let detail: MeetingDetail
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Button {
-                withAnimation(.easeInOut(duration: 0.15)) { model.reviewExpanded.toggle() }
-            } label: {
-                HStack(spacing: 10) {
-                    Image(systemName: "questionmark.circle.fill").foregroundStyle(Color.signal)
-                    Text("还有 \(detail.reviewCount) 题待确认").contentFont(.callout, weight: .medium)
-                    Spacer()
-                    Text(model.reviewExpanded ? "收起" : "展开").contentFont(.callout).foregroundStyle(.secondary)
-                    Image(systemName: model.reviewExpanded ? "chevron.up" : "chevron.down").contentFont(.caption).foregroundStyle(.secondary)
-                }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(String(localized: "待确认 \(detail.reviewCount) 题"))
-            if model.reviewExpanded {
-                Divider()
-                ReviewTab(detail: detail, embedded: true)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 12)
-            }
-        }
-        .background(Color.signal.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
     }
 }
 
@@ -460,9 +488,10 @@ struct PeopleNotes: View {
         if notes.people.contains(where: { !$0.points.isEmpty }) {
             let spoken = spokenSeconds
             let total = spoken.values.reduce(0, +)
-            VStack(alignment: .leading, spacing: 30) {
+            VStack(alignment: .leading, spacing: 16) {
+                // 每个人一张卡片（design §101.1）
                 ForEach(Array(notes.people.enumerated()), id: \.offset) { p, person in
-                    if !person.points.isEmpty { card(p, person, spoken: spoken, total: total) }
+                    if !person.points.isEmpty { NotesCard { card(p, person, spoken: spoken, total: total) } }
                 }
             }
             .padding(.top, 10)
@@ -490,7 +519,7 @@ struct PeopleNotes: View {
                 PersonAvatar(name: person.name, color: idx.map(Color.speaker) ?? Color.person(person.name),
                              size: 30, isMe: idx != nil && idx == detail.selfIdx)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(person.name).contentTitleFont(18)
+                    Text(person.name).contentTitleFont(16)
                     if let idx, let seconds = spoken[idx], total > 0 {
                         Text("说了 \(TimeFormat.duration(Int(seconds.rounded())))（\(Int((seconds / total * 100).rounded()))%）")
                             .contentFont(.caption)
@@ -543,41 +572,68 @@ struct EditBar: View {
     var onUndo: (() -> Void)? = nil
     /// 版本记录的菜单（R115.1）；nil：没有以前的版本，不显示
     var versions: (() -> [MenuEntry])? = nil
+    /// 待确认（design §102.3）：题数、展开了没、点了切换；nil 不显示
+    var review: (count: Int, expanded: Bool, toggle: () -> Void)? = nil
     let onEdit: () -> Void
 
     var body: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: 6) {
             if let viewMode {
-                Picker("显示方式", selection: viewMode) {
-                    Text("条列").tag("list")
-                    Text("心智图").tag("mindMap")
-                    Text("人物").tag("people")
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize()
-                .help("把会议记录切换成条列、心智图或依人物整理")
+                QuietSegmentedPicker(name: String(localized: "显示方式"),
+                                     options: [("list", String(localized: "条列")), ("mindMap", String(localized: "心智图")), ("people", String(localized: "人物"))],
+                                     selection: viewMode)
+                    .help("把会议记录切换成条列、心智图或依人物整理")
             }
             Spacer()
+            if let review {
+                ReviewChip(count: review.count, expanded: review.expanded, action: review.toggle)
+            }
+            // 只放灰色图标，滑过有说明（design §102.4、R128.5）
             if let versions {
                 FloatingMenuLabelButton(title: String(localized: "版本记录"), systemImage: "clock.arrow.circlepath",
-                                        help: String(localized: "看以前的版本、改用某一版（换模板整理前的记录都在这里）"), entries: versions)
+                                        help: String(localized: "看以前的版本、改用某一版（换模板整理前的记录都在这里）"), iconOnly: true, entries: versions)
             }
             if let onUndo {
-                Button("复原上一版", systemImage: "arrow.uturn.backward", action: onUndo)
-                    .buttonStyle(.borderless)
-                    .foregroundStyle(disabled ? Color.secondary : Color.celadon)
+                QuietIconButton(systemImage: "arrow.uturn.backward", label: String(localized: "复原上一版"),
+                                help: String(localized: "换回上一版会议记录（再按一次换回更早的）"), action: onUndo)
                     .disabled(disabled)
-                    .help("换回上一版会议记录（再按一次换回更早的）")
             }
-            Button("编辑", systemImage: "pencil", action: onEdit)
-                .buttonStyle(.borderless)
-                .foregroundStyle(disabled ? Color.secondary : Color.celadon)
+            QuietIconButton(systemImage: "pencil", label: String(localized: "编辑"),
+                            help: disabled ? String(localized: "正在处理这场会议，完成后才能编辑") : String(localized: "直接修改会议记录，存档时会留一个版本"),
+                            action: onEdit)
                 .disabled(disabled)
-                .help(disabled ? "正在处理这场会议，完成后才能编辑" : "直接修改会议记录，存档时会留一个版本")
         }
         .font(.body)   // 按钮不跟着文字大小（R59.2）
         .padding(.bottom, -18)
+    }
+}
+
+/// 编辑列右边的「待确认 N」（design §102.3、R128.4）：「？」保留琥珀色，字是灰的；点了在编辑列下面展开待确认
+struct ReviewChip: View {
+    let count: Int
+    let expanded: Bool
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                Image(systemName: "questionmark.circle.fill").font(.system(size: 12)).foregroundStyle(Color.signal)
+                Text("待确认 \(count)").font(.callout).foregroundStyle(.secondary)
+                Image(systemName: expanded ? "chevron.up" : "chevron.down")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(.tertiary)
+            }
+            .padding(.horizontal, 8)
+            .frame(height: 26)
+            .background(hovering ? Color.primary.opacity(0.06) : .clear, in: RoundedRectangle(cornerRadius: 6))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .help(expanded ? String(localized: "收起待确认") : String(localized: "整理时有不确定的地方，点了展开回答"))
+        .accessibilityLabel(String(localized: "待确认 \(count) 题"))
+        .accessibilityValue(expanded ? String(localized: "已展开") : String(localized: "已收起"))
     }
 }
 
@@ -589,11 +645,13 @@ struct ActionItemsTable: View {
     var ref: (Int) -> NoteItemRef? = { _ in nil }
 
     var body: some View {
+        // 四栏：负责人、事项、期限、时间点（靠右，design §101.1、R127.2）
         Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 18, verticalSpacing: 9) {
             GridRow {
                 Text("负责人")
                 Text("事项")
                 Text("期限")
+                Color.clear.frame(width: 1, height: 1).gridCellUnsizedAxes([.horizontal, .vertical])
             }
             .contentFont(.caption)
             .foregroundStyle(.secondary)
@@ -617,7 +675,6 @@ struct ActionItemsTable: View {
                         Text(item.task).meetingText()
                             .selectableUnlessEditable(ref != nil && detail != nil)
                             .fixedSize(horizontal: false, vertical: true)
-                        if !item.time.isEmpty { TimeButton(time: item.time).font(.caption.monospacedDigit()) }
                         if let ref, let detail { ReviewMarker(ref: ref, count: detail.reviewCount(ref)) }
                         // 已经加到提醒事项的（design §52.2、R76.4）：完成了打勾
                         if detail != nil, let done = model.reminderStatus[Reminders.key(item.task)] {
@@ -628,16 +685,20 @@ struct ActionItemsTable: View {
                         }
                         }
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .modifier(PlayingRowBackground(playing: ref != nil && model.player.anchor == ref?.anchor))
                     .noteItemActions(ref: detail == nil || model.editingNoteItem == ref ? nil : ref, text: item.task, time: item.time)
                     .gridColumnAlignment(.leading)
                     Text(item.due.isEmpty ? "—" : item.due)
                         .monospacedDigit()
                         .foregroundStyle(item.due.isEmpty ? .secondary : .primary)
+                    TimeColumn(time: item.time, anchor: ref?.anchor, menuInset: true)
+                        .gridColumnAlignment(.trailing)
                 }
                 if let ref, let detail, model.reviewDraft?.expanded == ref {
                     GridRow {
                         InlineReviewCard(detail: detail, indexes: detail.reviewLinks[ref] ?? [])
-                            .gridCellColumns(3)
+                            .gridCellColumns(4)
                     }
                 }
             }

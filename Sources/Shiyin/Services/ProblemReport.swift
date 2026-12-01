@@ -31,7 +31,7 @@ enum ProblemReport {
         lines.append(String(localized: "- macOS \(osVersion)（\(sysctl("kern.osversion") ?? "?")）"))
         lines.append(String(localized: "- \(sysctl("machdep.cpu.brand_string") ?? "Apple Silicon")，内存 \(memory)"))
         lines.append(String(localized: "- 界面语言：\(MeetingLanguage.interfaceCode)"))
-        let engine = AppSettings.usesEnterpriseTranscription ? String(localized: "企业服务器")
+        let engine = AppSettings.usesEnterpriseTranscription ? EnterpriseServer.named(String(localized: "企业服务器"), cloud: String(localized: "拾音云端"))
             : ["system": String(localized: "macOS 内置识别"), "qwen": "Qwen3-ASR 1.7B"][AppSettings.transcriptionEngine] ?? "Breeze ASR 25"
         lines.append(String(localized: "- 转录：\(engine)；说话者识别：\(AppSettings.diarize ? on : off)；声纹：\(AppSettings.voiceprints ? on : off)"))
         lines.append(String(localized: "- 整理工具：\(AppSettings.provider.label)"))
@@ -39,7 +39,7 @@ enum ProblemReport {
         let enterprise = EnterpriseServer.shared
         if let account = enterprise.account {
             let state = enterprise.isSignedIn ? String(localized: "已登录") : String(localized: "登录已失效")
-            lines.append(String(localized: "- 企业服务器：\(state)（服务器 \(account.serverVersion ?? "?")）"))
+            lines.append(EnterpriseServer.named(String(localized: "- 企业服务器：\(state)（服务器 \(account.serverVersion ?? "?")）"), cloud: String(localized: "- 拾音云端：\(state)（服务器 \(account.serverVersion ?? "?")）")))
         }
         lines.append("")
         lines.append(String(localized: "## 最近失败的工作"))
