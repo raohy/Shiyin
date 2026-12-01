@@ -1,7 +1,7 @@
 #!/bin/bash
 # 建置拾音：swift build → 组成 build/Shiyin.app → ad-hoc 签名。
 # 用法：scripts/build-app.sh [--install | --debug]
-#   --install  先结束执行中的拾音，再装到 ~/Applications
+#   --install  先正常退出 ~/Applications/Shiyin.app，再替换安装
 #   --debug    建置 DEBUG 版（含验证用控制通道，见 scripts/dev/shiyinctl.swift），不能和 --install 一起用
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -133,14 +133,45 @@ codesign --verify --strict --deep "$APP"
 echo "已建置（${CONFIG}）：${APP}（项目里的 build/Shiyin.app 指向这里）"
 
 if [ "${1:-}" = "--install" ]; then
-  if pgrep -xq Shiyin; then
-    echo "结束执行中的拾音…"
-    osascript -e "tell application id \"$BUNDLE_ID\" to quit" || true
-    for _ in $(seq 1 60); do pgrep -xq Shiyin || break; sleep 0.5; done
-    pgrep -xq Shiyin && { echo "拾音没有结束（可能在录音或工作中，请手动结束后再试）"; exit 1; }
+  INSTALL_APP="$HOME/Applications/Shiyin.app"
+  INSTALL_EXECUTABLE="$INSTALL_APP/Contents/MacOS/Shiyin"
+  if [ -e "$INSTALL_EXECUTABLE" ]; then
+    INSTALL_EXECUTABLE="$(realpath "$INSTALL_EXECUTABLE")"
   fi
-  mkdir -p "$HOME/Applications"
-  rm -rf "$HOME/Applications/Shiyin.app"
-  cp -R "$APP" "$HOME/Applications/Shiyin.app"
-  echo "已安装：$HOME/Applications/Shiyin.app"
+
+  # 隔离测试版也叫 Shiyin。用完整路径查实际运行的可执行文件，忽略命令行参数。
+  installed_app_pids() {
+    ps -axww -o pid=,comm= | SHIYIN_INSTALL_EXECUTABLE="$INSTALL_EXECUTABLE" awk '
+      { pid = $1; sub(/^[[:space:]]*[0-9]+[[:space:]]+/, "") }
+      $0 == ENVIRON["SHIYIN_INSTALL_EXECUTABLE"] { print pid }
+    '
+  }
+
+  PIDS="$(installed_app_pids)"
+  if [ -n "$PIDS" ]; then
+    echo "请求退出已安装的拾音（${INSTALL_APP}）…"
+    swift - "$INSTALL_EXECUTABLE" "$PIDS" <<'SWIFT'
+import AppKit
+
+let target = URL(fileURLWithPath: CommandLine.arguments[1]).resolvingSymlinksInPath()
+for candidate in CommandLine.arguments[2].split(separator: "\n") {
+    guard let pid = pid_t(candidate), let app = NSRunningApplication(processIdentifier: pid),
+          app.executableURL?.resolvingSymlinksInPath().path == target.path else { continue }
+    _ = app.terminate()
+}
+SWIFT
+    for _ in $(seq 1 60); do
+      sleep 0.5
+      PIDS="$(installed_app_pids)"
+      [ -n "$PIDS" ] || break
+    done
+    if [ -n "$PIDS" ]; then
+      echo "已安装的拾音仍在运行（${INSTALL_APP}），请在录音和工作结束后退出，再试一次。" >&2
+      exit 1
+    fi
+  fi
+  mkdir -p "$(dirname "$INSTALL_APP")"
+  rm -rf "$INSTALL_APP"
+  cp -R "$APP" "$INSTALL_APP"
+  echo "已安装：$INSTALL_APP"
 fi
