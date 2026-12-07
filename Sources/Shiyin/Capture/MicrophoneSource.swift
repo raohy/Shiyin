@@ -16,7 +16,12 @@ final class MicrophoneSource: MicrophoneInput {
         get { callbacks.onInterruption }
         set { callbacks.onInterruption = newValue }
     }
-    var deviceUID: String
+    /// 录音画面换麦克风时在主线程改，重新开始在 Recorder 的背景队列读（那时可能正好在重新连接）：用锁
+    private let chosenUID: OSAllocatedUnfairLock<String>
+    var deviceUID: String {
+        get { chosenUID.withLock { $0 } }
+        set { chosenUID.withLock { $0 = newValue } }
+    }
     private(set) var current: AudioDevices.Device?
     private var deviceID = AudioObjectID(kAudioObjectUnknown)
     private var procID: AudioDeviceIOProcID?
@@ -27,7 +32,7 @@ final class MicrophoneSource: MicrophoneInput {
     private let queue = DispatchQueue(label: "com.weiwei.shiyin.microphone", qos: .userInitiated)
 
     init(deviceUID: String) {
-        self.deviceUID = deviceUID
+        chosenUID = OSAllocatedUnfairLock(initialState: deviceUID)
     }
 
     /// IO proc 不会跟着对象消失（engine 会），没停的话麦克风一直开着
@@ -37,7 +42,8 @@ final class MicrophoneSource: MicrophoneInput {
 
     /// 指定的设备不在了就用系统默认（design §20.2）。重新开始在 Recorder 的背景队列（design §50.2）
     func start() throws {
-        let chosen = deviceUID.isEmpty ? nil : AudioDevices.deviceID(forUID: deviceUID)
+        let uid = deviceUID
+        let chosen = uid.isEmpty ? nil : AudioDevices.deviceID(forUID: uid)
         guard let id = chosen ?? AudioDevices.defaultInputID(), let initial = Self.inputFormat(id) else { throw CaptureError.noInput }
         deviceID = id
         let shared = OSAllocatedUnfairLock<AudioStreamBasicDescription?>(initialState: initial)

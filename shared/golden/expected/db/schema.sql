@@ -1,5 +1,8 @@
+CREATE UNIQUE INDEX cloud_links_cloud ON cloud_links(account, cloud_id) WHERE cloud_id IS NOT NULL;
 CREATE INDEX corrections_meeting ON corrections(meeting_id);
 CREATE INDEX documents_meeting ON documents(meeting_id, id);
+CREATE INDEX folders_parent ON folders (parent_id);
+CREATE UNIQUE INDEX folders_sibling_name ON folders (COALESCE(parent_id, 0), name);
 CREATE INDEX glossary_group_terms_term ON glossary_group_terms(term_id);
 CREATE INDEX jobs_meeting ON jobs(meeting_id, id);
 CREATE INDEX jobs_status ON jobs(status, id);
@@ -19,6 +22,32 @@ CREATE TABLE bookmarks (
 CREATE TABLE clean_lines (
   segment_id INTEGER PRIMARY KEY REFERENCES segments(id) ON DELETE CASCADE,
   text       TEXT NOT NULL
+);
+CREATE TABLE cloud_deletes (
+    account       TEXT NOT NULL,
+    cloud_id      TEXT NOT NULL,
+    base_revision INTEGER NOT NULL,
+    PRIMARY KEY (account, cloud_id)
+);
+CREATE TABLE cloud_links (
+    meeting_id  INTEGER NOT NULL,
+    account     TEXT NOT NULL,
+    cloud_id    TEXT,
+    revision    INTEGER,
+    dirty       INTEGER NOT NULL DEFAULT 0,
+    conflict    INTEGER,
+    conflict_version TEXT,
+    audio_sha   TEXT,
+    audio_local TEXT,
+    excluded    INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (meeting_id, account)
+);
+CREATE TABLE cloud_state (
+    account          TEXT PRIMARY KEY,
+    enabled_at       TEXT,
+    cursor           TEXT,
+    folders_revision INTEGER NOT NULL DEFAULT 0,
+    folders_synced   TEXT
 );
 CREATE TABLE corrections (
   id         INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -55,10 +84,14 @@ CREATE TABLE folder_rules (
   series_id   INTEGER REFERENCES series(id) ON DELETE SET NULL,
   created_at  TEXT NOT NULL
 );
-CREATE TABLE folders (
-  id         INTEGER PRIMARY KEY AUTOINCREMENT,
-  name       TEXT NOT NULL UNIQUE,
-  created_at TEXT NOT NULL
+CREATE TABLE "folders" (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  name          TEXT NOT NULL,
+  created_at    TEXT NOT NULL,
+  cloud_id      TEXT,
+  shared        INTEGER NOT NULL DEFAULT 0,
+  shared_others INTEGER NOT NULL DEFAULT 0,
+  parent_id     INTEGER REFERENCES folders(id) ON DELETE CASCADE
 );
 CREATE TABLE glossary (
   id         INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -117,7 +150,7 @@ CREATE TABLE meetings (
   notes_by         TEXT,
   created_at       TEXT NOT NULL,
   updated_at       TEXT NOT NULL
-, template_id TEXT NOT NULL DEFAULT 'general', user_notes  TEXT NOT NULL DEFAULT '', source      TEXT NOT NULL DEFAULT 'import', channels    TEXT NOT NULL DEFAULT 'mic', deleted_at  TEXT, language TEXT NOT NULL DEFAULT 'zh', notes_draft INTEGER NOT NULL DEFAULT 0, transcribed_with TEXT NOT NULL DEFAULT '', min_speakers INTEGER, speaker_check REAL, speaker_hint_dismissed INTEGER NOT NULL DEFAULT 0, folder_decided INTEGER NOT NULL DEFAULT 0, series_id INTEGER REFERENCES series(id) ON DELETE SET NULL, notes_template TEXT, folder_id INTEGER REFERENCES folders(id) ON DELETE SET NULL, shared_from TEXT, shared_id TEXT);
+, template_id TEXT NOT NULL DEFAULT 'general', user_notes  TEXT NOT NULL DEFAULT '', source      TEXT NOT NULL DEFAULT 'import', channels    TEXT NOT NULL DEFAULT 'mic', deleted_at  TEXT, language TEXT NOT NULL DEFAULT 'zh', notes_draft INTEGER NOT NULL DEFAULT 0, transcribed_with TEXT NOT NULL DEFAULT '', min_speakers INTEGER, speaker_check REAL, speaker_hint_dismissed INTEGER NOT NULL DEFAULT 0, folder_decided INTEGER NOT NULL DEFAULT 0, series_id INTEGER REFERENCES series(id) ON DELETE SET NULL, notes_template TEXT, folder_id INTEGER REFERENCES folders(id) ON DELETE SET NULL, shared_from TEXT, shared_id TEXT, cloud_excluded INTEGER NOT NULL DEFAULT 0, cloud_version TEXT, cloud_edited_at TEXT, audio_used_at TEXT);
 CREATE TABLE mic_pauses (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
     meeting_id INTEGER NOT NULL REFERENCES meetings(id) ON DELETE CASCADE,
@@ -206,3 +239,105 @@ CREATE TRIGGER clean_lines_text AFTER UPDATE OF text ON segments
 BEGIN
   DELETE FROM clean_lines WHERE segment_id = NEW.id;
 END;
+CREATE TRIGGER cloud_bookmarks_delete AFTER DELETE ON bookmarks
+    BEGIN
+        UPDATE cloud_links SET dirty = 1 WHERE meeting_id = OLD.meeting_id AND excluded = 0 AND dirty <> 1;
+        UPDATE meetings SET cloud_version = lower(hex(randomblob(16)))
+            WHERE id = OLD.meeting_id AND EXISTS (SELECT 1 FROM cloud_links WHERE meeting_id = OLD.meeting_id AND excluded = 0);
+    END;
+CREATE TRIGGER cloud_bookmarks_insert AFTER INSERT ON bookmarks
+    BEGIN
+        UPDATE cloud_links SET dirty = 1 WHERE meeting_id = NEW.meeting_id AND excluded = 0 AND dirty <> 1;
+        UPDATE meetings SET cloud_version = lower(hex(randomblob(16)))
+            WHERE id = NEW.meeting_id AND EXISTS (SELECT 1 FROM cloud_links WHERE meeting_id = NEW.meeting_id AND excluded = 0);
+    END;
+CREATE TRIGGER cloud_bookmarks_update AFTER UPDATE OF time, label ON bookmarks
+    WHEN OLD.time IS NOT NEW.time OR OLD.label IS NOT NEW.label
+    BEGIN
+        UPDATE cloud_links SET dirty = 1 WHERE meeting_id = NEW.meeting_id AND excluded = 0 AND dirty <> 1;
+        UPDATE meetings SET cloud_version = lower(hex(randomblob(16)))
+            WHERE id = NEW.meeting_id AND EXISTS (SELECT 1 FROM cloud_links WHERE meeting_id = NEW.meeting_id AND excluded = 0);
+    END;
+CREATE TRIGGER cloud_documents_delete AFTER DELETE ON documents
+    BEGIN
+        UPDATE cloud_links SET dirty = 1 WHERE meeting_id = OLD.meeting_id AND excluded = 0 AND dirty <> 1;
+        UPDATE meetings SET cloud_version = lower(hex(randomblob(16)))
+            WHERE id = OLD.meeting_id AND EXISTS (SELECT 1 FROM cloud_links WHERE meeting_id = OLD.meeting_id AND excluded = 0);
+    END;
+CREATE TRIGGER cloud_documents_insert AFTER INSERT ON documents
+    BEGIN
+        UPDATE cloud_links SET dirty = 1 WHERE meeting_id = NEW.meeting_id AND excluded = 0 AND dirty <> 1;
+        UPDATE meetings SET cloud_version = lower(hex(randomblob(16)))
+            WHERE id = NEW.meeting_id AND EXISTS (SELECT 1 FROM cloud_links WHERE meeting_id = NEW.meeting_id AND excluded = 0);
+    END;
+CREATE TRIGGER cloud_documents_update AFTER UPDATE OF name, pages, at ON documents
+    WHEN OLD.name IS NOT NEW.name OR OLD.pages IS NOT NEW.pages OR OLD.at IS NOT NEW.at
+    BEGIN
+        UPDATE cloud_links SET dirty = 1 WHERE meeting_id = NEW.meeting_id AND excluded = 0 AND dirty <> 1;
+        UPDATE meetings SET cloud_version = lower(hex(randomblob(16)))
+            WHERE id = NEW.meeting_id AND EXISTS (SELECT 1 FROM cloud_links WHERE meeting_id = NEW.meeting_id AND excluded = 0);
+    END;
+CREATE TRIGGER cloud_meetings_changed AFTER UPDATE OF title, title_locked, meeting_date, participants, duration_seconds, notes, notes_by,
+    template_id, user_notes, channels, folder_id, language, deleted_at, audio_file ON meetings
+    WHEN OLD.title IS NOT NEW.title OR OLD.title_locked IS NOT NEW.title_locked
+         OR OLD.meeting_date IS NOT NEW.meeting_date OR OLD.participants IS NOT NEW.participants
+         OR OLD.duration_seconds IS NOT NEW.duration_seconds OR OLD.notes IS NOT NEW.notes
+         OR OLD.notes_by IS NOT NEW.notes_by OR OLD.template_id IS NOT NEW.template_id
+         OR OLD.user_notes IS NOT NEW.user_notes OR OLD.channels IS NOT NEW.channels
+         OR OLD.folder_id IS NOT NEW.folder_id OR OLD.language IS NOT NEW.language
+         OR OLD.deleted_at IS NOT NEW.deleted_at OR OLD.audio_file IS NOT NEW.audio_file
+    BEGIN
+        UPDATE cloud_links SET dirty = 1 WHERE meeting_id = NEW.id AND excluded = 0 AND dirty <> 1;
+        UPDATE meetings SET cloud_version = lower(hex(randomblob(16)))
+            WHERE id = NEW.id AND EXISTS (SELECT 1 FROM cloud_links WHERE meeting_id = NEW.id AND excluded = 0);
+    END;
+CREATE TRIGGER cloud_meetings_deleted AFTER DELETE ON meetings
+    BEGIN
+        INSERT OR REPLACE INTO cloud_deletes (account, cloud_id, base_revision)
+            SELECT account, cloud_id, revision FROM cloud_links
+            WHERE meeting_id = OLD.id AND excluded = 0 AND cloud_id IS NOT NULL AND revision IS NOT NULL;
+        DELETE FROM cloud_links WHERE meeting_id = OLD.id;
+    END;
+CREATE TRIGGER cloud_meetings_edited AFTER UPDATE OF cloud_version ON meetings
+    WHEN OLD.cloud_version IS NOT NEW.cloud_version
+    BEGIN
+        UPDATE meetings SET cloud_edited_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = NEW.id;
+    END;
+CREATE TRIGGER cloud_segments_delete AFTER DELETE ON segments WHEN OLD.kind = 'final'
+    BEGIN
+        UPDATE cloud_links SET dirty = 1 WHERE meeting_id = OLD.meeting_id AND excluded = 0 AND dirty <> 1;
+        UPDATE meetings SET cloud_version = lower(hex(randomblob(16)))
+            WHERE id = OLD.meeting_id AND EXISTS (SELECT 1 FROM cloud_links WHERE meeting_id = OLD.meeting_id AND excluded = 0);
+    END;
+CREATE TRIGGER cloud_segments_insert AFTER INSERT ON segments WHEN NEW.kind = 'final'
+    BEGIN
+        UPDATE cloud_links SET dirty = 1 WHERE meeting_id = NEW.meeting_id AND excluded = 0 AND dirty <> 1;
+        UPDATE meetings SET cloud_version = lower(hex(randomblob(16)))
+            WHERE id = NEW.meeting_id AND EXISTS (SELECT 1 FROM cloud_links WHERE meeting_id = NEW.meeting_id AND excluded = 0);
+    END;
+CREATE TRIGGER cloud_segments_update AFTER UPDATE OF start, end, text, low_confidence, speaker ON segments
+    WHEN OLD.start IS NOT NEW.start OR OLD.end IS NOT NEW.end OR OLD.text IS NOT NEW.text OR OLD.low_confidence IS NOT NEW.low_confidence
+         OR OLD.speaker IS NOT NEW.speaker
+    BEGIN
+        UPDATE cloud_links SET dirty = 1 WHERE meeting_id = NEW.meeting_id AND excluded = 0 AND dirty <> 1;
+        UPDATE meetings SET cloud_version = lower(hex(randomblob(16)))
+            WHERE id = NEW.meeting_id AND EXISTS (SELECT 1 FROM cloud_links WHERE meeting_id = NEW.meeting_id AND excluded = 0);
+    END;
+CREATE TRIGGER cloud_speakers_delete AFTER DELETE ON speakers
+    BEGIN
+        UPDATE cloud_links SET dirty = 1 WHERE meeting_id = OLD.meeting_id AND excluded = 0 AND dirty <> 1;
+        UPDATE meetings SET cloud_version = lower(hex(randomblob(16)))
+            WHERE id = OLD.meeting_id AND EXISTS (SELECT 1 FROM cloud_links WHERE meeting_id = OLD.meeting_id AND excluded = 0);
+    END;
+CREATE TRIGGER cloud_speakers_insert AFTER INSERT ON speakers
+    BEGIN
+        UPDATE cloud_links SET dirty = 1 WHERE meeting_id = NEW.meeting_id AND excluded = 0 AND dirty <> 1;
+        UPDATE meetings SET cloud_version = lower(hex(randomblob(16)))
+            WHERE id = NEW.meeting_id AND EXISTS (SELECT 1 FROM cloud_links WHERE meeting_id = NEW.meeting_id AND excluded = 0);
+    END;
+CREATE TRIGGER cloud_speakers_update AFTER UPDATE OF name ON speakers WHEN OLD.name IS NOT NEW.name
+    BEGIN
+        UPDATE cloud_links SET dirty = 1 WHERE meeting_id = NEW.meeting_id AND excluded = 0 AND dirty <> 1;
+        UPDATE meetings SET cloud_version = lower(hex(randomblob(16)))
+            WHERE id = NEW.meeting_id AND EXISTS (SELECT 1 FROM cloud_links WHERE meeting_id = NEW.meeting_id AND excluded = 0);
+    END;

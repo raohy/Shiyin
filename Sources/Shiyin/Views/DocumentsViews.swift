@@ -69,7 +69,7 @@ struct DocumentsBanner: View {
             Spacer()
             Button("不用") { model.dismissDocumentsChanged() }
             Button("刷新会议记录") { model.resummarize() }
-                .buttonStyle(.borderedProminent)
+                .primaryActionStyle()
         }
         .font(.callout)
         .padding(.horizontal, 14)

@@ -42,8 +42,12 @@ final class Recorder {
     @ObservationIgnored private(set) var micLevel: Float = 0
     @ObservationIgnored private(set) var systemLevel: Float = 0
     private(set) var source = "mic"            // mic / system / both
+    typealias LiveLine = LiveTranscriptDisplay.Line
+
     @ObservationIgnored private var liveDisplay = LiveTranscriptDisplay()
     private(set) var liveLines: [LiveTranscriptDisplay.Line] = []
+    /// 有没有任何定稿的句子（录音中提问，design §129.1）：只在第一句定稿、新的录音开始时变；提问区看这个、不看 liveLines
+    private(set) var hasLiveLines = false
     private(set) var volatileText = ""
     private(set) var liveStatus = ""
     /// 系统声音一直是静音：可能没有允许「录制系统音频」或没有东西在播
@@ -188,6 +192,8 @@ final class Recorder {
     #endif
 
     @ObservationIgnored var onFinished: ((Result) -> Void)?
+    /// 要自动检测语言、但语言检测的模型还没下载：AppModel 接到 ModelStore 开始下载
+    @ObservationIgnored var onLanguageModelNeeded: (() -> Void)?
     /// 录音开始了（全域快捷键标记重点这时才注册，design §21.10）
     @ObservationIgnored var onStarted: (() -> Void)?
     /// 停止后实时识别收尾完（最后还没定稿的文字已经存进去），给草稿记录用（design §21.3）：会议 id、录到的秒数
@@ -239,8 +245,12 @@ final class Recorder {
     /// 可以单独暂停麦克风：麦克风＋电脑声音的录音（design §90）
     var canPauseMic: Bool { isRecording && source == "both" }
 
+    /// 正在等用户回答麦克风权限的询问（第一次录音）：这时还不算录音中，再按一次录音、全域快捷键不能再开始一场
+    /// （会建两场会议、begin 两次，第一组音源被盖掉、没人停，麦克风一直开着）
+    @ObservationIgnored private(set) var isAskingPermission = false
+
     func start(meetingId: Int64, source: String = AppSettings.recordSource, language: MeetingLanguage) {
-        guard !isRecording else { return }
+        guard !isRecording, !isAskingPermission else { return }
         self.source = source
         self.language = language
         if source == "system" {
@@ -251,8 +261,10 @@ final class Recorder {
         case .authorized:
             begin(meetingId: meetingId, makeSources: makeDeviceSources)
         case .notDetermined:
+            isAskingPermission = true
             AVCaptureDevice.requestAccess(for: .audio) { granted in
                 Task { @MainActor in
+                    self.isAskingPermission = false
                     if granted { self.begin(meetingId: meetingId, makeSources: self.makeDeviceSources) }
                     else { self.abort(meetingId, permission: true) }
                 }
@@ -522,6 +534,7 @@ final class Recorder {
     }
 
     private func begin(meetingId: Int64, makeSources: () -> [(Int, AudioSource)]) {
+        guard !isRecording else { return }
         do {
             try Paths.ensureDirectories()
             // 文件名带会议 id：当掉后可以接回原本的会议（AppModel.recoverRecordings）
@@ -663,7 +676,7 @@ final class Recorder {
         Task {
             do {
                 try await live.start()
-                guard self.live === live else { return }   // 准备期间又换了语言
+                guard self.live === live else { await live.finish(); return }
                 guard !failed else { return }
                 if !live.buffersBeforeStart {
                     offset.seconds = writer.recordedSeconds
@@ -738,12 +751,16 @@ final class Recorder {
 
     /// 显示状态和原始快稿分开：迟到结果不能把已经复核的文字覆盖回去。
     func addLiveDraft(start: Double, end: Double, text: String) {
-        if liveDisplay.addDraft(start: start, end: end, text: text) { liveLines = liveDisplay.lines }
+        if liveDisplay.addDraft(start: start, end: end, text: text) {
+            liveLines = liveDisplay.lines
+            if !hasLiveLines { hasLiveLines = true }
+        }
     }
 
     func addLiveReview(start: Double, end: Double, text: String) {
         if liveDisplay.addReview(start: start, end: end, text: text) {
             liveLines = liveDisplay.lines
+            if !hasLiveLines { hasLiveLines = true }
             if volatileText != liveDisplay.visiblePreview {
                 volatileText = liveDisplay.visiblePreview
                 onVolatileText?(volatileText)
@@ -763,6 +780,7 @@ final class Recorder {
     func resetLiveDisplay() {
         liveDisplay = LiveTranscriptDisplay()
         liveLines = []
+        hasLiveLines = false
         volatileText = ""
     }
 
@@ -774,7 +792,7 @@ final class Recorder {
         guard AppSettings.autoDetectLanguage else { return }
         let path = ModelStore.path(.languageDetection).path
         guard FileManager.default.fileExists(atPath: path) else {
-            AppModel.shared.models.autoStart(.languageDetection)   // 这次来不及，下次录音就能用
+            onLanguageModelNeeded?()   // 这次来不及，下次录音就能用
             return
         }
         tap.setDetector(LanguageDetector.Collector { [weak self] samples in
@@ -1185,28 +1203,6 @@ final class Recorder {
 /// 交给背景队列重新开始的音源（design §50.2）：同一个音源的重新开始、停止都在 Recorder 的 deviceQueue 上，不会同时
 private struct SourceBox: @unchecked Sendable {
     let source: AudioSource
-}
-
-/// 录音的单声道混音要同时送给实时逐字稿和语言检测；写档的线程调用 handler，主线程换掉接收端
-final class MixTap: @unchecked Sendable {
-    private let lock = NSLock()
-    private var live: (([Float]) -> Void)?
-    private var review: (([Float]) -> Void)?
-    private var detector: LanguageDetector.Collector?
-
-    func setLive(_ handler: (([Float]) -> Void)?) { lock.withLock { live = handler } }
-    func setReview(_ handler: (([Float]) -> Void)?) { lock.withLock { review = handler } }
-    func setDetector(_ collector: LanguageDetector.Collector?) { lock.withLock { detector = collector } }
-
-    var handler: ([Float]) -> Void {
-        { [weak self] samples in
-            guard let self else { return }
-            let (live, review, detector) = self.lock.withLock { (self.live, self.review, self.detector) }
-            live?(samples)
-            review?(samples)
-            detector?.feed(samples)
-        }
-    }
 }
 
 /// 一个实时识别的时间偏移（design §18.8）

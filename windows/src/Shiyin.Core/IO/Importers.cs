@@ -131,7 +131,14 @@ public static class PackageJson
     public sealed record MeetingInfo(
         string Title, bool TitleLocked, string MeetingDate, string Participants, string SourceFilename, int? DurationSeconds,
         string TemplateId, string UserNotes, string Channels, string? Folder, string? Language, MeetingNotes? Notes, string? NotesBy,
-        List<(int Idx, string Name)> Speakers, List<(double Time, string Label)> Bookmarks);
+        List<(int Idx, string Name)> Speakers, List<(double Time, string Label)> Bookmarks)
+    {
+        /// <summary>
+        /// 子資料夾（R153.8、M§128.4）：完整路徑（名稱陣列，第一層到這一層）。Folder 照舊是資料夾的名稱（舊版看得懂，放第一層的同名資料夾）；
+        /// 沒有在資料夾、舊的封包是 null
+        /// </summary>
+        public List<string>? FolderPath { get; init; }
+    }
 
     public sealed record SegmentInfo(double Start, double End, string Text, bool LowConfidence, int? Speaker);
 
@@ -150,6 +157,7 @@ public static class PackageJson
         if (i.DurationSeconds is int d) o.Add("durationSeconds", new JNode.Int(d));
         o.Add("templateId", i.TemplateId).Add("userNotes", i.UserNotes).Add("channels", i.Channels);
         if (i.Folder is not null) o.Add("folder", i.Folder);
+        if (i.FolderPath is { Count: > 0 } path) o.Add("folderPath", JNode.Of(path));
         if (i.Language is not null) o.Add("language", i.Language);
         if (i.Notes is not null) o.Add("notes", i.Notes.ToJson());
         if (i.NotesBy is not null) o.Add("notesBy", i.NotesBy);
@@ -209,21 +217,24 @@ public static class PackageJson
         }
         MeetingNotes? notes = r.Get("notes") is { ValueKind: JsonValueKind.Object } n ? MeetingNotes.Decode(n) : null;
         return new MeetingInfo(title, locked, date, participants, source, (int?)r.Long("durationSeconds"), template, userNotes, channels,
-            r.Str("folder"), r.Str("language"), notes, r.Str("notesBy"), speakers, bookmarks);
+            r.Str("folder"), r.Str("language"), notes, r.Str("notesBy"), speakers, bookmarks) { FolderPath = r.Strings("folderPath") };
     }
 
     // MARK: 參考文件（M§39.5）
 
-    /// <summary>documents.json 的一項：file 是封包裡原始檔的位置</summary>
-    public sealed record DocumentInfo(string Name, string File, string Kind, List<string> Pages, bool Ocr);
+    /// <summary>documents.json 的一項：file 是封包裡原始檔的位置；At 是會議中的畫面的錄音時間（M§83.1，一般的參考文件沒有）</summary>
+    public sealed record DocumentInfo(string Name, string File, string Kind, List<string> Pages, bool Ocr, double? At = null);
 
     /// <summary>原始檔放 documents/&lt;序號&gt;-&lt;檔名&gt;，序號從 1（同 Mac 的 documentEntries）</summary>
     public static List<DocumentInfo> DocumentEntries(IEnumerable<MeetingDocument> documents) =>
-        documents.Select((d, i) => new DocumentInfo(d.Name, $"documents/{i + 1}-{d.Name}", d.Kind, d.PageTexts, d.Ocr)).ToList();
+        documents.Select((d, i) => new DocumentInfo(d.Name, $"documents/{i + 1}-{d.Name}", d.Kind, d.PageTexts, d.Ocr, d.At)).ToList();
 
     public static string Write(IEnumerable<DocumentInfo> documents) => Pretty(new JNode.Arr(documents.Select(d =>
-        (JNode)new JNode.Obj().Add("name", d.Name).Add("file", d.File).Add("kind", d.Kind).Add("pages", JNode.Of(d.Pages))
-            .Add("ocr", JNode.Of(d.Ocr)))));
+    {
+        var o = new JNode.Obj().Add("name", d.Name).Add("file", d.File).Add("kind", d.Kind).Add("pages", JNode.Of(d.Pages)).Add("ocr", JNode.Of(d.Ocr));
+        if (d.At is { } at) o.Add("at", JNode.Of(at));   // 同 Mac：沒有就不寫這個鍵
+        return (JNode)o;
+    })));
 
     public static List<DocumentInfo>? ReadDocuments(string json)
     {
@@ -233,7 +244,7 @@ public static class PackageJson
         {
             if (d.Str("name") is not { } name || d.Str("file") is not { } file || d.Str("kind") is not { } kind
                 || d.Strings("pages") is not { } pages || d.Bool("ocr") is not { } ocr) return null;
-            list.Add(new DocumentInfo(name, file, kind, pages, ocr));
+            list.Add(new DocumentInfo(name, file, kind, pages, ocr, d.Get("at") is { ValueKind: JsonValueKind.Number } at ? at.GetDouble() : null));
         }
         return list;
     }

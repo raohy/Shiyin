@@ -31,10 +31,17 @@ public sealed class DetailView
     readonly RecordingPanel recording;
     readonly PlayerBar playerBar;
     readonly NotesTabs notes;
+
+    /// <summary>會議紀錄的編輯器、逐字稿的一段正在改（雲端紀錄：這時別台的版本先不套用，M§117.3）</summary>
+    public bool Editing => notes.Editing || transcript.Editing;
     /// <summary>紀錄分頁（DEBUG 的控制通道：就地改一條紀錄）</summary>
     public NotesTabs Notes => notes;
     readonly ReviewTab review;
     readonly AskTab ask;
+    /// <summary>錄音中提問（M§129）：錄音畫面的「提問」和會議頁的「提問」分頁共用</summary>
+    public LiveAsk LiveAsk { get; }
+    /// <summary>錄音中的畫面（DEBUG 的控制通道：右欄的分頁、錄音中提問）</summary>
+    public RecordingPanel Recording => recording;
     /// <summary>待確認的回答（M§31.2）：待確認分頁和紀錄旁的就地回答共用；跟著目前的會議（Show 時同步）</summary>
     public ReviewDraft ReviewDraft { get; }
     /// <summary>心智圖的縮放（R91，DEBUG 的 state 讀）</summary>
@@ -47,11 +54,12 @@ public sealed class DetailView
         this.window = window;
         ReviewDraft = new ReviewDraft(host);
         transcript = new TranscriptTab(host, window);
-        recording = new RecordingPanel(host, window);
+        LiveAsk = new LiveAsk(host, window);
+        recording = new RecordingPanel(host, window, LiveAsk);
         playerBar = new PlayerBar(host);
         notes = new NotesTabs(host, window, ReviewDraft);
         review = new ReviewTab(host, window, ReviewDraft);
-        ask = new AskTab(host, window);
+        ask = new AskTab(host, window, LiveAsk);
         playerBar.Tick += t => { if (window.State.Tab == DetailTab.Transcript) transcript.Follow(t); };
         foreach (var h in new[] { GridLength.Auto, GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto })
             Root.RowDefinitions.Add(new RowDefinition { Height = h });
@@ -128,7 +136,50 @@ public sealed class DetailView
             DetailTab.Transcript => transcript.Show(value, changed, notes.UserNotesDisclosure(value)),
             _ => ask.Show(value, changed),
         };
-        player.Child = host.Paths.HasAudio(value.Meeting) ? playerBar.Show(shown) : null;
+        player.Child = host.Paths.HasAudio(value.Meeting) ? playerBar.Show(shown) : AudioDownloading(value, changed) ?? AudioOffloaded(value);
+    }
+
+    /// <summary>
+    /// 播放條的位置：這場的錄音還在從雲端紀錄下載（同 Mac，M§117.3）；打開時馬上同步一輪（這場排最前面），下載好就換成播放條。
+    /// 連不上（離線、伺服器出錯）時不要一直轉圈：寫「要連上網路才能下載錄音」和「再試一次」（R152.4）
+    /// </summary>
+    UIElement? AudioDownloading(MeetingDetail value, bool changed)
+    {
+        if (value.Meeting.Id is not long id || host.Cloud.Status(id) is not { AudioPending: true }) return null;
+        if (changed) _ = Task.Run(host.Cloud.Sync);
+        if (host.Cloud.Current is CloudRecords.Phase.Failed)
+            return PlayerRow(Ui.Row(8, Glyph("\uE7BA"), Centered(Ui.Text(L.T("要連上網路才能下載錄音"), 13, color: Ui.Secondary)),
+                Ui.Button(L.T("再試一次"), host.Cloud.RetrySkipped)));
+        return PlayerRow(Ui.Row(8, new ProgressRing { Width = 16, Height = 16, IsActive = true }, Ui.Text(L.T("正在從雲端下載錄音…"), 13, color: Ui.Secondary)));
+    }
+
+    /// <summary>
+    /// 播放條的位置：這台沒有留錄音、在雲端（本機只留最近的錄音，R152、M§127，同 Mac 的 CloudAudioOffloaded）。
+    /// 按「下載」拉回來（下載中換成上面的「正在從雲端下載錄音…」）；這個帳號沒登入、雲端紀錄沒打開時只說明
+    /// </summary>
+    UIElement? AudioOffloaded(MeetingDetail value)
+    {
+        if (!value.AudioInCloud || value.Meeting.Id is not long id) return null;
+        if (host.Cloud.Status(id) is null) return PlayerRow(Ui.Row(8, Glyph("\uE753"), Centered(Ui.Text(LocalAudio.NeedsSignIn, 13, color: Ui.Secondary))));
+        return PlayerRow(Ui.Row(8, Glyph("\uE753"), Centered(Ui.Text(L.T("錄音在雲端，這台電腦沒有留"), 13, color: Ui.Secondary)),
+            Ui.Button(L.T("下載"), () => host.Controller.DownloadCloudAudio([id]))));
+    }
+
+    static StackPanel PlayerRow(StackPanel row)
+    {
+        row.HorizontalAlignment = HorizontalAlignment.Center;
+        row.Margin = new Thickness(0, 12, 0, 12);
+        // 橫排裡的字不會自己換行：英文的說明比較長，限制寬度讓它換行，不要超出會議頁
+        foreach (var text in row.Children.OfType<TextBlock>()) text.MaxWidth = 520;
+        return row;
+    }
+
+    static FontIcon Glyph(string glyph) => Centered(new FontIcon { Glyph = glyph, FontSize = 14, Foreground = Ui.Secondary });
+
+    static T Centered<T>(T element) where T : FrameworkElement
+    {
+        element.VerticalAlignment = VerticalAlignment.Center;
+        return element;
     }
 
     /// <summary>文字大小改了（R59）：逐字稿看得到的那幾段、錄音中的即時逐字稿重建（其他分頁由主視窗重畫）</summary>
@@ -226,6 +277,12 @@ public sealed class DetailView
             status.Child = StatusBanner();
             top.Children.Add(status);
         }
+        // 公司規定的錄音保留（R142.3）：3 天內會被刪時提醒，可以先匯出
+        if (!IsTrashed && !IsRecordingThis && host.Paths.HasAudio(meeting)
+            && CompanyPolicy.AudioDaysLeft(meeting, host.Enterprise.Account is { Cloud: false } a ? a.Retention : null, DateTimeOffset.Now) is int left and <= 3)
+            top.Children.Add(Banner(Ui.Text(left == 0 ? L.T("錄音今天會依公司規定刪除，逐字稿和會議紀錄會留著。")
+                    : L.F("錄音會在 %lld 天後依公司規定刪除，逐字稿和會議紀錄會留著。", left), 13),
+                Ui.Button(L.T("匯出錄音…"), () => _ = Dialogs.Export(window, meeting.Id!.Value, ExportItem.Audio)), Ui.Subtle));
         if (meeting.NotesDraft != 0 && Detail.Notes is not null && !IsRecordingThis && !IsTrashed)
             top.Children.Add(Banner(Ui.Text(L.T("草稿：用錄音中的即時逐字稿整理的，正式轉錄完成後會自動更新"), 13, color: Ui.Secondary), null, Ui.Subtle));
         if (Detail.SpeakerSuggestions.Count > 0 && !IsRecordingThis && !IsTrashed) top.Children.Add(SuggestionsBanner());
@@ -237,7 +294,8 @@ public sealed class DetailView
         // 每一項上下置中（名字是按鈕時比一般的文字高一點）。放不下時換行，不切掉：資料夾、日期、長度加上四位與會者和「自動」，
         // 英文介面在一般的視窗寬度會超出、最後一位被切一半（2026-11-16 英文巡檢；Mac 的 HStack 是把字縮成省略號）
         var info = new FlowPanel { Spacing = 16, LineSpacing = 6 };
-        if (window.State.FolderName(meeting.FolderId) is { Length: > 0 } folderName)
+        // 資料夾寫完整路徑（子資料夾不同層可以同名，R153.3）
+        if (window.State.FolderPathText(meeting.FolderId) is { Length: > 0 } folderName)
             info.Children.Add(Ui.Row(4, new SymbolIcon(Symbol.Folder) { Foreground = Ui.Secondary }, Ui.Text(folderName, 13, color: Ui.Secondary, wrap: false)));
         // 分享（R125.4、R125.5）：分享出去的寫幾個人、有沒有連結（點了打開分享對話框）；匯入的分享寫是誰分享的
         if (meeting.Id is long meetingId && host.Controller.ShareDetail(meetingId) is { } share)
@@ -258,6 +316,8 @@ public sealed class DetailView
             info.Children.Add(Ui.Row(4, new FontIcon { Glyph = "\uE896", FontSize = 14, Foreground = Ui.Secondary }, Ui.Text(L.F("來自 %@ 的分享", from), 13, color: Ui.Secondary, wrap: false)));
         info.Children.Add(Ui.Text($"{meeting.MeetingDate} {DateText.Weekday(meeting.MeetingDate, MeetingLanguages.Interface)}", 13, color: Ui.Secondary, wrap: false));
         if (meeting.DurationSeconds is not null) info.Children.Add(Ui.Text(L.Ui(TimeFormat.Duration(meeting.DurationSeconds, MeetingLanguages.Interface)), 13, color: Ui.Secondary, wrap: false));
+        // 雲端紀錄（R144、M§117.5）：已存到雲端、等著上傳
+        if (meeting.Id is long cloudId && CloudRecordsUi.Badge(window, host, cloudId) is { } badge) info.Children.Add(badge);
         if (Detail.UntranscribedMinutes is int minutes)
         {
             // 自動停止的錄音（M§35.3、R48.3）：後面沒人說話的部分沒有轉錄
@@ -581,6 +641,12 @@ public sealed class DetailView
                     // 雲端的整理次數用完（R136.7）
                     if (f.Kind != JobKind.Transcribe && Detail.LatestJob?.ErrorKind == "LLMError.quota")
                         actions.Children.Add(Ui.Button(L.T("升級方案…"), () => AccountSignIn.OpenPricing(host)));
+                    // 比雲端方案的單場上限長（R136.7）：改在這台電腦轉，或升級後重試
+                    if (f.Kind == JobKind.Transcribe && Detail.LatestJob?.ErrorKind == ServerTranscriber.TooLongException.Kind)
+                    {
+                        actions.Children.Add(Ui.Button(L.T("改在這台電腦轉錄"), () => host.Controller.RetryLocally(id)));
+                        actions.Children.Add(Ui.Button(L.T("升級方案…"), () => AccountSignIn.OpenPricing(host)));
+                    }
                     actions.Children.Add(Ui.Button(L.T("重試"), () => host.Controller.Retry(id)));
                 }
                 var message = Ui.Text(f.Kind == JobKind.Transcribe ? L.F("轉錄失敗：%@", L.Ui(f.Error)) : L.F("整理失敗：%@", L.Ui(f.Error)), 13, maxLines: 3, select: true);
@@ -737,7 +803,8 @@ public sealed class DetailView
 }
 
 /// <summary>
-/// 錄音中的畫面（同 Mac 的 RecordingPanel）：狀態、計時、音量條、暫停、標記重點、停止；語言切換、收音提醒；即時逐字稿和我的筆記
+/// 錄音中的畫面（同 Mac 的 RecordingPanel）：狀態、計時、音量條、暫停、標記重點、停止；語言切換、收音提醒；
+/// 即時逐字稿和右欄的「我的筆記｜提問」（M§129.1）
 /// </summary>
 public sealed class RecordingPanel
 {
@@ -786,6 +853,24 @@ public sealed class RecordingPanel
     readonly Button latest = new() { Content = L.T("回到最新"), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(12), Visibility = Visibility.Collapsed };
     readonly TextBox userNotes = new() { AcceptsReturn = true, TextWrapping = TextWrapping.Wrap };
     readonly UserNotesBox notesBox;
+    /// <summary>右欄的分頁「我的筆記｜提問」（M§129.1，同 Mac 的 RecordingSideTabs）：選哪一個跟著這場錄音，下一場回到我的筆記</summary>
+    readonly SelectorBar pane = new() { Margin = new Thickness(-8, -4, 0, 0) };
+    readonly SelectorBarItem notesItem = new() { Text = L.T("我的筆記") }, askItem = new() { Text = L.T("提問") };
+    readonly Grid notesContent = new() { RowSpacing = 8 };
+    /// <summary>錄音中提問（M§129）</summary>
+    public LiveAskPanel Ask { get; }
+    bool switchingPane;
+    /// <summary>右欄目前的分頁（DEBUG 的 state 的 sideTab，同 Mac 的 RecordingSideTab）：notes、ask</summary>
+    public string SideTab => askItem.IsSelected ? "ask" : "notes";
+    /// <summary>即時逐字稿有沒有跟著最新（DEBUG 的 state）</summary>
+    public bool FollowLatest => followLatest;
+    /// <summary>點了回答的出處，最後一次捲到的那一句的開始秒數（DEBUG 的 state 的 liveJump，同 Mac）；沒有是 -1</summary>
+    public double LiveJump { get; private set; } = -1;
+    /// <summary>點了出處亮著的那一句（3 秒，同 Mac 的 liveHighlight）</summary>
+    Grid? highlighted;
+    readonly DispatcherTimer highlightTimer = new() { Interval = TimeSpan.FromSeconds(3) };
+    /// <summary>即時逐字稿的句子是用哪一個主題建的（Ui.ThemeKey）</summary>
+    string? linesTheme;
     int shownLines;
     bool followLatest = true;
     long? meetingId;
@@ -797,11 +882,13 @@ public sealed class RecordingPanel
     /// <summary>麥克風暫停的那幾列（R116.7、M§90.2）：每次更新拿掉再照時間插回去；時段沒變就用同一個元件</summary>
     readonly Dictionary<MicPause, FrameworkElement> pauseRows = [];
 
-    public RecordingPanel(AppHost host, MainWindow window)
+    public RecordingPanel(AppHost host, MainWindow window, LiveAsk liveAsk)
     {
         this.host = host;
         this.window = window;
         notesBox = new UserNotesBox(host, userNotes, () => host.Recorder.Elapsed);
+        Ask = new LiveAskPanel(host, liveAsk, notesBox.Save, Jump);
+        highlightTimer.Tick += (_, _) => Ui.Guard(() => { highlightTimer.Stop(); Highlight(null); });
         volatileMark.TextAlignment = TextAlignment.Right;
         volatileRow = Ui.Split(volatileMark, volatileText, 12);
         ApplyScale();
@@ -881,15 +968,30 @@ public sealed class RecordingPanel
         };
         latest.Click += (_, _) => { followLatest = true; scroll.ChangeView(null, scroll.ScrollableHeight, null); latest.Visibility = Visibility.Collapsed; };
         var live = new Grid { Children = { scroll, latest } };
-        var notesTitle = Ui.Text(L.T("我的筆記"), 16, bold: true);
-        notesTitle.FontFamily = Ui.TitleFont(MeetingLanguage.Zh);
-        var notes = Ui.Column(8, notesTitle, Ui.Caption(L.T("每換一行會自動加上當下的錄音時間；整理時會優先納入這些內容。")));
+        // 右欄：「我的筆記｜提問」兩個安靜的分頁（同會議頁的分頁，M§102.1），切換只換右欄的內容；字同原本的「我的筆記」標題
+        foreach (var item in new[] { notesItem, askItem })
+        {
+            item.FontFamily = Ui.TitleFont(MeetingLanguage.Zh);
+            item.FontSize = 16;
+            pane.Items.Add(item);
+        }
+        pane.SelectedItem = notesItem;
+        pane.SelectionChanged += (_, _) => { if (!switchingPane) Ui.Guard(() => SetPane(askItem.IsSelected)); };
+        Ui.QuietTabs(pane);
+        notesContent.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        notesContent.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        notesContent.Children.Add(Ui.Caption(L.T("每換一行會自動加上當下的錄音時間；整理時會優先納入這些內容。")));
+        Grid.SetRow(userNotes, 1);
+        notesContent.Children.Add(userNotes);
+        Ask.Root.Visibility = Visibility.Collapsed;
+        var paneContent = new Grid { Children = { notesContent, Ask.Root } };
         var notesPanel = new Grid { Padding = new Thickness(16), Width = 300, RowSpacing = 8 };
         notesPanel.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         notesPanel.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        notesPanel.Children.Add(notes);
-        Grid.SetRow(userNotes, 1);
-        notesPanel.Children.Add(userNotes);
+        // 分頁那一列的右邊：提問那頁的「⋯」（清除問答紀錄）
+        notesPanel.Children.Add(Ui.Bar(pane, null, Ask.More, 0));
+        Grid.SetRow(paneContent, 1);
+        notesPanel.Children.Add(paneContent);
         var body = new Grid { BorderBrush = Ui.Divider, BorderThickness = new Thickness(0, 1, 0, 0) };
         body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MinWidth = 300 });
         body.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -911,13 +1013,89 @@ public sealed class RecordingPanel
             stars.Clear();
             lineRows.Clear();
             pauseRows.Clear();
+            highlighted = null;
+            LiveJump = -1;
             shownLines = 0;
             followLatest = true;
             notesBox.Load(detail.Meeting.Id!.Value, detail.Meeting.UserNotes);
             volatileText.Language = Ui.ContentLanguage(detail.Meeting.MeetingLanguage);
+            // 下一場錄音回到「我的筆記」（M§129.1）
+            SetPane(false);
+            Ask.Load(detail.Meeting.Id!.Value);
         }
+        // 換了深淺色、對比主題時跟著換（同會議頁的分頁）；主視窗重讀時設定可能改了，提問那頁重新看能不能問
+        Ui.QuietTabs(pane);
+        // 已經出現的句子是建的時候給的顏色（時間點的灰字）：錄音中換了主題就重建，不然淺色換深色後時間點看不見（2026-12-05 虛擬機）
+        if (linesTheme != Ui.ThemeKey)
+        {
+            if (linesTheme is not null) Rescale();
+            linesTheme = Ui.ThemeKey;
+        }
+        if (askItem.IsSelected) Ask.Refresh();
         bookmarkTimes = [.. detail.Bookmarks.Select(b => b.Time)];
         Update();
+    }
+
+    /// <summary>右欄切到「提問」或「我的筆記」（M§129.1）；左邊的即時逐字稿不動</summary>
+    public void SetPane(bool ask)
+    {
+        switchingPane = true;
+        pane.SelectedItem = ask ? askItem : notesItem;
+        switchingPane = false;
+        Ui.QuietTabs(pane);
+        notesContent.Visibility = ask ? Visibility.Collapsed : Visibility.Visible;
+        Ask.Root.Visibility = ask ? Visibility.Visible : Visibility.Collapsed;
+        // 切到提問時筆記先存好（同 Mac：筆記的編輯器收起時存檔；提問帶的是存好的筆記）
+        if (ask)
+        {
+            notesBox.Save();
+            Ask.Shown();
+        }
+        else Ask.Hidden();
+    }
+
+    /// <summary>
+    /// 點了錄音中回答的出處（M§129.1，同 Mac 的 jumpLive）：AskPrompt.LiveLineIndex 找到那一句，即時逐字稿停止跟著最新（同使用者往上捲，
+    /// 「回到最新」照舊）、把那一句捲到中間，那一句亮 3 秒（琥珀色 18% 的底，往外多 4 不改排版；對比主題是一圈文字顏色的細框）
+    /// </summary>
+    public void Jump(string time)
+    {
+        if (TimeFormat.Seconds(time) is not double seconds) return;
+        var all = host.Recorder.LiveLines;
+        var index = AskPrompt.LiveLineIndex([.. all.Select(l => (l.Start, l.End))], seconds);
+        // 錄音畫面不在主視窗上時（看著別場會議）不捲：那一句還沒排版，算不出位置
+        if (index < 0 || index >= lineRows.Count || lineRows[index] is not Grid { IsLoaded: true } row) return;
+        LiveJump = all[index].Start;
+        Highlight(row);
+        highlightTimer.Stop();
+        highlightTimer.Start();
+        followLatest = false;
+        latest.Visibility = Visibility.Visible;
+        var y = row.TransformToVisual(lines).TransformPoint(new Windows.Foundation.Point(0, 0)).Y;
+        scroll.ChangeView(null, Math.Max(0, y + row.ActualHeight / 2 - scroll.ViewportHeight / 2), null);
+    }
+
+    void Highlight(Grid? row)
+    {
+        if (highlighted is { } old)
+            foreach (var property in new[] { Panel.BackgroundProperty, Grid.BorderBrushProperty, Grid.BorderThicknessProperty, Grid.PaddingProperty,
+                                             FrameworkElement.MarginProperty, Grid.CornerRadiusProperty })
+                old.ClearValue(property);
+        highlighted = row;
+        if (row is null) return;
+        row.CornerRadius = new CornerRadius(6);
+        row.Margin = new Thickness(-4);
+        if (Ui.HighContrast)
+        {
+            row.BorderBrush = Ui.Primary;
+            row.BorderThickness = new Thickness(1);
+            row.Padding = new Thickness(3);
+        }
+        else
+        {
+            row.Background = Ui.Tint(Ui.Signal.Color, 0.18);
+            row.Padding = new Thickness(4);
+        }
     }
 
     public void Update()
@@ -1000,8 +1178,10 @@ public sealed class RecordingPanel
         }
 
         var all = r.LiveLines;
+        // 提問那頁：有沒有定稿的句子變了才重新看能不能問（只看這一件事，不重建問答）
+        if (askItem.IsSelected) Ask.LinesChanged(all.Count > 0);
         foreach (var row in pauseRows.Values) lines.Children.Remove(row);
-        if (all.Count < shownLines) { lines.Children.Clear(); stars.Clear(); lineRows.Clear(); shownLines = 0; }
+        if (all.Count < shownLines) { lines.Children.Clear(); stars.Clear(); lineRows.Clear(); highlighted = null; shownLines = 0; }
         if (lines.Children.Count == 0 && all.Count == 0 && r.VolatileText.Length == 0)
             lines.Children.Add(Ui.Text(host.Settings.LiveTranscription ? L.T("開始說話後，逐字稿會即時出現在這裡。") : L.T("即時逐字稿已在設定中關閉，錄音結束後會正式轉錄。"), color: Ui.Secondary));
         else if (shownLines == 0 && lines.Children.Count > 0 && all.Count > 0) lines.Children.Clear();
@@ -1035,6 +1215,7 @@ public sealed class RecordingPanel
         for (var i = 0; i < stars.Count; i++) stars[i].Visibility = starred.Contains(i) ? Visibility.Visible : Visibility.Collapsed;
         volatileText.Text = r.VolatileText;
         volatileText.Foreground = Ui.Secondary;
+        volatileMark.Foreground = Ui.Secondary;
         if (r.VolatileText.Length > 0) lines.Children.Add(volatileRow);
         if (followLatest) scroll.ChangeView(null, double.MaxValue, null, disableAnimation: true);
     }
@@ -1099,6 +1280,7 @@ public sealed class RecordingPanel
         stars.Clear();
         lineRows.Clear();
         pauseRows.Clear();
+        highlighted = null;
         shownLines = 0;
         if (meetingId is not null) Update();
     }

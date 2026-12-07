@@ -66,7 +66,7 @@ public class PromptTests
         if (range[1] <= fx.Segments.Count)
             Golden.Text(dir + "correction-prompt-range.txt", TranscriptCorrection.Prompt(correction, range[0], range[1]));
         // 精簡逐字稿（R96、M§70）：跟 JobRunner.Clean 一樣組 Context
-        var cleanup = new TranscriptCleanup.Context(l, fx.Segments.Select(s => (s.Text, SpeakerName(s.Speaker))).ToList());
+        var cleanup = new TranscriptCleanup.Context(l, fx.Segments.Select(s => s.Text).ToList());
         Golden.Text(dir + "clean-system.txt", TranscriptCleanup.System(l));
         Golden.Text(dir + "clean-prompt.txt", TranscriptCleanup.Prompt(cleanup, 0, fx.Segments.Count));
 
@@ -108,6 +108,37 @@ public class PromptTests
             Golden.Text(dir + "ask-meeting-prompt-documents.txt", AskPrompt.MeetingPrompt(meeting, meeting.DecodedNotes, lines,
                 fx.History.TakeLast(3).ToList(), fx.Question, today, fx.Documents.Select(DocumentText.From).ToList()));
         }
+    }
+
+    /// <summary>
+    /// 錄音中提問（M§129.2，同 Mac 的 GoldenDump）：每個語言的會議用自己的段落當即時逐字稿（只有開始時間和文字，沒有說話者），加上筆記、
+    /// 標記重點、最近 3 組追問、問題。有參考文件、沒有畫面的會議另外比 -documents 那一份；有畫面的（-screens）Windows 不錄會議中的畫面，不比
+    /// </summary>
+    [Theory, MemberData(nameof(Keys))]
+    public void LiveAskPrompts(string key)
+    {
+        var fx = Golden.Meeting(key);
+        var l = fx.Language;
+        var dir = $"prompts/{key}/";
+        var today = Golden.Fixtures.Str("today") ?? "2026-10-20";
+        var lines = AskPrompt.LiveLines(fx.Segments.Select(s => (s.Start, s.Text)));
+        var history = fx.History.TakeLast(3).ToList();
+        Golden.Text(dir + "ask-live-system.txt", AskPrompt.LiveSystem(l));
+        Golden.Text(dir + "ask-live-prompt.txt", AskPrompt.LivePrompt(fx.Meeting, lines, fx.Bookmarks, history, fx.Question, today));
+        if (fx.Documents.Count > 0 && File.Exists(Path.Combine(Golden.Root, "expected", dir + "ask-live-system-documents.txt")))
+        {
+            Golden.Text(dir + "ask-live-system-documents.txt", AskPrompt.LiveSystem(l, documents: true));
+            Golden.Text(dir + "ask-live-prompt-documents.txt", AskPrompt.LivePrompt(fx.Meeting, lines, fx.Bookmarks, history, fx.Question, today,
+                fx.Documents.Select(DocumentText.From).ToList()));
+        }
+    }
+
+    /// <summary>錄音中提問的即時逐字稿（M§129.2）：fixtures 的 liveAskLines（一小時以上的時間、前後空白、空的句子）</summary>
+    [Fact]
+    public void LiveAskLines()
+    {
+        var lines = Golden.Fixtures.GetProperty("liveAskLines").EnumerateArray().Select(x => (Golden.Number(x.Get("start")), x.Str("text") ?? ""));
+        Golden.Json("util/live-ask-lines.json", JsonSerializer.Serialize(AskPrompt.LiveLines(lines)));
     }
 
     [Fact]

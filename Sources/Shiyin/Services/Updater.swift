@@ -150,6 +150,7 @@ final class Updater {
             if Self.isNewer(manifest.version, than: Self.currentVersion) {
                 state = .available(manifest)
                 prompt = manifest
+                UsageStats.shared.updateEvent("prompted")
             } else {
                 state = .upToDate
             }
@@ -158,6 +159,7 @@ final class Updater {
         } catch {
             // 自动检查失败不跳窗口打扰用户，只显示在设置里
             state = .failed(error.localizedDescription)
+            UsageStats.shared.updateEvent("checkFailed")
             log.error("update check failed: \(error.localizedDescription, privacy: .public)")
         }
     }
@@ -170,6 +172,7 @@ final class Updater {
         if case .installing = state { return }
         // 从设置页开始时，主窗口还开着的询问收起来：开着的 alert 会挡住结束（下载中结束要能问）
         prompt = nil
+        UsageStats.shared.updateEvent("started")
         var workDir: URL?
         do {
             guard !model.recorder.isRecording, !model.runner.isBusy else { throw UpdateError.busy }
@@ -201,6 +204,7 @@ final class Updater {
             guard FileManager.default.isWritableFile(atPath: target.deletingLastPathComponent().path) else {
                 // 一般用户账号不能改 /Applications：打开 DMG 让用户自己拖
                 NSWorkspace.shared.open(dmg)
+                UsageStats.shared.updateEvent("failed")
                 state = .failed(String(localized: "没有权限替换「\(target.deletingLastPathComponent().path)」里的拾音，已经打开下载好的 DMG，请把拾音拖进「应用程序」取代旧版"))
                 return
             }
@@ -216,6 +220,7 @@ final class Updater {
             progress = nil
             // 失败时把下载和解出来的文件都删掉，旧版完全不受影响
             if let workDir { try? FileManager.default.removeItem(at: workDir) }
+            UsageStats.shared.updateEvent("failed")
             state = .failed(error.localizedDescription)
             model.errorMessage = String(localized: "更新失败：\(error.localizedDescription)")
         }
@@ -245,8 +250,18 @@ final class Updater {
         return staged
     }
 
-    /// 新 app 的签名要有效，而且符合目前这个 app 的 designated requirement（自签证书时等于同一张证书）
-    static func checkSignature(_ app: URL) throws {
+    /// Developer ID 版的拾音（design §112.3）：Apple 发的 Developer ID 证书、这个 Team 签的、bundle id 是拾音。
+    /// 是真的 Developer ID 版 `codesign -d -r-` 印出来的 designated requirement；Team ID 是作者的开发者账号
+    nonisolated static let developerTeamID = "YBKD3L94QR"
+    nonisolated static func developerIDRequirement(team: String = developerTeamID) -> String {
+        "identifier \"com.weiwei.shiyin\" and anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6]"
+            + " and certificate leaf[field.1.2.840.113635.100.6.1.13] and certificate leaf[subject.OU] = \"\(team)\""
+    }
+
+    /// 新 app 的签名要有效，而且符合目前这个 app 的 designated requirement（自签证书时等于同一张证书），
+    /// 或是 Developer ID 版的拾音（过渡，design §112.3：自签的版本要能更新成 Developer ID 签的版本；
+    /// 换成 Developer ID 之后这两个条件是同一条）
+    static func checkSignature(_ app: URL, team: String = developerTeamID) throws {
         var selfCode: SecCode?
         var selfStatic: SecStaticCode?
         var requirement: SecRequirement?
@@ -260,9 +275,15 @@ final class Updater {
         }
         let flags = SecCSFlags(rawValue: UInt32(kSecCSCheckAllArchitectures | kSecCSCheckNestedCode | kSecCSStrictValidate))
         let status = SecStaticCodeCheckValidity(newStatic, flags, requirement)
-        guard status == errSecSuccess else {
-            throw UpdateError.signature(SecCopyErrorMessageString(status, nil) as String? ?? String(localized: "错误代码 \(status)"))
+        guard status != errSecSuccess else { return }
+        var developerID: SecRequirement?
+        if SecRequirementCreateWithString(developerIDRequirement(team: team) as CFString, [], &developerID) == errSecSuccess, let developerID,
+           SecStaticCodeCheckValidity(newStatic, flags, developerID) == errSecSuccess {
+            log.info("update signed with Developer ID")
+            return
         }
+        // 两个都不符合：说的是跟目前的签名比的结果（一般人遇到的是这个）
+        throw UpdateError.signature(SecCopyErrorMessageString(status, nil) as String? ?? String(localized: "错误代码 \(status)"))
     }
 
     /// 写一个固定内容的小脚本，路径用参数传入：等这个 app 结束 → 旧版改名备份 → 放进新版 → 成功删备份、失败还原 → 重新打开

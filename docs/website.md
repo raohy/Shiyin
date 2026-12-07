@@ -32,6 +32,7 @@
 | 首頁 | `/`、`/en/`、`/ja/` | 一句話介紹、示範、怎麼用（附真實截圖）、隱私與整理工具、系統需求與下載、最近更新、常見問題 |
 | 版本說明 | `/changelog/`、`/en/changelog/`、`/ja/changelog/` | 每一版的更新內容，附發布日期和下載連結（日文版顯示英文的更新內容） |
 | 下載 | `/download`、`/download/windows`、`/download/windows-arm64` | 直接轉到最新版的 DMG、Windows 的 x64、ARM64 安裝檔，給 README、社群貼文用的固定連結 |
+| Discord | `/discord` | 轉到 Discord 社群的邀請連結（`content.mjs` 的 `DISCORD`，永久的邀請）；頁尾「資源」那一欄連這裡 |
 | Windows 版 | `/windows/`、`/en/windows/`、`/ja/windows/` | Windows 版的介紹、需求、下載和安裝步驟（§16） |
 | 指南 | `/guides/`、`/guides/<slug>/`（英文、日文加 `/en`、`/ja`） | 教學和比較（§14.2） |
 | 找不到頁面 | 404 | 說明找不到，給回首頁和版本說明的連結 |
@@ -133,6 +134,15 @@
 - 隱私的企業伺服器那一段：加分享（R125.8：你分享的會議存在公司的伺服器，直到你停止分享或到期；同事分享的網址可以「從連結匯入」）。另外寫「用 email 寄出」不經過任何伺服器。
 - 功能清單（結構化資料）：翻譯那一條改成包含浮動字幕；加「分享會議：透過公司的伺服器或用 email 寄出」。
 
+### 4.13 5.5.3 補進首頁、Windows 頁、企業版、指南的內容（2026-12-01 使用者：「官網也可以先寫」，四項都選）
+
+只寫 5.5.3 使用者看得到的；中、英、日三份一起改（指南照 §19 只有中、英）。
+
+- 首頁、Windows 頁的「會議多了，用資料夾整理」：重點多一條「展開資料夾，就看得到哪一場在錄音、轉錄到哪裡」（R101.7）。
+- 企業版分頁（§18）：多一段「公司的規定，每台電腦自動照做」（錄音、會議保留多久、匯出浮水印、帳號頁顯示公司的標誌和規定，R142），放在管理後台後面；示意圖是左邊一張三條規定的卡、右邊一份頁尾有浮水印的文件。常見問題多兩題：沒有顯示卡時把轉錄交給外部的服務（R143：員工的拾音會寫出錄音送到哪裡）、員工電腦上的會議留多久；「會議資料會送到拾音嗎」補一句外部轉錄。
+- 指南（§19）：「側欄和資料夾」加展開的會議的狀態；「公司和帳號」多一頁「公司的規定」（`/guides/account/company-rules/`：資料保留怎麼做、快到期的提示、浮水印的樣子、公司的標誌），「公司看得到什麼」寫清楚公司用外部服務轉錄時帳號頁會寫出來。
+- 雲端紀錄（R144）：文字和頁面都先寫好，用開關關著，見 §21。
+
 ### 4.6 電腦上左右交錯（2026-11-30 使用者：「在電腦上可以切左右」，選了左右交錯分欄）
 
 - 寬度 960 以上（電腦），頁首、各段的外框最寬 1280：
@@ -187,9 +197,12 @@
 - 數據列：首屏和影片之間一排四格：下載次數、GitHub 星星、5 種會議語言、100% 在你的電腦上轉錄（數字從 0 跑上來，§4.7）；首屏原本那行「已下載 N 次」拿掉。
 - 功能總覽：四大功能後面一段「還有這些」，一格一格的小卡（單色圖示、名稱、一句話），點了到指南那一頁：說話者辨識、詞彙表、即時翻譯和字幕、問會議、匯出、分享、錄音島、讓 AI 工具讀取會議、Windows 版。
 - 使用情境分頁：「不只一般會議」一段，四個分頁（一對一、客戶訪談、課堂／演講、腦力激盪，照 app 的範本），點了換成那種範本整理出來的紀錄範例；用 radio 做，不用 JavaScript（`site/src/usecases.mjs`、`usecases.css`）。
-- 方案頁（`/pricing/`，三種語言）：個人版「免費」（全部功能，用自己的 Claude、ChatGPT、Gemini 或 API 整理）和企業版「寫信洽詢」（多了公司的伺服器、分享、公司詞彙表、公司帳號登入、管理後台）兩欄，下面一張功能對照表和幾題常見問題；不寫價格（之後要收費時加一欄）。`site/src/pricing.mjs`。
-- 頁尾：四欄（產品：功能、下載、Windows 版、企業版、方案、版本說明；資源：指南、教學文章、GitHub、回報問題；關於：隱私權政策、使用條款、授權（AGPL-3.0）、贊助、聯絡信箱；語言），最下面一行「© 2026 拾音 Shiyin」和個人開源專案的說明。
-- 隱私權政策（`/privacy/`）、使用條款（`/terms/`）：三種語言，照 app 和網站實際的做法寫（`site/src/legal.mjs`）；條款是草稿，法律用語由使用者確認。
+- 方案頁（`/pricing/`，三種語言）：個人版「免費」（全部功能，用自己的 Claude、ChatGPT、Gemini 或 API 整理）和企業版「寫信洽詢」（多了公司的伺服器、分享、公司詞彙表、公司帳號登入、管理後台）兩欄，下面一張功能對照表和幾題常見問題。`site/src/pricing.mjs`。
+  - 拾音雲端（`#cloud`，2026-12-01）：Paddle 正式帳號的審核要網站上有價格（使用者同意先放、標「即將推出」，登入、結帳頁照舊關著，§20）。Free／Standard／Pro 的價格、首月價、年繳和額度一張表，下面一行含稅、Paddle、取消、退款、條款的說明；數字要跟雲端的方案表一樣，改了兩邊一起改。
+- 頁尾：四欄（產品：功能、下載、Windows 版、企業版、方案、版本說明；資源：指南、教學文章、GitHub、回報問題；關於：隱私權政策、使用條款、退款政策、Cookie 政策、授權（AGPL-3.0）、贊助、聯絡信箱；語言），最下面一行「© 2026 拾音 Shiyin」和個人開源專案的說明。
+- 隱私權政策（`/privacy/`）、使用條款（`/terms/`）、退款政策（`/refund/`）、Cookie 政策（`/cookies/`，2026-12-02 使用者要的）：三種語言，照 app 和網站實際的做法寫（`site/src/legal.mjs`）；條款是草稿，法律用語由使用者確認。
+  - Cookie 政策：網站本身不用 cookie；拾音雲端的網頁只用登入和安全必要的（`__Host-shiyin` 7 天、Google／Apple 登入時的幾個 15 分鐘內刪、`shiyin-restore` 15 分鐘、`shiyin-unlock-…` 12 小時，名稱和期限照雲端 api 的程式），結帳頁的 Paddle、Cloudflare 的安全 cookie 照它們的政策。都是必要的，所以**不放 cookie 同意的視窗**；之後加了分析、廣告的 cookie 才要加。雲端的 api 加了新的 cookie 要跟著改這一頁。
+  - 拾音雲端（2026-12-01，使用者看過中文草稿）：使用條款寫提供者 CHUN WEI CHANG（個人、臺灣）、Paddle 是賣方、自動續訂、取消、換方案、調價和停止服務前 30 天通知、合理使用、可用性、刪帳號；隱私權政策寫雲端收到哪些資料、留多久（錄音和結果最多 2 天、整理的內容不存、IP 90 天、log 14 天、刪帳號 30 天內可以復原）、交給誰（Google、Cloudflare、GPUtw、AI 服務、Paddle）；退款政策：第一次付款 7 天內寫信全額退款，續訂和升級的差額不退。雲端整理決定用哪家 AI 後，隱私權政策的「我們選用的 AI 服務」要寫出名字。
 
 ### 4.8 企業版的分頁（2026-11-30 使用者：「加上企業版專屬分頁」，選了中英日都做、寫信聯絡）
 
@@ -217,7 +230,7 @@
 - 截圖：只有一份來源，是 README 用的 `docs/images`（英文版用 `docs/images/en`）。建置時複製 PNG 當備援；網頁優先用 AVIF（原尺寸和 960 寬兩種，品質 60，大小約原本的四分之一，文字看不出差別）；Mac 的截圖淺色、深色各一張（`<name>.png`、`<name>-dark.png`），網頁依訪客的系統用 `prefers-color-scheme` 選（§16.5）。缺 AVIF 時建置失敗，提醒先跑 `make-images.sh`。
 - 網址（英文、日文在前面加 `/en`、`/ja`）：
   - 頁面：`/`、`/changelog/`、`/windows/`（有 Windows 版才有）、`/guides/`、`/guides/<slug>/`（只有寫了的語言）、404 頁（`/404.html`）
-  - 轉址（`_redirects`）：`/download`（最新的 DMG）、`/download/windows`、`/download/windows-arm64`（最新的 Windows 安裝檔），三種語言都有
+  - 轉址（`_redirects`）：`/download`（最新的 DMG）、`/download/windows`、`/download/windows-arm64`（最新的 Windows 安裝檔），三種語言都有；`/discord`（Discord 社群的邀請連結，只有這一個網址）
   - 其他（只有根目錄）：`/robots.txt`、`/sitemap.xml`、`/llms.txt`、`/<IndexNow 的金鑰>.txt`、`/demo.js`、`/platform.js`、`/images/`、`/videos/`
 - 日文版：介面名稱照 app 的英文寫（「Record」「To confirm」），常見問題和下載區寫清楚 app 只有英文、繁體中文介面；截圖用英文版的；字體改用 Hiragino Sans（`:lang(ja)`），不然漢字會用蘋方的中文字形。
 - SEO：每頁的標題和說明、canonical、`hreflang`（三種語言互相指向，x-default 指中文）、`sitemap.xml`、分享預覽（Open Graph、1200×630 的圖）。網站網址從環境變數 `SITE_URL` 讀，預設 `https://shiyin.weibuilds.com`。
@@ -230,6 +243,15 @@
 - 純 CSS 循環（10 秒一輪，script 只能用自己網站的，CSP 也不讓 `data:` 圖），減少動態效果時兩張上下排、框一直亮著。框和游標的位置是圖上的百分比，換圖要重量。
 - 圖：`site/public/images/gatekeeper-dialog`、`gatekeeper-settings`（AVIF＋PNG 備援），2026-11-18 在這台 Mac 用隔離過的拾音複本觸發、`screencapture -l` 截的（深色）；系統設定只裁「安全性」那塊（側欄有使用者的名字和 Apple 帳號）。
 - 英文、日文首頁只有步驟文字（畫面上的字是中文）：Done／Move to Trash、Open Anyway；完了／ゴミ箱に入れる、このまま開く。
+
+### 6.2 換成 Apple 認證的簽章之後（design §112.6、DV5）
+
+`SHIYIN_DEVELOPER_ID=1`（`site.yml` 帶 repo 變數 `vars.SHIYIN_DEVELOPER_ID`，同 release.yml 換簽章用的那一個）時，官網照 Developer ID 版寫；沒設照現在的寫法。官網在「打包」跑完後會重建，所以 DV5 設好變數、推 tag 之後跟著新版一起換。
+
+- 首頁下載區的步驟（中、英、日）剩兩步：① 打開 DMG，把拾音拖進「應用程式」；② 第一次打開時 macOS 會問「這是從網路下載的 app，確定要打開嗎？」，按「打開」就好（拾音經過 Apple 公證）。中文的真畫面示範（§6.1）不放。
+- 使用說明「開始使用」的安裝（中、英）同樣剩兩步。
+- 疑難排解的「第一次打開被擋下來」（中、英，錨點照舊 `blocked`）換成「更新時說『新版的簽章不符』」：比 5.5.3 舊的拾音不認得新的簽章，app 裡的更新會停在這句；到官網下載最新的 DMG，拖進「應用程式」取代一次就好，會議資料都會保留，之後的更新照常在 app 裡完成。
+- W3（§1）「沒有 Apple 開發者簽章，要先按完成…」那句在這時候不成立；換之後 §1、§6.1 一起改寫成現在的樣子（README 的安裝段落也是，DV5 一起改）。
 
 ## 7. 版本說明自動更新
 
@@ -392,15 +414,7 @@ app 加了在主視窗看得到的功能時，示範也要補上，不然官網�
 
 ## 13. 贊助
 
-Ko-fi：`https://ko-fi.com/weiwei_chang`（PayPal 收款；GitHub Sponsors 沒有開放台灣）。
-
-| 位置 | 內容 |
-|---|---|
-| 下載區最後的點星區塊 | 說明後面加一句「也可以請我喝杯咖啡」（英文 or you can buy me a coffee、日文 コーヒーをおごっていただくこともできます）；點星按鈕下面加一顆一樣寬的「請我喝杯咖啡」（Buy me a coffee、コーヒーをおごる），咖啡杯圖示用內嵌的 SVG |
-| 頁尾 | GitHub 後面加「贊助」（Sponsor、支援する） |
-
-- 只連到 Ko-fi 的頁面。Ko-fi 的浮動按鈕要在官網跑它的 script，贊助面板要開 iframe，都要放寬 CSP，也會讓訪客連到第三方，不用
-- 不寫要湊錢做什麼（例如開發者帳號的年費），語氣是「覺得好用的話」
+官網不放贊助（2026-12-01 起）：Paddle 正式帳號的網域審核把網站歸成「捐款（Other/Donations）」退件，捐款是 Paddle 不接的類別；使用者選了拿掉官網的贊助、讓拾音雲端（付費訂閱）成為網站上唯一的付費項目，再請 Paddle 重審。Ko-fi（`https://ko-fi.com/weiwei_chang`）只留在 GitHub 的 README。之後不要在官網加贊助、捐款的連結或文字。
 
 ## 14. 搜尋和 AI 找得到
 
@@ -452,10 +466,11 @@ Ko-fi：`https://ko-fi.com/weiwei_chang`（PayPal 收款；GitHub Sponsors 沒�
 |---|---|---|
 | AlternativeTo | 登錄 app，加到 Otter、Granola、MacWhisper、Meetily 的替代清單 | 要驗證 email |
 | OpenAlternative | 表單送出 | 要登入 |
-| open-source-mac-os-apps | 改 applications.json 發 PR | 2026-10-21 發了 serhii-londar/open-source-mac-os-apps#1730，2026-10-29 還沒合併 |
+| open-source-mac-os-apps | 改 applications.json 發 PR | 2026-10-21 發了 serhii-londar/open-source-mac-os-apps#1730，2026-11-22 合併 |
 | Product Hunt、Show HN | 本人發、本人回應 | 不能拉票 |
 | 台灣媒體、社群 | 寄給報導過 Breeze ASR 25 的 INSIDE、TechNews；PTT MAC 板 | |
-| awesome-whisper | 要 100 顆星以上 | 之後再說 |
+| awesome-whisper、awesome-macOS | 發 PR | 2026-12-05 都送不進去：sindresorhus/awesome-whisper（2026-09 起）、iCHAIT/awesome-macOS（2026-10-21 起）只讓協作者、以前的貢獻者開 PR |
+| awesome-privacy | Speech to Text 分類 | pluja/awesome-privacy 要專案滿 6 個月、有穩定版，2027-04 以後再送 |
 
 不做：awesome-selfhosted（只收網路服務）、Homebrew 官方 cask（要公證）、買連結、灌評論、用多個帳號推薦。
 
@@ -471,12 +486,37 @@ Ko-fi：`https://ko-fi.com/weiwei_chang`（PayPal 收款；GitHub Sponsors 沒�
   - 所以 Google 這邊要靠 §14.4 的站外連結和在 Search Console 手動「要求建立索引」（一天約 10 個），再改站內的字幫助不大。2026-11-18 送了 7 個：三種語言的首頁、Windows 頁、指南列表、比較（中文）、Google Meet 逐字稿。
   - Bing 這邊（ChatGPT 搜尋、Copilot、DuckDuckGo 用它的索引）：DuckDuckGo 搜 `site:shiyin.weibuilds.com` 有首頁、英日文首頁、Windows 頁和 5 篇指南，IndexNow 有用。
   - 用各家爬蟲的 User-Agent（Googlebot、bingbot、GPTBot、OAI-SearchBot、ClaudeBot、PerplexityBot、ChatGPT-User、Claude-User）抓首頁、指南、llms.txt 都是 200，Cloudflare 沒有擋。
+- **2026-12-05 的狀況**（上線 6 週半）：
+  - Google：sitemap 12-04 讀取成功、155 個網址，**編入索引仍是 0**（索引報表還停在 23 個：已檢索未建立索引 10、已找到未建立索引 13）。首頁 11-19 被抓過（11-18 要求建立索引之後）還是沒收；即時測試「Google 可為網址建立索引」、轉譯畫面正常；沒有人工判決處罰、安全性問題。90 天只抓 105 次，404 只有 11-03 以前的 `/favicon.ico`。外部連結仍是 0。
+  - 整個網域 Google 只收了 `www.weibuilds.com` 首頁，而那一頁沒有直接連到官網（只連到部落格自己的 `/projects/shiyin/`，那頁沒收）。
+  - 第三方的目錄 veryearth.com 從 awesome-mac 自動收錄了官網，整段照抄標題和說明，Google 已經收了它的 4 頁。README 和首頁只有一句一樣，不是跟 GitHub 重複。
+  - 搜「拾音 Shiyin」Google 會改搜「十音 Shiyin」（同名的影片創作者），AI 摘要有提到拾音，引用的是工具目錄 heooo.com。
+  - 11-30 指南拆成短頁後，網站從 23 頁變成 152 頁可收錄，其中 93 頁正文不到 800 字（50 頁不到 400 字）。
+  - 12-05 重新要求建立索引 11 個：三種語言的首頁、Windows 頁（中、英）、指南列表（中）、比較（英）、離線轉錄（中）、錄線上會議（英）、中英夾雜、ChatGPT／Claude（英）。第 12 個就「超過配額」；網址前綴和網域兩個資源共用同一份額度。
+  - 12-05 做了 §14.6 的收斂：可收錄的頁面 152 → 29；部落格首頁「施工中」的拾音直接連到官網。
 - **Bing**：使用者到 Bing Webmaster Tools 從 Search Console 匯入網站（ChatGPT 搜尋、Copilot 用 Bing 的索引）。
 - **AI 回答**：固定一組問題，每月各問 3 次（ChatGPT、Perplexity、Gemini、Google AI 摘要），記錄拾音被提到幾次（例如 2/3）、被引用的是哪一頁：
   - 中文：「Mac 上推薦的會議記錄 app」「Google Meet 中文逐字稿怎麼做」「不上傳的會議逐字稿工具」「中英夾雜的逐字稿工具」
   - 英文：「open source Granola alternative for Mac」「local meeting transcription app for Mac」「meeting notes app that uses my ChatGPT subscription」
   - 日文：「Mac 議事録 アプリ 無料 ローカル」
 - **Cloudflare 流量**：參照來源主機（google、bing、chatgpt.com、perplexity.ai）。
+
+### 14.6 Google 收錄之前先收斂
+
+官網上線 6 週半 Google 一頁都沒收（§14.5），網址審查、即時測試都沒有技術問題。Google 的說明和實務文章對這種狀況的做法一致：
+
+- 「已檢索 - 目前尚未建立索引」常常是看整個網站的品質，不是單一頁。Google 對網站整體的判斷說過：沒幫助的內容比例高，其他頁面也會受影響，拿掉沒幫助的內容可以幫其他頁面。
+- 新網站先求少而扎實：先讓首頁收錄，Google 再從首頁往下收。
+- 從 Google 已經收錄的頁面連過來，比只在 sitemap 裡有力。
+
+所以 2026-12-05 起：
+
+- **只開放 29 頁給搜尋引擎**：三種語言的首頁、版本說明、Windows 頁、企業版、方案、指南列表，和 §14.2 的 11 篇教學、比較。這些在 sitemap 裡。
+- **指南的主題總覽、小頁（§19，126 頁）和法律頁（隱私權、條款、退款、Cookie）`noindex, follow`、不放 sitemap**：小頁一頁講一件事，正文多半只有兩三百字；法律頁對搜尋沒有幫助。頁面照常顯示、連結照常可以點，canonical、分享預覽照舊（`layout` 的 `holdIndex`）。`llms.txt` 照樣列出每一頁（給 AI 工具讀，跟 Google 收錄無關）。
+- **作者的部落格首頁（Google 唯一收錄的頁面）直接連到官網**：「施工中」的拾音原本連到部落格的 `/projects/shiyin/`，改成 `https://shiyin.weibuilds.com/`。
+- 部署後每天在 Search Console 對這 29 頁要求建立索引，額度用完隔天繼續。
+
+**什麼時候加回來**：首頁、教學文章開始編入索引（Search Console 的「已編入索引」大於 0，且維持兩週）之後，先把主題總覽加回 sitemap、拿掉 noindex，再一批一批加小頁；正文太短的小頁先補內容或併到總覽再加。
 
 ## 15. 介紹影片
 
@@ -588,7 +628,7 @@ Windows 使用者最容易卡住的是第一次執行時的 SmartScreen（拾音
 - 導覽列多一個「企業版」（英文 Enterprise、日文 企業向け），在「Windows」後面；頁尾也放。首頁隱私區塊企業伺服器那一段的「想在公司導入…」連到這一頁（信箱照舊在這一頁）。
 - 內容（只寫公司自己架的伺服器，不提拾音雲端；不寫價格、方案、「聯絡業務」；不放任何一家公司的資料）：
   1. 首屏：標題（例如「讓整間公司用拾音，會議資料不出公司」）、一句說明、按鈕「寫信洽詢」（`mailto:`）。
-  2. 左右交錯的幾段（同 §4.6 的版面，截圖可以先用示意的圖，之後再換真的後台截圖）：資料留在公司（自己的伺服器、顯示卡轉錄、整理用公司接的模型）；同事之間分享會議（網頁版、通知信、期限、誰打得開、存取紀錄）；公司詞彙表（員工的拾音自動帶入）；用公司帳號登入（Google Workspace）；管理後台（員工、邀請、用量、稽核紀錄）；Mac、Windows 都能用、員工照常用拾音。
+  2. 左右交錯的幾段（同 §4.6 的版面，截圖可以先用示意的圖，之後再換真的後台截圖）：資料留在公司（自己的伺服器、顯示卡轉錄、整理用公司接的模型）；同事之間分享會議（網頁版、通知信、期限、誰打得開、存取紀錄）；公司詞彙表（員工的拾音自動帶入）；用公司帳號登入（Google Workspace）；管理後台（員工、邀請、用量、稽核紀錄）；公司的規定（資料保留、匯出浮水印、公司的標誌，§4.13）；Mac、Windows 都能用、員工照常用拾音。
   3. 怎麼導入：三步（寫信 → 在公司的主機裝伺服器（Docker、安裝說明）→ 員工在拾音的「設定 → 帳號」或第一次打開時登入）。
   4. 常見問題：要什麼主機、沒有顯示卡可以嗎、資料會不會送到拾音、跟免費版的差別、可以先試用嗎。
   5. 最後一段再放一次「寫信洽詢」和信箱。
@@ -608,4 +648,41 @@ Windows 使用者最容易卡住的是第一次執行時的 SmartScreen（拾音
 - 搜尋（`site/src/docs-search.ts`，建置時用 `stripTypeScriptTypes` 轉成 `/docs-search.js`）：索引寫在每一頁的 `<script type="application/json" id="docs-index">`（CSP 不允許另外抓檔案）：每一頁的標題、主題、一句話、小標題、內文。每個詞都要出現，標題最重要，再來小標題、一句話、內文；最多八筆，打的詞標出來，對到小標題時連到那一段。↑↓ 選、Enter 或點了過去、Esc 清掉；打了字時面板只列結果。沒有 JavaScript 時搜尋框藏著。
 - 內容：`site/src/docs.mjs` 的 `DOCS` 是段落的材料（照 5.5.0 已經發布的功能寫，README、app 的使用說明、規格；還沒上線的拾音雲端不寫），`TOPICS` 是主題和小頁：每個小頁用 `from` 指定拿哪幾段、寫一句話的 `desc`（好幾段併一頁時另外寫 `h1`）。段落裡「`../舊的頁/#段落`」的連結產生時換成新的網址。Mac 為主，Windows 不同的地方各頁用灰色的「Windows」標出來，另外集中在參考的兩頁。錄音截圖的 AMI 出處跟著截圖。
 - 語言：主題、小頁有中文、英文；日文版的指南首頁、面板列出日文的教學文章，主題、小頁連到英文（標「English」），日文之後再補。教學文章照舊只有寫了的語言。
-- 樣式只寫進指南的頁面（`site/src/docs.css`）；sitemap、`llms.txt`（英文的主題和小頁）列出每一頁；結構化資料：小頁 `TechArticle`、總覽 `CollectionPage`，麵包屑到主題、小頁。頁面標題「小頁｜主題｜拾音指南」（英文「小頁 – 主題 | Shiyin Guides」）。
+- 樣式只寫進指南的頁面（`site/src/docs.css`）；`llms.txt`（英文的主題和小頁）列出每一頁，sitemap 在 Google 收錄官網之前先不放主題和小頁（noindex，§14.6）；結構化資料：小頁 `TechArticle`、總覽 `CollectionPage`，麵包屑到主題、小頁。頁面標題「小頁｜主題｜拾音指南」（英文「小頁 – 主題 | Shiyin Guides」）。
+
+## 20. 拾音雲端的網頁（`/signin/`、`/account/…`、`/checkout/`、`/s/`、`/shares/`；2026-12-01 使用者：「後台應該只能提供api，頁面全部由官網處理」）
+
+拾音雲端（app 設定「帳號」頁登入的雲端服務）給人看的頁面都在官網；雲端那邊只給 API（`/web/v1`，JSON）、檔案（錄音、`.shiyin` 封包、下載我的資料）和轉址（Google 登入、回到 app、舊的網址轉到這裡）。
+
+- 網址（2026-12-02 上線前資安 review）：連結的 `href`、`src` 和轉址（`go()`）只用 `https:`、`shiyin:`、`blob:`（自己產生的下載）和站內的路徑，API 給的網址就算被弄壞了也不會變成 `javascript:`（`safeUrl()`；本機開發的 http 頁面才收 `http:`）。雲端紀錄頁的 `#` 有壞掉的 `%` 時當成沒有，不會卡在載入中。
+
+- 頁面：每種語言（中文、`/en`、`/ja`）各一份，`site/src/cloud.mjs` 產生外框和文字（`CLOUD_PAGES`），`site/src/cloud.ts`（建置時 `stripTypeScriptTypes` 成 `/cloud.js`）依 `data-page` 向 API 拿資料畫：
+  | 網址 | 內容 |
+  |---|---|
+  | `/signin/` | 「使用 Google 帳戶繼續」「透過 Apple 繼續」（`GET /web/v1/session` 的 `signin.google`、`signin.apple` 是 true 才放；Apple 的照它的規定黑底白字、深色模式白底黑字、左邊放標誌）：連到 API 的 `/web/v1/signin/<google|apple>?return=<這裡的路徑>`；app 的登入（`?app=1&state=…&challenge=…`，API 的 `/login` 有不只一種登入方式時轉過來）改成帶 `state`、`challenge`、`return=<語言的前綴>/`，登入完 API 轉到 `/signin/app/`。`signin.review` 是 true 時下面多一個收起來的「審核人員登入」（信箱、密碼，`POST /web/v1/signin/review`，App Store 審核用，雲端的 design §6.9）。失敗的原因多 `cancelled`（不是紅字）、`provider`；登入失敗的原因、刪除 30 天內「要復原帳號嗎？」（參數放在 `#` 後面，讀完從網址拿掉）；開發用的信箱登入（API 說 `signin.dev` 時） |
+  | `/signin/app/` | app 登入完成：打開 `#url=` 的 `shiyin://auth?…`，另外放「打開拾音」；失敗時說明原因 |
+  | `/account/`、`/account/devices/`、`/account/shares/`、`/account/plans/`、`/account/delete/` | 我的訂閱（方案和用量、訂閱、付款和收據、換方案、取消、繼續、下載我的資料）、已登入的電腦、我的分享、方案（價格向 API 拿，這裡不寫死）、刪除帳號 | 在 iPhone 用 Apple 訂閱的（`subscription.managedBy` 是 `app_store`）：我的訂閱只寫續訂日和「請到 iPhone 的『設定 → Apple 帳號 → 訂閱』或 App Store 管理」、連到 `manageUrl`，不放換方案、取消、付款和收據；方案頁不放購買按鈕、上面一行說明；結帳等 API 回 409 `apple_subscription` 時說同一句；刪除帳號時 Apple 的訂閱還會自動續訂，上面多一張卡片說拾音取消不了、要先去 iPhone 取消，要另外勾「我知道…照樣刪除」才送 `acknowledgeAppleBilling`（雲端的 design §10.6.7、CD36；頁面打開之後才知道的，從 409 的內容補上那張卡片）。刪除、復原的說明不寫死 Google。刪除 60 天內再登入：登入頁的「要復原帳號嗎？」多「下載我的資料（不復原）」（`POST /web/v1/restore/data`，同一個 token，回來的檔案用 blob 存成 `shiyin-cloud-data.json`，帳號照樣是刪除的；雲端的 design §6.5；2026-12-02 從 30 天改成 60 天） |
+  | `/checkout/?plan=&interval=` | 還沒訂閱：載入 Paddle.js 開結帳視窗；已經訂閱：換方案的確認。第一次訂閱的月繳有首月價（API 給 `intro`）：寫「首月 NT$199，第二個月起 NT$299／月」，付款前先 `POST /web/v1/checkout/transaction` 拿 `transactionId` 再開（折扣只有 API 建的交易帶得上，雲端的 design §10.1）；方案頁的月繳價下面也寫首月價 |
+  | `/account/records/` | 雲端紀錄（R144.7、R144.10；`/web/v1/records`）：只看不改。列表照日期分組（標題、時間、長度、資料夾），上面一行用量；搜尋標題、逐字稿、會議紀錄（邊打邊找，符合的句子列在那一場下面、點了開那一場並捲到那一句）；資料夾和垃圾桶用下拉選。一場會議是同一頁的 `#<id>`（`#<id>/<第幾段>` 是從搜尋點進來的那一句）：錄音、會議紀錄、逐字稿（點時間跳播）、參考文件的檔名，畫法跟分享的網頁版共用（`meetingBody`）。方案沒有雲端紀錄：雲端上也沒有東西時只說這個方案沒有、給「看方案」；還留著紀錄時上面寫保留到哪一天。我的訂閱多「雲端紀錄的空間」一列和到期的提醒，方案頁每個方案多一項（`recordsGB`，0 寫「沒有雲端紀錄」） |
+  | `/s/#<代碼>`、`/shares/#<id>` | 分享的網頁版（連結、名單上的人）。給人的連結是 API 的 `/s/<代碼>`（app 的「從連結匯入」解析那個網址），打開時轉到這裡 |
+- 文字：三種語言都寫在 `cloud.mjs`，放成頁面裡的 JSON（`<script type="application/json" id="cloud-text">`，不會被執行）；API 的錯誤是代碼（`{ error: { kind } }`），這裡依語言顯示。
+- 安全：登入狀態是 API 網域的 cookie（官網和 API 同一個 site，`fetch` 帶 `credentials: 'include'`；API 只允許官網的 Origin）。使用者、會議的資料一律用 `textContent` 放；只有分享的會議紀錄是 API 轉好、escape 過的 HTML。
+- 建置：`SHIYIN_API_URL`（預設 `https://shiyin-api.weibuilds.com`；staging、本機換掉）。`_headers` 後面加上這幾頁的規則：先 `! Content-Security-Policy` 拿掉全站的，再換成多放行 API（`connect-src`、`media-src`）的；`/checkout/*` 另外放行 Paddle.js 和它的結帳視窗（`cdn.paddle.com`、`*.paddle.com`）。
+- 還沒上線：建置時要 `SHIYIN_CLOUD_PAGES=1` 才產生這幾頁（2026-12-01 使用者：「mac app 要先上，官網才能上」）：staging 的 workflow 設了，正式的 `site.yml` 讀 GitHub 的變數 `vars.SHIYIN_CLOUD_PAGES`，app 發版開放雲端時才設成 1。產生了也不進選單和頁尾、`noindex`（`<meta>`、`X-Robots-Tag`）、不在 sitemap 和 `llms.txt`；入口等上線時再加。
+- staging：`.github/workflows/site-staging.yml`，推 `site-staging` 分支就建置（`SHIYIN_API_URL` 指 staging 的 API）、部署到同一個 Pages 專案的 `staging` 分支（自訂網域 `shiyin-staging.weibuilds.com`），不動正式的官網。
+- 本機測：API 跑在 `http://localhost:18100`（`SITE_URL` 設成官網的網址，CORS 才放行），`SHIYIN_CLOUD_PAGES=1 SHIYIN_API_URL=http://localhost:18100 node site/build.mjs`、`node site/serve.mjs`；兩邊都用 `localhost`（同一個 site，cookie 才帶得到）。
+
+- 精簡模式（2026-12-01）：網址帶 `?embed=1` 時，這個分頁裡雲端的頁面不顯示整站的公告列、頁首、頁尾，也不顯示「我的訂閱」上面的選單（`sessionStorage` 記著，去登入再回來照舊）。給只需要做一件事的入口用，例如直接開 `/account/delete/?embed=1` 刪除帳號。
+
+## 21. 還沒開放的功能先寫好、用開關關著：雲端紀錄（2026-12-01 使用者選「先把文字和頁面寫好，先不放上正式官網」）
+
+雲端紀錄（R144）要公司的伺服器打開模組才看得到，目前沒有正式的伺服器開著；官網的內容先寫好，開放那天打開開關就上線。
+
+- 開關：建置時的環境變數 `SHIYIN_CLOUD_RECORDS=1`。staging（`site-staging.yml`）設了；正式的 `site.yml` 讀 GitHub 的變數 `vars.SHIYIN_CLOUD_RECORDS`，開放時設成 1、重新部署。跟 §20 的 `SHIYIN_CLOUD_PAGES` 分開（那是拾音雲端自己的網頁；雲端紀錄公司的伺服器先有）。
+- 方案頁（`pricing.mjs`）拾音雲端的對照表多「雲端紀錄」一列（Free 沒有、Standard 10 GB、Pro 50 GB）也用這個開關。
+- 關著時：頁面、側欄、搜尋索引、sitemap、`llms.txt` 都沒有這些內容（`grep -r 雲端紀錄 site/dist` 是空的）。
+- 內容：
+  - 企業版分頁多一段「換一台電腦，會議都還在」（加密存在公司的伺服器、其他電腦同步、手機用網頁版看、管理者只看得到幾場和多大），放在「公司的規定」後面；常見問題多一題「雲端紀錄存了什麼？管理者看得到嗎？」。`enterprise.mjs` 裡標 `unreleased: true`（常見問題是第三個元素 `'records'`）。
+  - 指南「公司和帳號」多一頁「雲端紀錄」（`/guides/account/cloud-records/`）：怎麼打開、存什麼不存什麼、每台都能改和多久同步、兩台同時改到同一場、手機的網頁版、關掉和登出、公司看得到什麼。`docs.mjs` 的段落、小頁標 `unreleased: true`，模組載入時沒開開關就濾掉。
+- 還沒寫的（開放前補）：首頁要不要提、拾音雲端版的說法（空間照方案）、日文的指南。別台永久刪除時這台怎麼處理還沒定案，頁面先不寫。
+- 驗證：不帶開關建置，`site/dist` 裡找不到「雲端紀錄」「Cloud records」「クラウド記録」；帶 `SHIYIN_CLOUD_RECORDS=1` 建置，企業版分頁三種語言有那一段、指南中英有那一頁。

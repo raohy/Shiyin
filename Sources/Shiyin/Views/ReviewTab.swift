@@ -147,7 +147,8 @@ struct ReviewTab: View {
         let provider = AppSettings.provider == .none ? "LLM" : AppSettings.provider.label
         let speakers = String(localized: "说话者的题目不会送给整理工具，送出后直接换名字。")
         guard !items.isEmpty else { return speakers }
-        let notes = String(localized: "有回答的题目会交给 \(provider) 依答案修正会议记录；略过的题目直接移除。改错了可以按「编辑」旁的「复原上一版」。")
+        // 整理工具的名字放括号里：公司的服务器叫「公司」，直接接在句子中间会变成「交给 公司 依答案…」
+        let notes = String(localized: "有回答的题目会交给整理工具（\(provider)）依答案修正会议记录；略过的题目直接移除。改错了可以按「编辑」旁的「复原上一版」。")
         return speakerItems.isEmpty ? notes : notes + " " + speakers
     }
 }

@@ -1,0 +1,57 @@
+[
+  {
+    "labels" : [
+      "摘要",
+      "每个人的重点",
+      "决议",
+      "待办",
+      "未决问题",
+      "议题详细"
+    ],
+    "language" : "zh"
+  },
+  {
+    "labels" : [
+      "Summary",
+      "Key points by person",
+      "Decisions",
+      "Action items",
+      "Open questions",
+      "Topics"
+    ],
+    "language" : "en"
+  },
+  {
+    "labels" : [
+      "要約",
+      "参加者ごとの要点",
+      "決定事項",
+      "ToDo",
+      "未決事項",
+      "議題ごとの詳細"
+    ],
+    "language" : "ja"
+  },
+  {
+    "labels" : [
+      "摘要",
+      "每个人的重点",
+      "决议",
+      "待办",
+      "未决问题",
+      "议题详细"
+    ],
+    "language" : "yue"
+  },
+  {
+    "labels" : [
+      "요약",
+      "Key points by person",
+      "결정 사항",
+      "할 일",
+      "미결 사항",
+      "안건별 내용"
+    ],
+    "language" : "ko"
+  }
+]

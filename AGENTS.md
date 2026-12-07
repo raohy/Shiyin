@@ -19,10 +19,10 @@
    - 关键文件：`Sources/Shiyin/Transcribe/ChineseScript.swift`、`TranscriptionPipeline.swift`、`Resources/opencc/CNOverrides.tsv`、`TWPhrasesRev.tsv`、`Resources/Localizable.xcstrings`、`scripts/dev/l10n.py`、`scripts/dev/t2s*.py`、`scripts/dev/simplified-check.swift`。
 2. **会前准备与会中提问助手（RF71，`§F46`）**
    - `source=prepared` 会前准备会议；录音中 `MeetingCoach` 每 30 秒仅消费 `segments.kind=reviewed` 生成追问建议（独立超时，停止后不写迟到响应）；会后保留并作为整理的非事实参考；保持与上游会议编辑/裁切/拆分/合并的时间点重映射兼容。
-   - 关键文件：`Sources/Shiyin/Model/MeetingAssistance.swift`、`Services/MeetingCoach.swift`、`Notes/MeetingCoachPrompt.swift`、`Store/AssistanceStore.swift`、`Store/PreparingMeetings.swift`、`Store/AppDatabase.swift`（v11 及后续迁移兼容）、`Store/MeetingEditing.swift`、`Store/MeetingEdits.swift`、`Views/MeetingPreparationView.swift`、`Views/AskTab.swift`、`Tests/ShiyinTests/MeetingEditAssistanceTests.swift`、`scripts/dev/coach-check.swift`、`scripts/dev/coach-integration.py`。
+   - 关键文件：`Sources/Shiyin/Model/MeetingAssistance.swift`、`Services/MeetingCoach.swift`、`Notes/MeetingCoachPrompt.swift`、`Store/AssistanceStore.swift`、`Store/PreparingMeetings.swift`、`Store/AppDatabase+Migrations.swift`（v11 及后续迁移兼容）、`Store/RecordingActions.swift`、`Store/MeetingEditing.swift`、`Store/MeetingEdits.swift`、`Views/MeetingPreparationView.swift`、`Views/AskTab.swift`、`Tests/ShiyinTests/MeetingEditAssistanceTests.swift`、`scripts/dev/coach-check.swift`、`scripts/dev/coach-integration.py`。
 3. **Qwen3-ASR 实时快稿、延迟音频复核与会中复核显示（R2.6，`§F51` / `§F52`）**
    - Mac 可选 Qwen3-ASR 实时快稿或系统 SpeechAnalyzer；本机延迟复核写入 `segments.kind=reviewed`；录音界面通过 `LiveTranscriptDisplay` 先显示快稿、复核成功后按时间范围替换并标记“已复核”，跨边界与空复核保留快稿，数据库仍分别保存。
-   - 关键文件：`Sources/QwenShim/`、`Capture/QwenLiveBuffer.swift`、`Capture/QwenLiveTranscriber.swift`、`Capture/LiveTranscriber.swift`、`Capture/LiveTranscriptDisplay.swift`、`Capture/Recorder.swift`、`Transcribe/QwenEngine.swift`、`Views/RecordingView.swift`（`LiveTranscriptLineView`）、`Views/SettingsView.swift`、`Debug/DebugControl.swift`、`Tests/ShiyinTests/QwenLiveTests.swift`、`LiveReviewTests.swift`、`LiveTranscriptDisplayTests.swift`。
+   - 关键文件：`Sources/QwenShim/`、`Capture/QwenLiveBuffer.swift`、`Capture/QwenLiveTranscriber.swift`、`Capture/LiveTranscriber.swift`、`Capture/LiveTranscriptDisplay.swift`、`Capture/Recorder.swift`、`Transcribe/QwenEngine.swift`、`Views/RecordingView.swift`（`LiveTranscriptLineView`）、`Views/Settings/RecordingSettings.swift`、`Debug/DebugControl.swift`、`Tests/ShiyinTests/QwenLiveTests.swift`、`LiveReviewTests.swift`、`LiveTranscriptDisplayTests.swift`。
 4. **提问进度反馈与取消重试**
    - 单场与跨会议提问提交后即时显示原问题、处理阶段与耗时；支持取消，取消或失败时保留原问题供重试。
    - 关键文件：`Sources/Shiyin/Store/Asking.swift`、`Views/AskTab.swift`、`Views/MainWindow.swift`、`scripts/dev/ask-integration.py`。
@@ -30,7 +30,7 @@
    - 本 fork 专属设计与需求编号统一加 `F` 前缀（如 `§F45`、`§F46`、`§F51`、`§F52`、`RF70`、`RF71`），避免与上游持续递增的编号冲突。
 6. **Antigravity CLI（agy）与思考强度选择（RF72，`§F53`）**
    - `LLMProvider.agy` 作为整理工具之一接入设置、状态检查、环境检查、引导、会议整理与提问（`agy --output-format json --disable-slash-commands --json-schema ... --print=...`，`agy models` 按基础模型归并）；设置页在「模型」下方提供按工具保存的「思考强度」（`ThinkingEffort`）选择，透传至 `agy`、`claude`、`codex`、OpenAI API 与 Gemini API。
-   - 关键文件：`Sources/Shiyin/Notes/LLMClient.swift`、`Notes/Backends/CLIBackends.swift`、`Notes/Backends/OpenAIAPI.swift`、`Notes/Backends/GeminiAPI.swift`、`Services/Paths.swift`、`Services/JobRunner.swift`、`Services/SummarizerReadiness.swift`、`Services/CLILogin.swift`、`Services/EnvironmentCheck.swift`、`Views/SettingsView.swift`、`Views/OnboardingView.swift`、`Debug/DebugControl.swift`、`Tests/ShiyinTests/AgyCLITests.swift`。
+   - 关键文件：`Sources/Shiyin/Notes/LLMClient.swift`、`Notes/Backends/CLIBackends.swift`、`Notes/Backends/OpenAIAPI.swift`、`Notes/Backends/GeminiAPI.swift`、`Services/Paths.swift`、`Services/AppSettings.swift`、`Services/JobRunner+Summarize.swift`、`Services/JobRunner+Assist.swift`、`Services/SummarizerReadiness.swift`、`Services/CLILogin.swift`、`Services/EnvironmentCheck.swift`、`Views/Settings/ProviderSettings.swift`、`Views/OnboardingView.swift`、`Debug/DebugControl.swift`、`Tests/ShiyinTests/AgyCLITests.swift`。
 
 ## 3. 同步上游标准流程
 

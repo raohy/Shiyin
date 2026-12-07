@@ -17,6 +17,11 @@ extension AppModel {
             if !problem.isEmpty { noticeMessage = problem }
             return
         }
+        // 录音只在云端（R152）：先下载。没有录音的编辑会让云端留着旧的完整录音（design §127）
+        if let problem = cloudAudioProblem([id]) {
+            noticeMessage = problem
+            return
+        }
         if selection != id { selection = id }
         editingMeeting = id
     }
@@ -25,8 +30,10 @@ extension AppModel {
     func mergeCandidates(for id: Int64) -> (near: [MeetingRow], older: [MeetingRow]) {
         guard let base = meetings.first(where: { $0.id == id })?.meeting,
               let day = DateText.date(base.meetingDate) else { return ([], []) }
+        // 有工作在排队、在跑的会议一次查完（画面每打一个字都会来算，不能每一场各查一次）
+        let busy = Set(((try? db.activeJobs()) ?? []).map(\.meetingId))
         let rows = meetings.filter { row in
-            row.id != id && !(recorder.meetingId == row.id && recorder.isRecording) && (try? db.hasActiveJobs(row.id)) != true
+            row.id != id && !(recorder.meetingId == row.id && recorder.isRecording) && !busy.contains(row.id)
         }
         func distance(_ row: MeetingRow) -> Double {
             DateText.date(row.meeting.meetingDate).map { abs($0.timeIntervalSince(day)) / 86_400 } ?? .infinity
@@ -43,6 +50,11 @@ extension AppModel {
             return
         }
         guard let meeting = try? db.meeting(id) else { return }
+        // 合并进来的那场录音只在云端：先下载，不然那一段会变成安静（design §127）
+        if let problem = cloudAudioProblem(Array(Set(plan.pieces.map(\.meetingId)))) {
+            noticeMessage = problem
+            return
+        }
         var sources: [Int64: URL] = [:]
         var titles: [Int64: String] = [:]
         for meetingId in Set(plan.pieces.map(\.meetingId)) {

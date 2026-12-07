@@ -96,13 +96,15 @@ public static class OtherWindows
         root.Children.Add(buttons);
         window.Content = Ui.WindowBackground(root);
         // 最後一步顯示模型下載的狀態
-        host.Models.Changed += _ => host.Post(() => { if (step == titles.Length - 1) Render(); });
+        Action<ModelStore.Model> modelsChanged = _ => host.Post(() => { if (step == titles.Length - 1) Render(); });
+        host.Models.Changed += modelsChanged;
         // 帳號那一步：登入中、登入成功、失敗、登出時重畫（整理工具那一步的「拾音雲端」也跟著登入）
         void AccountChanged() => host.Post(() => { if (pages[step] is OnboardingPage.Account or OnboardingPage.Providers) Render(); });
         AccountSignIn.Changed += AccountChanged;
         host.Enterprise.Changed += AccountChanged;
         window.Closed += (_, _) =>
         {
+            host.Models.Changed -= modelsChanged;
             AccountSignIn.Changed -= AccountChanged;
             host.Enterprise.Changed -= AccountChanged;
         };
@@ -617,26 +619,33 @@ public static class OtherWindows
         }
         async void Submit()
         {
-            var question = input.Text.Trim();
-            if (question.Length == 0 || asking is not null || host.Ask.UnavailableReason is not null) return;
-            input.Text = "";
-            asking = new CancellationTokenSource();
-            phase = new AskPhase.Keywords();
-            Render();
-            var token = asking.Token;
-            void Report(AskPhase p) => window.DispatcherQueue.TryEnqueue(() => { if (asking is not null && !token.IsCancellationRequested) { phase = p; Ui.Guard(Render); } });
-            try { await Task.Run(() => host.Ask.AskAll(question, scope, main.State.FolderFilter, token, Report)); }
-            catch (OperationCanceledException) { }
-            catch (Exception e) when (e is LLMException or HttpRequestException or IOException or TimeoutException)
+            // async void：沒接到的例外會直接結束 app，最外層都接住（沒預期的也顯示，不然提問看起來像沒反應）
+            try
             {
-                if (!asking.IsCancellationRequested) main.ShowError(e.Message);
-            }
-            finally
-            {
-                asking = null;
-                phase = null;
+                var question = input.Text.Trim();
+                // 同時只問一題：錄音中問的那一題還在回答時不送（M§129.1）
+                if (question.Length == 0 || asking is not null || host.Ask.LiveBusy || host.Ask.UnavailableReason is not null) return;
+                input.Text = "";
+                var source = asking = new CancellationTokenSource();
+                phase = new AskPhase.Keywords();
                 Render();
+                var token = source.Token;
+                void Report(AskPhase p) => window.DispatcherQueue.TryEnqueue(() => { if (asking is not null && !token.IsCancellationRequested) { phase = p; Ui.Guard(Render); } });
+                try { await Task.Run(() => host.Ask.AskAll(question, scope, main.State.FolderFilter, token, Report)); }
+                catch (OperationCanceledException) { }
+                catch (Exception e)
+                {
+                    if (e is not (LLMException or HttpRequestException or IOException or TimeoutException)) Log.Error($"ask all failed: {e.GetType().Name}");
+                    if (!source.IsCancellationRequested) main.ShowError(e.Message);
+                }
+                finally
+                {
+                    asking = null;
+                    phase = null;
+                    Render();
+                }
             }
+            catch (Exception e) { Log.Error($"ask all failed: {e.GetType().Name} 0x{e.HResult:X8}"); }
         }
         input.KeyDown += (_, e) => { if (e.Key == Windows.System.VirtualKey.Enter) { Submit(); e.Handled = true; } };
         var head = Ui.Bar(Ui.Heading(L.T("問所有會議"), MeetingLanguage.Zh, 20), null, scopes);
@@ -650,6 +659,19 @@ public static class OtherWindows
         grid.Children.Add(scroll);
         Grid.SetRow(bar, 2);
         grid.Children.Add(bar);
+        // 整理工具的狀態變了（開著這個視窗去設定、登入）：回到這個視窗時重建輸入列。輸入列只在建的時候看能不能問，
+        // 不重建的話一直寫舊的原因、「提問」停用，要關掉重開（2026-12-06 虛擬機）
+        var barReason = host.Ask.UnavailableReason;
+        window.Activated += (_, e) => Ui.Guard(() =>
+        {
+            if (e.WindowActivationState == WindowActivationState.Deactivated || host.Ask.UnavailableReason == barReason) return;
+            barReason = host.Ask.UnavailableReason;
+            var fresh = AskTab.InputBar(input, Submit, () => { host.Db.DeleteQuestions(null); Render(); }, host);
+            grid.Children.Remove(bar);
+            bar = fresh;
+            Grid.SetRow(bar, 2);
+            grid.Children.Add(bar);
+        });
         window.Content = Ui.WindowBackground(grid);
         Render();
         return window;

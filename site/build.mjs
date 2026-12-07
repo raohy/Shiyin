@@ -4,22 +4,26 @@
 //   node site/build.mjs --releases <檔案>      改讀這份 JSON（跟 API 同樣格式），不連網路
 //   node site/build.mjs --releases <檔案> --repo <檔案>   星星數也從檔案讀（repo API 的格式）
 //
-// 環境變數：SITE_URL（預設 https://shiyin.weibuilds.com）、GITHUB_TOKEN（選填，避免 API 次數限制）
+// 環境變數：SITE_URL（預設 https://shiyin.weibuilds.com）、GITHUB_TOKEN（選填，避免 API 次數限制）、
+// SHIYIN_API_URL（雲端的網頁呼叫的 API，預設 https://shiyin-api.weibuilds.com；staging、本機換掉，§20）、
+// SHIYIN_CLOUD_PAGES=1（產生雲端的網頁；app 發版開放雲端之前，正式的官網不產生，§20）
+// SHIYIN_DEVELOPER_ID=1（Mac 版換成 Apple 認證的簽章之後：安裝步驟剩兩步、不放被擋的示範，§6.2；content.mjs 的 NOTARIZED）
+// SHIYIN_CLOUD_RECORDS=1（企業版分頁、指南放進雲端紀錄的內容；伺服器開放雲端紀錄之前，正式的官網不放，§21）
 
-import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { appendFile, cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { stripTypeScriptTypes } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { loadAllReleases, loadStars } from './src/releases.mjs';
-import { ROUTES, homePage, changelogPage, notFoundPage, guidePage, guidesIndexPage, guidePath, guideLangs, guidesLangs, windowsPage, enterprisePage, docPage, topicPage, setSite, legalPage, pricingPage } from './src/pages.mjs';
+import { ROUTES, homePage, changelogPage, notFoundPage, guidePage, guidesIndexPage, guidePath, guideLangs, guidesLangs, windowsPage, enterprisePage, docPage, topicPage, setSite, legalPage, pricingPage, cloudPage } from './src/pages.mjs';
+import { CLOUD_PAGES, cloudHeaders } from './src/cloud.mjs';
 import { pricingUpdated } from './src/pricing.mjs';
-import { legalUpdated } from './src/legal.mjs';
 import { DOCS, DOC_LANGS, TOPICS, docPath, pagePath, pageContent } from './src/docs.mjs';
 import { enterpriseUpdated } from './src/enterprise.mjs';
 import { GUIDES } from './src/guides.mjs';
-import { content, LANGS } from './src/content.mjs';
+import { content, LANGS, DISCORD } from './src/content.mjs';
 import { llmsTxt, INDEXNOW_KEY } from './src/seo.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -27,6 +31,8 @@ const repo = path.resolve(here, '..');
 const { values: args } = parseArgs({ options: { releases: { type: 'string' }, repo: { type: 'string' }, out: { type: 'string' } } });
 const out = path.resolve(args.out ?? path.join(here, 'dist'));
 const site = (process.env.SITE_URL || 'https://shiyin.weibuilds.com').replace(/\/+$/, '');
+const cloudApi = (process.env.SHIYIN_API_URL || 'https://shiyin-api.weibuilds.com').replace(/\/+$/, '');
+const cloudPages = process.env.SHIYIN_CLOUD_PAGES === '1';
 // Windows 版的截圖（docs/website.md §16.1）在 windows/ 底下；Mac 的淺色、深色各一張（<name>-dark.png，§16.5）
 const NAMES = ['summary', 'recording', 'transcript', 'mindmap', 'organize'];
 const SHOTS = [
@@ -89,8 +95,23 @@ try {
     await write(ROUTES.enterprise(lang) + 'index.html', enterprisePage({ lang, ...page }));
     await write(ROUTES.pricing(lang) + 'index.html', pricingPage({ lang, ...page }));
     // 隱私權政策、使用條款（docs/website.md §4.12）
-    for (const kind of ['privacy', 'terms']) await write(ROUTES[kind](lang) + 'index.html', legalPage({ lang, ...page, kind }));
+    for (const kind of ['privacy', 'terms', 'refund', 'cookies']) await write(ROUTES[kind](lang) + 'index.html', legalPage({ lang, ...page, kind }));
     await write(ROUTES.home(lang) + '404.html', notFoundPage({ lang, ...page }));
+  }
+  // 拾音雲端的網頁（docs/website.md §20）：外框、script（TypeScript 只拿掉型別）；CSP 加在 _headers 後面（要放行 API 的網址）。
+  // app 發版開放雲端之前只在 staging（SHIYIN_CLOUD_PAGES=1）產生，正式的官網沒有這幾頁
+  if (cloudPages) {
+    const cloudJs = stripTypeScriptTypes(await readFile(path.join(here, 'src/cloud.ts'), 'utf8'));
+    await writeFile(path.join(out, 'cloud.js'), cloudJs);
+    const cloud = {
+      api: cloudApi,
+      css: await readFile(path.join(here, 'src/cloud.css'), 'utf8'),
+      script: `/cloud.js?v=${createHash('sha256').update(cloudJs).digest('hex').slice(0, 10)}`,
+    };
+    for (const lang of LANGS) for (const kind of Object.keys(CLOUD_PAGES)) {
+      await write(content[lang].prefix + CLOUD_PAGES[kind] + 'index.html', cloudPage({ lang, ...page, kind, cloud }));
+    }
+    await appendFile(path.join(out, '_headers'), cloudHeaders(cloudApi, LANGS.map((l) => content[l].prefix)));
   }
   // 指南（docs/website.md §14.2、§19）：教學文章、主題的總覽、小頁、指南的首頁都用說明文件的版面；樣式另外一份，搜尋是另一個小 script
   const searchJs = stripTypeScriptTypes(await readFile(path.join(here, 'src/docs-search.ts'), 'utf8'));
@@ -114,8 +135,10 @@ try {
   const dmg = releases[0].dmg.url;
   // Windows 版（docs/website.md §7）：/download/windows 是 x64、/download/windows-arm64 是 ARM64；還沒有 Windows 版時不加
   const win = windows[0];
+  // /discord 轉到 Discord 社群的邀請連結（頁尾、社群貼文用；換邀請碼只改 content.mjs 的 DISCORD）
   await write('/_redirects', LANGS.map((lang) => `${content[lang].prefix}/download ${dmg} 302\n`
-    + (win ? `${content[lang].prefix}/download/windows ${win.x64.url} 302\n${content[lang].prefix}/download/windows-arm64 ${win.arm64.url} 302\n` : '')).join(''));
+    + (win ? `${content[lang].prefix}/download/windows ${win.x64.url} 302\n${content[lang].prefix}/download/windows-arm64 ${win.arm64.url} 302\n` : '')).join('')
+    + `/discord ${DISCORD} 302\n`);
   await write('/robots.txt', `User-agent: *\nAllow: /\n\nSitemap: ${site}/sitemap.xml\n`);
   await write('/sitemap.xml', sitemap(releases[0].date, win?.date));
   // llms.txt 的說明文件：英文的主題總覽和小頁
@@ -175,14 +198,8 @@ ${langs.map((l) => `    <xhtml:link rel="alternate" hreflang="${content[l].lang}
     ...(windowsUpdated ? entries(all('windows'), windowsUpdated.slice(0, 10)) : []),
     ...entries(all('enterprise'), enterpriseUpdated),
     ...entries(all('pricing'), pricingUpdated),
-    ...entries(all('privacy'), legalUpdated),
-    ...entries(all('terms'), legalUpdated),
+    // 法律頁、指南的主題總覽和小頁先不放（noindex，§14.6）：Google 收錄官網之後再加回來
     ...(GUIDES.length ? entries(all('guides', guidesLangs()), [...GUIDES, ...DOCS].map((g) => g.updated).sort().at(-1)) : []),
-    // 指南的主題總覽、小頁（§19）：中文、英文
-    ...TOPICS.flatMap((t) => [
-      ...entries(Object.fromEntries(DOC_LANGS.map((l) => [l, docPath(l, t.id)])), t.pages.map((p) => pageContent('en', t, p).updated).sort().at(-1)),
-      ...t.pages.flatMap((p) => entries(Object.fromEntries(DOC_LANGS.map((l) => [l, pagePath(l, t.id, p.slug)])), pageContent('en', t, p).updated)),
-    ]),
     ...GUIDES.flatMap((g) => entries(Object.fromEntries(guideLangs(g).map((l) => [l, guidePath(l, g.slug)])), g.updated)),
   ];
   return `<?xml version="1.0" encoding="UTF-8"?>

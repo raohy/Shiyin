@@ -116,7 +116,10 @@ public sealed class ShareDialog
         if (dialog.host.Controller.Sharing is { MaxDays: int max }) dialog.days = Math.Min(30, max);
         if (dialog.host.Controller.Sharing?.AllowedAccess.FirstOrDefault() is { } first) dialog.access = first;
         void Changed() => dialog.host.Post(() => { if (Current == dialog && dialog.rendered != dialog.Snapshot) dialog.Rebuild(); });
+        // 錄音從雲端下載回來了（本機只留最近的錄音，R152.3）：「錄音」那一項可以選了
+        void AudioArrived(long id) => dialog.host.Post(() => { if (Current == dialog && id == dialog.meetingId) dialog.Rebuild(); });
         dialog.host.Controller.SharesChanged += Changed;
+        dialog.host.Controller.AudioReplaced += AudioArrived;
         dialog.Rebuild();
         _ = dialog.Load();
         try { await dialog.sheet.Show(); }
@@ -124,6 +127,7 @@ public sealed class ShareDialog
         {
             if (dialog.emailing) dialog.host.Controller.CancelShare();
             dialog.host.Controller.SharesChanged -= Changed;
+            dialog.host.Controller.AudioReplaced -= AudioArrived;
             if (Current == dialog) Current = null;
         }
     }
@@ -305,9 +309,33 @@ public sealed class ShareDialog
             Sheet.Label(L.T("要帶的內容")),
             Ui.Text(L.T("會議資訊、逐字稿、說話者名字、會議紀錄、重點標記一定會帶。"), 12, color: Ui.Tertiary),
             audio,
+            !hasAudio && host.Db.AudioInCloud(meetingId) ? CloudAudioRow() : null,
             Check(L.T("我的筆記"), contents.UserNotes, on => contents = contents with { UserNotes = on }),
             Check(L.T("參考文件和會議中的畫面"), contents.Documents, on => contents = contents with { Documents = on })));
         if (host.Controller.Sharing?.SupportsViewOnly == true) body.Children.Add(ViewOnlyToggle(viewOnly, on => viewOnly = on));
+    }
+
+    /// <summary>
+    /// 「錄音」底下那一列：錄音只在雲端（本機只留最近的錄音，R152.3、M§127，同 Mac 的 ShareSheet）時寫原因、可以先下載；
+    /// 下載中寫「正在從雲端下載錄音…」，下載回來（AudioReplaced）整個重畫、「錄音」可以選。這個帳號沒登入、雲端紀錄沒打開時只說明
+    /// </summary>
+    FrameworkElement CloudAudioRow()
+    {
+        var cloud = host.Cloud.Status(meetingId);
+        if (cloud is null) return Ui.Text(LocalAudio.NeedsSignIn, 12, color: Ui.Secondary);
+        if (cloud.AudioPending)
+            return Ui.Row(8, new ProgressRing { Width = 14, Height = 14, IsActive = true, VerticalAlignment = VerticalAlignment.Center },
+                Ui.Text(L.T("正在從雲端下載錄音…"), 12, color: Ui.Secondary));
+        var text = Ui.Text(L.T("這場的錄音在雲端，下載回來才能一起分享錄音"), 12, color: Ui.Secondary);
+        text.VerticalAlignment = VerticalAlignment.Center;
+        var download = Ui.Button(L.T("下載"), () =>
+        {
+            host.Controller.DownloadCloudAudio([meetingId]);
+            Rebuild();
+        });
+        download.VerticalAlignment = VerticalAlignment.Center;
+        // 文字放中間那欄：英文比較長，放不下時換行
+        return Ui.Bar(null, text, download);
     }
 
     /// <summary>只能看，不能下載或匯入（R137.2）</summary>
@@ -439,21 +467,26 @@ public sealed class ShareDialog
     /// <summary>員工名單補完（打字停 0.25 秒才問；字改了就不用舊的結果）</summary>
     async void Lookup(string text)
     {
-        var query = text.Trim();
-        var version = ++lookupVersion;
-        if (query.Length == 0)
+        // async void：沒接到的例外會直接結束 app。補完只是輔助，出錯就當成沒有結果
+        try
         {
-            if (suggested.Count > 0) { suggested = []; ShowSuggestions(); }
-            return;
+            var query = text.Trim();
+            var version = ++lookupVersion;
+            if (query.Length == 0)
+            {
+                if (suggested.Count > 0) { suggested = []; ShowSuggestions(); }
+                return;
+            }
+            await Task.Delay(250);
+            if (version != lookupVersion) return;
+            List<EnterpriseShares.Person> people;
+            try { people = await new EnterpriseShares(host.Enterprise).People(query); }
+            catch (Exception e) when (e is EnterpriseException or HttpRequestException) { people = []; }
+            if (version != lookupVersion) return;
+            suggested = people.Where(p => !emails.Contains(p.Email.ToLowerInvariant())).ToList();
+            ShowSuggestions();
         }
-        await Task.Delay(250);
-        if (version != lookupVersion) return;
-        List<EnterpriseShares.Person> people;
-        try { people = await new EnterpriseShares(host.Enterprise).People(query); }
-        catch (Exception e) when (e is EnterpriseException or HttpRequestException) { people = []; }
-        if (version != lookupVersion) return;
-        suggested = people.Where(p => !emails.Contains(p.Email.ToLowerInvariant())).ToList();
-        ShowSuggestions();
+        catch (Exception e) { Log.Error($"share lookup failed: {e.GetType().Name}"); }
     }
 
     void ShowSuggestions()
@@ -538,12 +571,22 @@ public sealed class ShareDialog
             body.Children.Add(Sheet.Pill(L.T("加入名單"), click: async () =>
             {
                 var added = emails.ToList();
-                emails.Clear();
-                error = null;
-                Rebuild();
-                var back = await host.Controller.AddShareRecipients(meetingId, added);
-                foreach (var email in back) if (!emails.Contains(email)) emails.Add(email);
-                Rebuild();
+                // 按鈕的 async 動作同 async void：沒預期的例外在這裡接住，寫在對話框裡；信箱放回欄位
+                try
+                {
+                    emails.Clear();
+                    error = null;
+                    Rebuild();
+                    added = await host.Controller.AddShareRecipients(meetingId, added);
+                    foreach (var email in added) if (!emails.Contains(email)) emails.Add(email);
+                    Rebuild();
+                }
+                catch (Exception e)
+                {
+                    Log.Error($"add share recipients failed: {e.GetType().Name}");
+                    foreach (var email in added) if (!emails.Contains(email)) emails.Add(email);
+                    Ui.Guard(() => ShowError(e.Message));
+                }
             }));
         body.Children.Add(new Border { Height = 1, Background = Ui.Divider });
         if (detail.Link is { } link)
@@ -704,13 +747,24 @@ public sealed class ShareDialog
     public async void Share()
     {
         if (PasswordMissing) return;
-        error = null;
-        var (list, link, secret) = (emails.ToList(), withLink && CanLink ? access : null, password);
-        emails.Clear();
-        Rebuild();
-        var back = await host.Controller.ShareMeeting(meetingId, list, link, days, contents, link == "password" ? secret : null, viewOnly);
-        foreach (var email in back) if (!emails.Contains(email)) emails.Add(email);
-        Rebuild();
+        var list = emails.ToList();
+        // async void：沒預期的例外在這裡接住，寫在對話框裡；信箱放回欄位
+        try
+        {
+            error = null;
+            var (link, secret) = (withLink && CanLink ? access : null, password);
+            emails.Clear();
+            Rebuild();
+            list = await host.Controller.ShareMeeting(meetingId, list, link, days, contents, link == "password" ? secret : null, viewOnly);
+            foreach (var email in list) if (!emails.Contains(email)) emails.Add(email);
+            Rebuild();
+        }
+        catch (Exception e)
+        {
+            Log.Error($"share failed: {e.GetType().Name}");
+            foreach (var email in list) if (!emails.Contains(email)) emails.Add(email);
+            Ui.Guard(() => ShowError(e.Message));
+        }
     }
 
     // MARK: DEBUG

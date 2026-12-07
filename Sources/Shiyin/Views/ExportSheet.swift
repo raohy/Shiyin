@@ -47,6 +47,13 @@ struct ExportSheet: View {
                 }
             }
             .disabled(working)
+            // 录音只在云端（R152.3）：「录音」是灰的，写原因、可以先下载
+            if let meeting = bundle?.meeting, !meeting.hasAudio, let id = meeting.id, model.detail?.meeting.id == id, model.detail?.audioInCloud == true {
+                HStack(spacing: 8) {
+                    Text("这场的录音在云端，下载回来才能导出录音").font(.callout).foregroundStyle(.secondary)
+                    Button("下载") { model.downloadCloudAudio([id]) }.controlSize(.small)
+                }
+            }
             if item == .transcript {
                 HStack(spacing: 18) {
                     Toggle("包含时间点", isOn: $times).disabled(format == "srt" || format == "vtt")
@@ -165,6 +172,10 @@ struct ExportSheet: View {
     private var hasMindMap: Bool { bundle?.notes.map { !$0.isEmpty } ?? false }
 
     private var hint: String {
+        // 公司打开导出浮水印时（R142.4），PDF、Word 的说明换成这一句
+        if (item == .notes && hasNotes || item == .transcript) && ["pdf", "docx"].contains(format) && CompanyPolicy.watermark() != nil {
+            return String(localized: "会加上公司的浮水印（每一页写着你的名字和导出时间）。")
+        }
         switch item {
         case .notes:
             if !hasNotes {

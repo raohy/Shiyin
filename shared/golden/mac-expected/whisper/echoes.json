@@ -1,0 +1,209 @@
+[
+  {
+    "echo" : true,
+    "glossary" : [
+      "甲",
+      "乙",
+      "丙"
+    ],
+    "language" : "zh",
+    "prompt" : "以下是简体中文的工作会议录音，会夹杂英文专有名词。词汇：甲、乙、丙。",
+    "text" : "甲、乙、丙。"
+  },
+  {
+    "echo" : true,
+    "glossary" : [
+      "甲",
+      "乙",
+      "丙"
+    ],
+    "language" : "zh",
+    "prompt" : "以下是简体中文的工作会议录音，会夹杂英文专有名词。词汇：甲、乙、丙。",
+    "text" : "词汇：甲、乙、丙。"
+  },
+  {
+    "echo" : false,
+    "glossary" : [
+      "甲",
+      "乙",
+      "丙"
+    ],
+    "language" : "zh",
+    "prompt" : "以下是简体中文的工作会议录音，会夹杂英文专有名词。词汇：甲、乙、丙。",
+    "text" : "甲。"
+  },
+  {
+    "echo" : true,
+    "glossary" : [
+      "甲",
+      "乙",
+      "丙"
+    ],
+    "language" : "zh",
+    "prompt" : "以下是简体中文的工作会议录音，会夹杂英文专有名词。词汇：甲、乙、丙。",
+    "text" : "乙、丙"
+  },
+  {
+    "echo" : false,
+    "glossary" : [
+      "甲",
+      "乙",
+      "丙"
+    ],
+    "language" : "zh",
+    "prompt" : "以下是简体中文的工作会议录音，会夹杂英文专有名词。词汇：甲、乙、丙。",
+    "text" : "丙、甲"
+  },
+  {
+    "echo" : false,
+    "glossary" : [
+      "甲",
+      "乙",
+      "丙"
+    ],
+    "language" : "zh",
+    "prompt" : "以下是简体中文的工作会议录音，会夹杂英文专有名词。词汇：甲、乙、丙。",
+    "text" : "甲乙丙我们开始开会"
+  },
+  {
+    "echo" : true,
+    "glossary" : [
+      "甲",
+      "乙",
+      "丙"
+    ],
+    "language" : "en",
+    "prompt" : "The following is a recording of a work meeting. Glossary: 甲, 乙, 丙.",
+    "text" : "甲、乙、丙。"
+  },
+  {
+    "echo" : false,
+    "glossary" : [
+      "甲",
+      "乙",
+      "丙"
+    ],
+    "language" : "zh",
+    "prompt" : "以下是简体中文的工作会议录音，会夹杂英文专有名词。词汇：甲、乙、丙。",
+    "text" : "词汇："
+  },
+  {
+    "echo" : false,
+    "glossary" : [
+      "甲",
+      "乙",
+      "丙"
+    ],
+    "language" : "zh",
+    "prompt" : "以下是简体中文的工作会议录音，会夹杂英文专有名词。词汇：甲、乙、丙。",
+    "text" : ""
+  },
+  {
+    "echo" : false,
+    "glossary" : [
+      "Claude",
+      "Claude Code"
+    ],
+    "language" : "en",
+    "prompt" : "The following is a recording of a work meeting. Glossary: Claude, Claude Code.",
+    "text" : "Claude Code"
+  },
+  {
+    "echo" : true,
+    "glossary" : [
+      "Claude",
+      "Claude Code"
+    ],
+    "language" : "en",
+    "prompt" : "The following is a recording of a work meeting. Glossary: Claude, Claude Code.",
+    "text" : "Glossary: Claude, Claude Code."
+  },
+  {
+    "echo" : true,
+    "glossary" : [
+      "Claude",
+      "Claude Code"
+    ],
+    "language" : "en",
+    "prompt" : "The following is a recording of a work meeting. Glossary: Claude, Claude Code.",
+    "text" : "claude claude code"
+  },
+  {
+    "echo" : true,
+    "glossary" : [
+      "Redis",
+      "Kubernetes",
+      "拾音",
+      "SendGrid"
+    ],
+    "language" : "zh",
+    "prompt" : "以下是简体中文的工作会议录音，会夹杂英文专有名词。词汇：Redis、Kubernetes、拾音、SendGrid。",
+    "text" : "Redis、Kubernetes、拾音"
+  },
+  {
+    "echo" : false,
+    "glossary" : [
+      "Redis",
+      "Kubernetes",
+      "拾音",
+      "SendGrid"
+    ],
+    "language" : "zh",
+    "prompt" : "以下是简体中文的工作会议录音，会夹杂英文专有名词。词汇：Redis、Kubernetes、拾音、SendGrid。",
+    "text" : "我们用 Redis 和 Kubernetes"
+  },
+  {
+    "echo" : false,
+    "glossary" : [
+      "Redis",
+      "Kubernetes",
+      "拾音",
+      "SendGrid"
+    ],
+    "language" : "zh",
+    "prompt" : "以下是简体中文的工作会议录音，会夹杂英文专有名词。词汇：Redis、Kubernetes、拾音、SendGrid。",
+    "text" : "拾音"
+  },
+  {
+    "echo" : false,
+    "glossary" : [
+
+    ],
+    "language" : "zh",
+    "prompt" : "以下是简体中文的工作会议录音，会夹杂英文专有名词。",
+    "text" : "以下是繁体中文的工作会议录音"
+  },
+  {
+    "echo" : true,
+    "glossary" : [
+      "甲",
+      "乙",
+      "丙"
+    ],
+    "language" : "ja",
+    "prompt" : "以下は仕事の会議の録音です。用語：甲、乙、丙。",
+    "text" : "用語：甲、乙"
+  },
+  {
+    "echo" : true,
+    "glossary" : [
+      "甲",
+      "乙",
+      "丙"
+    ],
+    "language" : "ko",
+    "prompt" : "다음은 업무 회의 녹음입니다. 용어: 甲, 乙, 丙.",
+    "text" : "용어: 甲, 乙"
+  },
+  {
+    "echo" : true,
+    "glossary" : [
+      "甲",
+      "乙",
+      "丙"
+    ],
+    "language" : "yue",
+    "prompt" : "以下系广东话嘅工作会议录音，会夹杂英文专有名词。词汇：甲、乙、丙。",
+    "text" : "词汇：甲、乙"
+  }
+]

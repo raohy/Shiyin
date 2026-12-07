@@ -18,30 +18,36 @@ enum APIRequest {
     }
 
     /// 送出请求，不检查 HTTP 状态（OpenAI 兼容 API 要看错误内容决定要不要退回 JSON 模式）。
-    /// 网络暂时出错、429、5xx 时自动重试一次（design §21.14、R20.5）；取消（Task 被取消）时丢出 CancellationError。
-    /// session：企业服务器用不跟着转址的那一个（design §36.2、D126）
-    static func fetch(_ request: URLRequest, provider: String, session: URLSession = .shared) async throws -> Response {
-        var retried = false
+    /// 网络暂时出错时自动重试一次（design §21.14、R20.5）；服务器忙（429、5xx、529）最多重试 3 次，等得越来越久（R150、design §125.3）。
+    /// 取消（Task 被取消）时丢出 CancellationError。session：企业服务器用不跟着转址的那一个（design §36.2、D126）。
+    /// busyRetries：服务器忙最多重试几次；公司的服务器、拾音云端只重试一次（它们自己会重试上游的模型，app 再多送会重跑长的整理、多扣用量）
+    static func fetch(_ request: URLRequest, provider: String, session: URLSession = .shared,
+                      busyRetries maxBusyRetries: Int? = nil) async throws -> Response {
+        let busyLimit = min(maxBusyRetries ?? retryDelays.count, retryDelays.count)
+        var networkRetried = false
+        var busyRetries = 0
         while true {
             let (data, response): (Data, URLResponse)
             do { (data, response) = try await session.data(for: request) }
             catch {
                 if Task.isCancelled || (error as? URLError)?.code == .cancelled { throw CancellationError() }
-                if !retried, let code = (error as? URLError)?.code, retryableErrors.contains(code) {
-                    retried = true
+                if !networkRetried, let code = (error as? URLError)?.code, retryableErrors.contains(code) {
+                    networkRetried = true
                     log.info("API request retry after network error \((error as NSError).code)")
-                    try await Task.sleep(for: .seconds(5))
+                    try await Task.sleep(for: .seconds(networkRetryDelay))
                     continue
                 }
                 throw LLMError.unreachable(String(localized: "连不到 \(provider)：\(error.localizedDescription)"))
             }
             let http = response as? HTTPURLResponse
             let result = parse(data, status: http?.statusCode ?? 0)
-            // 429 是帐户没有额度时，等多久都不会好，不重试
-            if !retried, retryableStatuses.contains(result.status), !isNoCredit(result) {
-                retried = true
-                let wait = min(30, max(1, Double(http?.value(forHTTPHeaderField: "retry-after") ?? "") ?? 5))
-                log.info("API request retry after HTTP \(result.status), wait \(Int(wait))s")
+            // 429 是帐户没有额度时，等多久都不会好，不重试；服务器自己的错误（有 kind，例如额度用完）是它的答复，也不重试
+            if busyRetries < busyLimit, retryableStatuses.contains(result.status), !isNoCredit(result), !hasServerKind(result) {
+                // 服务器说要等更久时照它的（最多 60 秒）
+                let asked = min(60, Double(http?.value(forHTTPHeaderField: "retry-after") ?? "") ?? 0)
+                let wait = max(retryDelays[busyRetries], asked)
+                busyRetries += 1
+                log.info("API request retry \(busyRetries) after HTTP \(result.status), wait \(Int(wait))s")
                 try await Task.sleep(for: .seconds(wait))
                 continue
             }
@@ -49,7 +55,11 @@ enum APIRequest {
         }
     }
 
-    private static let retryableStatuses: Set<Int> = [429, 500, 502, 503, 504]
+    /// 服务器忙时第几次重试前等几秒（R150.1）；测试改成 0
+    static var retryDelays: [Double] = [5, 15, 30]
+    static var networkRetryDelay: Double = 5
+    /// 529：Anthropic 的服务器重载（R150.2）
+    private static let retryableStatuses: Set<Int> = [429, 500, 502, 503, 504, 529]
     private static let retryableErrors: Set<URLError.Code> = [.timedOut, .networkConnectionLost, .notConnectedToInternet,
                                                               .cannotConnectToHost, .cannotFindHost, .dnsLookupFailed]
 
@@ -60,6 +70,11 @@ enum APIRequest {
         let errorObject = (object["error"] ?? (parsed as? [[String: Any]])?.first?["error"]) as? [String: Any]
         let message = (errorObject?["message"] as? String) ?? String(decoding: data.prefix(300), as: UTF8.self)
         return Response(status: status, object: object, message: message)
+    }
+
+    /// 公司的服务器、拾音云端自己的错误（design §36.2 的 `{"error": {"kind", …}}`）：只看有没有，不做 serverError 的处理
+    private static func hasServerKind(_ response: Response) -> Bool {
+        (response.object["error"] as? [String: Any])?["kind"] is String
     }
 
     private static func isNoCredit(_ response: Response) -> Bool {
@@ -76,7 +91,7 @@ enum APIRequest {
         if error["kind"] as? String == "quota_exceeded" { return LLMError.quota(EnterpriseServer.Quota.parse(error).text) }
         // 不再是那个工作区的成员（design §109.2）：清掉选的工作区，EnterpriseAPI 收到 rejected 会再送一次
         if error["kind"] as? String == "workspace_forbidden" {
-            UserDefaults.standard.removeObject(forKey: CloudService.workspaceKey)
+            EnterpriseServer.loginDefaults.removeObject(forKey: CloudService.workspaceKey)
             return LLMError.rejected(message)
         }
         switch response.status {

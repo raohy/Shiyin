@@ -116,7 +116,7 @@ Mac 的 DEBUG 控制通道加 `shiyinctl dump-golden <fixtures.json> <輸出資�
 
 | 檔案 | 內容 |
 |---|---|
-| `prompts/<語言>/` | 組好的提示詞：整理（五個內建範本、自訂範本）、修訂、逐字稿校正（全部、一批）、猜說話者、對一場會議提問、問所有會議、抽關鍵詞的 system 和 user。草稿用的是整理同一份提示詞 |
+| `prompts/<語言>/` | 組好的提示詞：整理（五個內建範本、自訂範本）、修訂、逐字稿校正（全部、一批）、猜說話者、對一場會議提問、錄音中提問（§11.77）、問所有會議、抽關鍵詞的 system 和 user。草稿用的是整理同一份提示詞 |
 | `schemas/` | JSON schema、Anthropic 用的工具名稱和說明 |
 | `templates/` | 內建範本（中英日）、段落名稱、範本定義的寬鬆解碼 |
 | `whisper/` | whisper 的 initial prompt（詞彙表）、下一段的提示詞（前一段結尾）、幻覺字串、壓縮比 |
@@ -141,6 +141,7 @@ Mac 的 DEBUG 控制通道加 `shiyinctl dump-golden <fixtures.json> <輸出資�
   - 字典的順序不固定：一段逐字稿跟兩位說話者重疊一樣多時，Mac 選哪一位不一定（`Diarizer.assignNumbering`、重新辨識的名字沿用）。Windows 一律選編號小的；測試資料避開剛好一樣的情況
 - **Swift 的字串規則**（不照做提示詞就會差一個字）：長度、截斷用字形叢集；排序用 Unicode 純量值（不是 UTF-16）；`rounded()` 是四捨五入；正規表示式的 `\d` 是 `Character.isNumber`，包括「一」「十」「兩」「萬」這些 Unihan 有數值的漢字（「說話者 一」也算預設名稱）。都放在 `Shiyin.Core/Text/SwiftText.cs`
 - **.shiyin 雙向匯入**：Mac 匯出的封包 Windows 匯入、Windows 匯出的 Mac 匯入，內容完整（R28.3）。這是最能抓到格式差異的測試。
+- **直接讀 Mac 的原始碼比**（標準答案沒有的常數；CI 上 `.swift` 是 CRLF，讀進來先換成 `\n`）：設定的頁面和分組（`SettingsPagesTests`）、共用模型的下載網址、大小、SHA-256（`ModelCatalogTests` 讀 `Sources/Shiyin/Services/ModelStore.swift`：Breeze、large-v3-turbo、語言偵測、Qwen3-ASR 和它的音訊編碼器；Windows 專用的快速辨識、說話者辨識、顯示卡元件、llama.cpp 執行檔列成明確的清單，任何一邊新增模型沒有歸類測試就紅）。
 
 ### 4.3 以後 Mac 改了提示詞或匯出
 
@@ -149,12 +150,16 @@ Mac 改完重跑 `dump-golden`、commit 新的 `shared/golden/`，Windows 的測
 ## 5. 資料庫
 
 - Microsoft.Data.Sqlite ＋ SQLitePCLRaw 的 e_sqlite3（版本 ≥ 3.34、有 FTS5 trigram）。連線設定照 GRDB：WAL、`foreign_keys=ON`、busy timeout；一條寫入連線＋讀取連線（對應 DatabasePool）。
-- migration v1～v9 的 SQL 從 `Sources/Shiyin/Store/AppDatabase.swift:51-243` 照抄。也建立 GRDB 用的 `grdb_migrations` 表、寫入同樣的識別字，**Mac 的資料庫檔案可以直接在 Windows 打開**（用使用者的真實資料測 migration、搜尋時用得到）。以後 Mac 加 v10，Windows 用同樣的識別字加。
+- migration v1～v9 的 SQL 從 `Sources/Shiyin/Store/AppDatabase+Migrations.swift`（2026-12-01 以前在 `AppDatabase.swift`）照抄。也建立 GRDB 用的 `grdb_migrations` 表、寫入同樣的識別字，**Mac 的資料庫檔案可以直接在 Windows 打開**（用使用者的真實資料測 migration、搜尋時用得到）。以後 Mac 加 v10，Windows 用同樣的識別字加。
 - 遷移前先備份到 `backups\shiyin-<時間>-before-<vN>.sqlite`（同 Mac 的程式）。
 - 日期、JSON 欄位、FTS rowid 的算法（D27）跟 Mac 相同；聲紋嵌入是 Float32 little-endian 的 BLOB。
 - 聲紋的模型跟 Mac 不同（§9）：比對時長度不符的聲紋略過，不改 schema。
 
 ## 6. 錄音
+
+- **鎖裡不等別的執行緒**（2026-12-01，win-v5.5.2 的 CI 在 x64 卡了兩次）：`Recorder.Stop()` 原本拿著 `gate` 停音源、`writer.Finish()`（裡面 `Join` 寫檔執行緒），寫檔執行緒這時如果正把最後一段交給即時逐字稿，逐字稿的事件要拿同一把 `gate`，兩邊互等到永遠。測試的 `FakeLive` 在同一條執行緒上發事件，所以整個測試程序卡死、沒有輸出；真的 app 的逐字稿從自己的執行緒發事件，不會永久卡住，但裝置停得慢時畫面會跟著凍住。現在鎖裡只取出音源和 writer、設 `stopping`，放掉鎖才停音源、關檔，再拿鎖收尾；`Tick`、換語言、重新連接看到 `stopping` 就跳過。`RecorderTests.StopWhileLiveTranscriptIsFedDoesNotDeadlock`（逐字稿每次收音拖 95 毫秒）在舊的程式上整個卡死、修正後 3 秒過。
+  - 重新連接也一樣（2026-12-01）：原本 `RestartSource` 在鎖裡 `Stop`＋`Start`，音源停的時候要等收音的執行緒，那條執行緒正好回報「裝置變了」（`OnInterruption` → `ScheduleRestart` 要拿 `gate`）就互等；藍牙裝置開得慢時，讀狀態的畫面、每 0.05 秒的 `Tick` 也跟著卡。現在分兩半：`BeginRestart`（鎖裡：算次數、把音源記進 `restarting`）回傳音源，呼叫的人放掉鎖才 `RestartSource`（停、開音源），做完再拿鎖更新提示、正在收音的麥克風。看門狗（`Tick` 的鎖裡）決定要重新連接的先記下，放掉鎖才做。同一個音源正在重新連接時不再同時來一次（`restarting`），中途又有人要（換了麥克風、裝置又變了）就做完再來一次。停音源和重新連接用另一把 `sourceGate` 排隊（都在 `gate` 外面；拿著 `gate` 不能拿 `sourceGate`）：`Stop` 等正在重新連接的做完才停音源，輪到重新連接時錄音已經停了就不再開。`RecorderTests.RestartWhileTheSourceThreadReportsBackDoesNotDeadlock`、`SlowRestartDoesNotHoldTheRecorderLockAndStopWaitsForIt`（舊的程式上一個整個卡死、一個 2 秒失敗）。
+- CI 的測試步驟有上限（步驟 15 分鐘、測試程序 10 分鐘），超過 60 秒的測試會被點名（`--long-running 60 --xunit-diagnostics on`）；`windows.yml` 推 main 也跑（原本只有 `windows` 分支和 PR，實際上只有發布時才跑到 Windows 的測試）。
 
 - **麥克風**：WASAPI 共用模式、事件驅動，用 Console／Multimedia 角色的端點，**不用 Communications**（Windows 會把其他聲音自動降低 80%）。裝置用端點 ID 記在設定。換裝置、拔耳機：NAudio 3.2 起的 `MMDeviceEnumerator.CreateNotificationClient()` 事件（3.0 起 `IMMNotificationClient` 不公開了），收到就重新開（D25）。
 - **電腦聲音**（R54、D129）：預設輸出裝置（Render、Console 角色）的 endpoint loopback，跟麥克風同一套：先請系統轉成 16 kHz 單聲道，不接受時用裝置的格式自己轉。
@@ -326,7 +331,7 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 
 - 一直在變的東西（音量條、計時、播放位置）不經過綁定通知整個畫面：音量條用 Composition 的 visual 自己定時讀音量（對應 D40）；計時只更新那一個 TextBlock。
 - 逐字稿列表用 `ListView` 的虛擬化，`ContainerContentChanging` 時才建出那一段的畫面（不用 DataTemplate 和綁定），播放、搜尋時只重畫看得到的幾段。
-- 服務的事件在背景執行緒觸發，`AppHost.Post` 切回 UI 執行緒；資料改了 0.15 秒內合併成一次重讀（`MainState`）。錄音中的變化（計時、即時文字、提示）只更新錄音的畫面，不重讀資料庫；工作的進度每秒更新一次，只改列表每一列的狀態文字、進度條和會議頁狀態列的文字、進度條：會議沒有增減、標題日期資料夾沒變時不重建列表（整個重建會一直閃），狀態列的樣子（狀態、階段、在跑的工作）沒變時不換掉（不然「取消」按鈕每秒被換掉一次）。
+- 服務的事件在背景執行緒觸發，`AppHost.Post` 切回 UI 執行緒；資料改了 0.15 秒內合併成一次重讀（`MainState`），一直有新的變動進來時從第一個算起最多等 0.5 秒（`ReloadDebounce`，原本每個變動都把計時器往後延）。模型的狀態（`ModelStore.Changed`，下載中約每 0.25 秒一次）不在資料庫裡，不重讀：進度往前只重畫側欄底部的進度條（`MainState.ModelProgress`），開始、暫停、裝好、刪掉才重畫整個畫面（「可以重新轉錄」的提示會變）。錄音中的變化（計時、即時文字、提示）只更新錄音的畫面，不重讀資料庫；工作的進度每秒更新一次，只改列表每一列的狀態文字、進度條和會議頁狀態列的文字、進度條：會議沒有增減、標題日期資料夾沒變時不重建列表（整個重建會一直閃），狀態列的樣子（狀態、階段、在跑的工作）沒變時不換掉（不然「取消」按鈕每秒被換掉一次）。
 - 量法同 Mac：DEBUG 的 `metrics` 回報 UI 執行緒最長卡住多久（每 10 毫秒一次的計時器，`metrics reset` 歸零）。T-W10（虛擬機）：2,100 段、2.1 小時的逐字稿只建出看得到的 54 列；一頁一頁捲最長卡 82 ms、一行一行 51 ms、跳著捲 122 ms（Mac 播放跟隨的標準是 85 ms）。播放跟隨要有音效裝置，虛擬機量不到。
 - 錄音中（`record-sim` 1 倍速、即時逐字稿開著）CPU 約一個核心的 31%（虛擬機 4 核；SenseVoice 在程序裡跑，Mac 的 SpeechAnalyzer 在系統的程序裡，不能直接比）。
 
@@ -347,6 +352,8 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 - 無障礙名稱（螢幕閱讀器、UI Automation）：只有圖示的按鈕、沒有標題的輸入框和下拉選單、`ListViewItem`（內容是好幾個文字元件時，名稱會是空的或資料的型別名稱）都要設 `AutomationProperties.Name`。新的畫面用虛擬機的 `uia.sh dump` 檢查。
 - 錄音開始時先接好每個聲道的 `OnSamples`，全部接好再 `Start()`：模擬錄音的第二個聲道是第一個的鏡像，第一個一開始就送資料，第二個還沒接上的話開頭那幾段會丟掉、兩個聲道對不齊（CI 的 macOS 機器比較慢時 `RecorderTests` 失敗）。真的錄音（WASAPI）順序沒有差別。
 - `ReleasePointerCapture` 會馬上（同步）觸發 `PointerCaptureLost`：在 `PointerReleased` 裡放掉捕捉之前，先把要用的拖曳狀態記下來（2026-11-17 虛擬機：編輯會議在波形上拖曳選取，`PointerCaptureLost` 先把「拖曳中」清掉，放開時變成點一下）。
+- `ContentDialog` 一律走 `Dialogs.Show`（主視窗、設定視窗、`SheetDialog` 都是）：閘門一個 `XamlRoot` 一個（`ConditionalWeakTable`，視窗關了跟著回收），同一個視窗前一個還開著時排在後面，不同視窗互不擋；直接 `ShowAsync()` 遇到已經開著的會丟 `COMException`。等的時候、開著的時候要拿著那個 `XamlRoot` 的物件（表是照物件比對的）。
+- `async void`、事件裡的 `async` lambda 最外層要接 `Exception`（log 只寫型別，該讓使用者知道的顯示出來）：沒接到的例外不會走 `UnhandledException`，程序直接結束；`await` 之前丟的也一樣。接住之後還要動畫面的用 `Ui.Guard`。
 - 服務要在 UI 執行緒建、在 UI 執行緒關（MediaPlayer、全域快捷鍵）；結束時背景只做停止錄音和工作，`AppHost.Post` 不再更新畫面，回到 UI 執行緒再關播放器和資料庫（錄音中按「結束」曾經卡死）。
 
 ### 11.3 外觀、字型
@@ -602,6 +609,7 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 
 - 資料：migration v11（`MigrationSql.V11`，SQL 同 Mac，標準答案 `db/schema.sql`）：`clean_lines`、觸發器 `clean_lines_text`。`AppDatabase.CleanLines`、`SaveCleanLines`（這場原本的整份換掉、段落已經不在的跳過）、`LastJob(id, kind)`（輔助工作也算）。Windows 的連線一直開著外鍵（`ForeignKeys = true`），重新轉錄（`SaveTranscript` 刪段落）、刪除一句的 `ON DELETE CASCADE` 會跟著刪；拆句、編輯、接受或還原校正、用詞修正改了 `text` 時觸發器刪掉那一句（只改 `seq` 的 UPDATE 不會觸發）。
 - 工作：`JobKind.Clean`（`clean`；輔助線、`UsesSummarizer`、`IsAuxiliary`：不發通知、不改會議的狀態、列表照舊是完成）。Core 的 `TranscriptCleanup`（提示詞中英日、粵語接 `transcriptNote.correction`、schema、`Format`、每次 120 句、`Validate`，同 Mac；字數用 `SwiftText.Count`（字形叢集）；標準答案 `prompts/<語言>/clean-system.txt`、`clean-prompt.txt`、`schemas/clean.json`、`formats.json` 的 clean、`util/validate-clean.json`）。`JobRunner.Clean`：沒選整理工具時失敗（「還沒設定整理工具，請到設定選擇 Claude、Codex 或 API」），每一句都存（改過的用改過的、中文會議用簡體時轉簡體；沒改的存原文；整句贅字存空字串）；失敗照一般的工作記原因。系統匣的工作寫「整理中：…」（同 Mac 選單列的 default）。
+- 模型的輸出管不住（M§70、GitHub #42）：只送「[編號] 文字」、不送說話者的名字；`TranscriptCleanup.AddedCount`（同 Mac：NFKC、只看字母數字、照 `Rune` 做最長共同子序列）超過 `MaxAdded`（0）的那一句照原文；行首照抄的編號先拿掉（`StripEcho`）；5.5.3 以前存的精簡版在 `MeetingDetail.Load` 讀出來時拿掉名字（`StripEchoes`）。照標準答案 `clean-prompt.txt`、`util/validate-clean-added.json`、`util/clean-added.json` 比；`ServicesTests.CleanTranscriptSavesEveryLine` 走整個工作（提示詞沒有名字、多了名字的那句照原文）。
 - `AppController.GenerateCleanTranscript(id)`：擋法和訊息同「產生每個人的重點」（`ReadyForAction`、整理工具是「不整理」、還沒準備好），已經在排或在跑的不重複排；`CleaningProgress(id)`（在不在產生、進度）。`MeetingDetail.CleanLines`、`CleanFailure`（最後一次 clean 失敗的原因，可能是空字串）。
 - 畫面（`TranscriptTab`）：搜尋列在說話者篩選後面加平台的 `SelectorBar`「原文｜精簡」（同紀錄分頁的「條列｜心智圖｜人物」；無障礙名稱「逐字稿」、`ToolTip` 同 Mac 的 help；沒有逐字稿時停用；存在 settings.json 的 `transcriptView`）。
   - 精簡、有精簡版：每一句顯示 `CleanLines[id] ?? 原文`，不標校正建議、不畫搜尋的底色（都對原文）；空字串的句子不列（說話者篩選照舊）。播放跟隨、點時間點、搜尋（找原文、捲到那一句）、用詞修正、右鍵的「拷貝」（原文，同 Mac）、匯出照舊用原文；列的無障礙名稱用畫面上的字。
@@ -669,6 +677,7 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 - 「資料夾」一段（R101.3）：資料夾（照拖曳排的順序，§11.36）；R104 起一直顯示，標題右邊「+」（§11.37）。
 - 資料夾的列（`FolderRow`，R101.2）：點整列（Enter、空白鍵、UI Automation 的 Invoke）是在原地展開、收起，不換下面的列表；沒有箭頭，圖示就是狀態：收起時關著的資料夾（Segoe Fluent 的 Folder `E8B7`）、展開時打開的資料夾（FolderOpen `E838`），20 號（跟所有會議、人物的 `SymbolIcon` 同寬，圖示照舊對齊）。有自動加入條件的資料夾右下角一個小齒輪（`E713` 11 號，M§72），標記放在側欄底色的 13×13 小圓上、青瓷綠（墊底色，資料夾的線不會穿過標記；Mac 是挖空。已知：滑過、選到時列的底色跟小圓的底色不一樣，看得出一個小圓），關著、打開兩種圖示都有。無障礙：名稱「客戶」，`ItemStatus`「已展開、8 場」（右邊不放場數，§11.34 的單色），ExpandCollapse。只看某個資料夾（「顯示全部」）時那一列照舊是選到的樣子：`SyncScopeSelection` 照 `FolderFilter` 選它（程式選的不還原）。鍵盤：F2 重新命名、Delete 刪除（先確認，R100）、→ 展開、← 收起（TreeView 的習慣）；Enter 是展開收起（這一列是按鈕；原本 §11.33 的 Enter 重新命名改成只有 F2）。資料夾的選單沒有「只看這個資料夾」（fa12d60 拿掉，使用者：「不用只看這個」），只看一個資料夾從展開後的「顯示全部」。
 - 展開的內容：那個資料夾最近 5 場（`SidebarCollapse.PeekRows`：記憶體裡的會議列表，資料庫照 `meeting_date DESC, id DESC` 讀出來，不含垃圾桶），每場一列：前面留圖示的空位（名稱跟資料夾名稱對齊）、標題 13 號一行（太長省略號），`ToolTip` 是「日期・標題」，無障礙名稱是標題。點了 `MainState.OpenFromSidebar`：人物模式換回會議、選那場，下面的列表不換；人物模式換回會議時上面的選取換成「所有會議」，清單會把焦點帶過去，所以焦點留回這一列（接著按 Enter 才是重新命名這場）。選到的那場：一塊灰底、字照常（85e6998 起，同下面列表選到的樣子；原本青瓷綠粗體）——不能用平台的選取：上面清單的選取是目前的範圍，同一場也在下面的列表，兩邊都亮起來會像多選（同 Mac 的理由），所以用 `SidebarItem.Backplate` 自己畫（下面「單色」）。對比主題時字不自己給顏色（跟著列的前景色：滑過去是反白的底，反白顏色的字會看不見），改成粗體加一圈反白顏色的細框（同逐字稿目前的段落，§11.3）。選到的那場換了只改字的樣子、不重建（`SyncScopeSelection`）。右鍵、「⋯」同會議列表（`FillRowMenu`，只這一場、不管多選，同 Mac 的 `MeetingMenuItems(ids: [id])`）。鍵盤：焦點在展開的會議時 Enter／F2：選到的那場重新命名（同會議列表），還沒選到的打開它；Delete：選到的那場移到垃圾桶（先確認），還沒選到的不處理。超過 5 場時最後一列「顯示全部 N 場」（次要文字）：下面的列表只看這個資料夾（`ShowMeetings`）。沒有會議時（空的資料夾：有自動加入條件的、新增的，§11.37）一列次要文字的「沒有會議」（停用的項目，不能選、不能有焦點）。
+- 展開的會議的狀態（R101.7，M§75）：錄音中、排隊、轉錄（有百分比）、整理、失敗時標題下面多一行 12 號的狀態（字和顏色同下面的會議列表：錄音中、失敗紅字，其他琥珀色；對比主題跟著列的前景色），錄音中圖示的位置放 7 點的紅點；完成、待確認、取消不寫，那一行收起來。`SetPeekStatus` 值變了才改，`UpdateRows`（每秒）最前面呼叫，人物模式也會更新。狀態不放進 `scopesSignature`：每秒在變，放進去整段側欄會一直重建、焦點會掉。無障礙名稱有狀態時是「標題，狀態」。虛擬機驗過（2026-12-01）：`record-sim` 的那場移進展開的資料夾，那一列有紅點和「錄音中」，停止後依序是「消除回音中」「轉錄中 39%…77%」「排隊中」（等整理），做完只剩標題。
 - 下面的列表（R101.6，`SidebarCollapse.ShowsOthersOnly`、`MainState.ListShowsOthersOnly`）：不在垃圾桶、沒看某個資料夾、沒篩選、不是依資料夾分組（存的分組方式），而且至少有一場會議在資料夾裡時，`FilteredMeetings` 只留不在資料夾的會議，標題「其他會議」；空的時候一行次要文字的「不在資料夾裡的會議會列在這裡」（停用的項目）。其他情況照舊（標題「所有會議」或資料夾的名稱）。`SelectedMeetings`、多選、Ctrl+Delete 都照 `FilteredMeetings`：從展開的會議打開資料夾裡的一場時它不在下面的列表，鍵盤由那一列自己處理（上一條）。
 - 選單（R101.4）：側欄和物件的選單（會議 `FillRowMenu`、移到資料夾、資料夾、人物、人物頁裡的會議、紀錄的條目、重點標記、設定的詞彙和認識的人）每一項有圖示（`MenuFlyoutItem.Icon`，跟字同色）：重新命名 `Symbol.Edit`、移到資料夾 `Folder`、移出 `Remove`、新資料夾 `NewFolder`、自動加入的條件 `Setting`、打開（打開這場會議）Segoe Fluent 的 OpenInNewWindow `E8A7`、還原 `Undo`、拷貝 `Copy`、從這裡播放 `Play`、合併到 `People`、刪除 `Delete`、移除這個人 BlockContact `E8F8`；資料夾名稱、人名這些選項不放圖示。刪除、移除這類（移到垃圾桶、永久刪除、刪除資料夾、移除這個人、刪除這一條、刪除這句、重點標記和詞彙和範本的刪除、清除問答紀錄）用 `Ui.DangerItem`：紅字紅圖示（`Ui.Danger`，`MenuFlyoutItemForeground`／`PointerOver`／`Pressed` 一起換，滑過去也是紅的）；本來沒有圖示的選單（提問的「⋯」）只有紅字。對比主題時不上紅色，照平台的顏色（§11.3：滑過去是反白的底）。「⋯」本來就是沒有圈的三個點（`E712`）。
 - 收合、展開會重建清單（樣子的比對加上收合的狀態、展開的會議的標題、「其他會議」）；重建前記下兩個清單捲到哪裡，排好版後捲回來（不然展開下面的資料夾時那一列被捲走）；用鍵盤收合時焦點回到同一列（每一列的 `AutomationId`：`section:folders`、`scope:folder:客戶`、`peek:folder:客戶:42`、`group:month-2026-11`…，清單重建後找回來 `Focus`）。
@@ -807,7 +816,7 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
   - 做法：`MainWindow` 的內容改成外層 Grid（原本的 root ＋ `editorLayer`）。覆蓋層是半透明的黑（淺色 35%、深色 55%），吃掉滑鼠；中間的卡片圓角 12、內距 24、細框和 `ThemeShadow`，淺色白、深色 #2B2B2B，大小跟著視窗（寬 720～1100、高 520～900，上下留 24、左右 48，視窗小的時候留 16 的邊）。卡片裡是一個 `ScrollViewer`（`MeetingEditView.Host`）：卡片夠高時跟沒有捲動一樣（內容的高度＝卡片），太矮時內容撐到逐字稿至少留 112、整張卡片上下捲，「取消」「套用…」不會被切掉（150% 縮放的 1080p 筆電視窗內容只有 640 左右高；2026-11-17 虛擬機 150%：逐字稿剩 0、下面的按鈕被切掉一半）。內容的高度在 `LayoutUpdated` 算（逐字稿以外每一列的 `DesiredSize` 加上 112，值變了才設），逐字稿照樣虛擬化。對比主題時卡片一圈字的顏色的框（12% 的灰框在變暗的主視窗上看不出邊）。`TabFocusNavigation = Cycle`：Tab 不會跑到後面的主視窗。開著時主視窗的快捷鍵（`root.KeyboardAccelerators`：Ctrl+Delete、Ctrl+R…）停用；root 的空白鍵播放、文字大小的按鍵在 root 底下，覆蓋層收不到，不用另外擋。打開時停止主視窗的播放、存好逐字稿的草稿，焦點給時間軸。
   - **開著時不重建會議頁**：`MainWindow.Refresh` 照樣更新側欄，右邊的會議頁先不重建（`detailStale`），關掉時補一次。覆蓋層底下重建的分頁列（`SelectorBar`：紀錄／逐字稿／提問、原文／精簡）會畫到覆蓋層上面、跟著每次重建跳來跳去（2026-11-17 虛擬機：下載模型時每個進度都 `MarkDirty` → 重讀會議 → 重建會議頁，使用者看到分頁列在時間軸上閃；拿掉卡片的 `ThemeShadow`、`Translation` 照樣會，不是陰影造成的）。文字大小改了也是關掉時才重建。
   - 開著時換深淺色、對比主題：用同一份編輯狀態（`MeetingEditor`：把手、刪掉的段落、選取、切點、合併、縮放、讀好的波形、選了的句子）重建畫面（`MeetingEditView.Rebuilt`），焦點給時間軸。畫面的顏色是建的時候決定的（平台的按鈕、`Sheet.Pill` 在對比主題另有一套），只重畫時間軸的話說明文字、按鈕會留在舊的顏色。讀到一半的波形由新的畫面接手（`peaksCancel` 共用）。
-  - 排法同 Mac：標題「編輯會議」＋灰字（「標題・原本 58:10」，合併時加「（合併「X」00:59）」）、✕；時間軸；播放列（試聽、播放頭的時間、說明、說話者的圖例最多 4 位、縮放）；動作列（`Sheet.Pill` compact：設成開頭、設成結尾、刪掉選取的範圍、在這裡分成兩場／拿掉切點、合併另一場…／取消合併，放不下時換行）；逐字稿；摘要和「取消」「套用…」。
+  - 排法同 Mac：標題「編輯會議」＋灰字（「標題・原本 58:10」，合併時加「（合併「X」00:59）」）、✕；時間軸；播放列（試聽、播放頭的時間、說明、說話者的圖例最多 4 位、縮放）；動作列（`Sheet.Pill` compact：設成開頭、設成結尾、刪掉選取的範圍、在這裡分成兩場／拿掉切點、合併另一場…／取消合併、合併時多「對調先後」（M§81.4、R107.11：`MeetingEditor.SwapMergeOrder`，同 Mac 的 `swapMergeOrder`；DEBUG 的 `editorstate swap`），放不下時換行）；逐字稿；摘要和「取消」「套用…」。
 - **時間軸**（`EditTimeline`）：`ScrollViewer`（只有左右）裡一條 Canvas。上面一列標籤（開頭、結尾青瓷綠，切點琥珀色；合併時多一行每一場的名字），中間 132 高的軌道，下面刻度（間隔至少 70 點一格）。
   - 軌道由下往上：議題帶、波形、標記重點的菱形、裁掉的兩端（變暗）、刪掉的段落（變暗、斜線、虛線邊）、選取（藍色，淺色 #007AFF、深色 #0A84FF：把手是青瓷綠）、合併的分隔線、切點（琥珀色虛線）；再上面一層是按得到的東西：刪掉的段落中間的「刪掉 03:35・恢復」（窄的時候「↶ 恢復」或只有圖示）、切點的剪刀（按一下拿掉）、選取的長度、開頭和結尾的把手、播放頭。
   - 波形依說話者著色：每 3 點一條，同一個說話者、留不留同一組的長條放在一個 `Path`（`GeometryGroup`），只畫看得到的那一段前後各多一個畫面（2 小時的會議放大 40 倍有幾萬點寬，全部畫成元件太慢），捲動超出時再畫。峰值：`IAudioDecoder` 讀成 16 kHz 單聲道，每 0.05 秒一個（Mac 讀 8 kHz），背景讀，讀好前顯示「正在讀取錄音…」和句子的色塊。
@@ -1114,6 +1123,7 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 - **驗證**：`dotnet test`（標準答案 `server/cloud.json`、`server/shares.json`；假伺服器的帳號、工作區、額度、密碼連結、只能看，`EnterpriseTests.Cloud.cs`、`EnterpriseTests.Shares.cs`）；虛擬機接 Mac 上跑的 `fake-cloud-server.py`（`ssh -R` 讓虛擬機連 `127.0.0.1:<埠>`，`--set cloudServerURL=http://127.0.0.1:<埠>`；DEBUG 只接受本機的 http）走一次引導、舊用戶的對話框、設定、分享、從連結匯入（2026-11-29 走過）。虛擬機沒有瀏覽器：按「登入或註冊」後用 `enterprise pending` 拿網址、在 Mac 上走完登入頁，回呼用 `openlink` 交回。
 
 ## 12. 系統整合
+- 整理的請求帶哪一場、哪一種工作（R136.11、M§109.7）：`Shiyin.LLM/LLMClient.cs` 的 `LLMUse.Begin`（`AsyncLocal`），`JobRunner` 的整理、校正、猜說話者、精簡，`Asking`、連線測試在送出前 `using`；企業伺服器、拾音雲端的後端加 `X-Shiyin-Purpose`、`X-Shiyin-Meeting`。
 
 ### 12.1 單一執行個體、開檔
 
@@ -1187,6 +1197,10 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 - 登入：設定頁按「登入」→ `BeginSignIn` 檢查網址 → `Launcher.LaunchUriAsync` 用預設瀏覽器打開 `/login`，`redirect_uri` 是 `shiyin://auth`。回來的網址走已經登錄的 `shiyin:` 網址（§12.2）：第二個拾音把網址轉給開著的那個（§12.1），`App.OpenLinks` 看到 `shiyin://auth` 就交給 `AppHost.CompleteEnterpriseSignIn`（不是通知的網址）。`state` 只放記憶體、10 分鐘有效，對不上就忽略。登入完套用預設（轉錄、整理都用企業伺服器，R49.3）、打開設定的「進階」、顯示「已登入企業伺服器」。
 - token：認證管理員 `com.weiwei.shiyin.apikey/enterpriseServer`（同 §12.5，DEBUG 沒加 debugRealKeychain 時只放記憶體），網址、帳號存 `settings.json` 的 `enterpriseServerURL`、`enterpriseServerAccount`。啟動參數 `--set` 覆蓋的值登出時只清記憶體（`AppSettings` 本來就這樣）。
 - 說話者辨識也交給伺服器（D122）：建工作時 `diarize` 照設定；結果的 `speakers`、`voices`（伺服器跟 Windows 同一個 ERes2Net 模型）、`diarizationQuality` 直接存進資料庫、比對聲紋，跟本機轉錄一樣。這台電腦不用說話者辨識的模型。
+- 伺服器上的工作的生命週期（同 M§36.3，2026-12-01）：
+  - 逐字稿存好才刪：`ServerTranscriber.Transcribe` 拿到結果時不刪、不清 payload 的 `remoteId`（`Result.RemoteId`），`JobRunner.Transcribe` 在 `SaveTranscript` 成功後才清 payload、`ServerTranscriber.Remove`（不等它）。存之前 app 結束的話，重開後直接再拿結果，不用重傳重轉。拿到結果後工作被取消（`IsStillRunning` 是 false）不存逐字稿、伺服器上那份也刪。
+  - 重建有上限：伺服器上的工作不見了（狀態是取消、過期、不認得的字，或回 `not_found`）會重新建一個、從頭上傳，連續超過 `MaxRecreations`（2）次算失敗（「企業伺服器一直沒有留住這場的轉錄工作」；只去拿的改在這台電腦轉）；狀態走到 `queued`、`running` 就歸零。
+  - 登出改回本機：`EnterpriseServer.IsSignedOut`（沒有帳號；登入失效不算、`DebugUnreachable` 不算）時丟 `SwitchToLocalException`，迴圈開頭和等伺服器的每一秒都看。登入失效照舊停著等重新登入（R49.4）。
 - 選企業伺服器時：`JobRunner.PrepareTranscription` 不等模型、不自動下載（R50.7）；有 NVIDIA 顯示卡也不自動下載加速元件（`GpuAcceleration.Start` 看到 `transcriptionEngine=server` 就跳過，`gpuPackOffered` 不設，之後換回本機引擎時下次開啟再判斷）。快速辨識的模型照樣下載（即時逐字稿要用）。按「改在這台電腦轉錄」時才開始下載 Breeze、說話者辨識的模型，還沒好就先用快速辨識（D35）。
 - 畫面：設定的「進階」最上面一組「企業伺服器」（同 M§36.3）；「錄音與轉錄」的正式轉錄多「企業伺服器（公司名稱）」；整理工具的選單在登入了、公司有提供整理時多「公司（<公司名稱>）」（M§36.3、D124；伺服器自己的錯誤只顯示伺服器的訊息，R51.6、`OpenAICompatibleApi.PlainServerErrors`），登入只在進階；選了沒有模型欄、key 欄，只顯示公司設定的模型（不只一個時是下拉選單「公司的預設」＋後台設定的名稱）。啟動、打開整理工具頁時 `EnterpriseServer.RefreshInfo` 重新讀伺服器的資訊。會議頁的狀態列：伺服器負責的那段時間有「改在這台電腦轉錄」，在等伺服器時只顯示原因（不顯示百分比）。
 - 加入連結（R49.7）：`shiyin://join?server=…` 跟 `shiyin://auth` 一樣從 `App.OpenLinks` 進來（`EnterpriseServer.IsJoin`），打開設定的「進階」，`SettingsWindow.ConfirmJoin` 讀 info 後用對話框問「加入 <主機> 的企業伺服器？」（`Uri.IdnHost`：國際化網域顯示成 punycode），內文寫伺服器自稱的名稱，加入就照設定頁的「登入」（瀏覽器 → `shiyin://auth`）；登入的是別台時不先登出，`CompleteSignIn` 成功才換掉舊的（M§36.2）。`ConfirmJoin`、設定頁的「登入」「登出」是 `async void`：接住所有例外（log 只寫型別）、顯示訊息，加入連結再怎麼怪都不能讓 app 當掉；`AppHost.CompleteEnterpriseSignIn` 也一樣。公司詞彙表（R53）：`CompanyGlossary` 存在 `SHIYIN_HOME\enterprise-glossary.json`，`EnterpriseServer.RefreshInfo` 和登入完成時一起更新、登出時刪；`JobRunner` 的四個地方用合併後的詞；「說話者與詞彙」頁多一段「公司的詞彙」。
@@ -1262,6 +1276,13 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 | 使用者的 Windows 電腦（`[~]`） | 真的顯示卡、筆電麥克風、藍牙、Teams／Zoom 會議、SmartScreen 和 Smart App Control 的實際體驗 |
 
 評估資料在 Mac 的 `~/Library/Caches/ShiyinSpike/`：`eval32/`（AMI、日文、合成會議）、`aishell4/`、`Datasets/ami_public_1.6.2`（AMI 的標註）。
+
+`dotnet test` 的規矩（2026-12-01 整理，`tests/Shiyin.Tests/TestSupport.cs`）：
+- 等背景的事（工作佇列、錄音、下載、假伺服器收到請求）用 `Eventually(條件, 秒數)`，不自己寫迴圈：逾時就是這個測試失敗、訊息寫出等的是什麼。
+- 會等伺服器的測試（`EnterpriseTests`、`LLMTests`）每個測試一個 30 秒的 `Deadline`，所有收 `CancellationToken` 的呼叫都帶它（`ServerTranscriber` 遇到伺服器忙、登入失效是設計成一直等）；`EnterpriseTests` 的 HttpClient 每個請求最多 30 秒。假伺服器不回應時測試在 30 秒內失敗，不會卡到 CI 的上限。
+- `ModelStore` 一律給完整的清單 `OfflineModels(自己要換的)`：清單裡沒有的模型會用正式的網址，一碰到自動下載就真的連 huggingface.co（原本「改在這台電腦轉錄」的測試會在背景下載 Breeze 和說話者辨識的模型）。
+- 只在某些系統跑的測試用 `Assert.Skip(原因)`，不要直接 `return`（會算成通過）。
+- 測試裡開的 `AppDatabase` 要關（`using`，或類別的 `Dispose`）：Windows 上開著的檔案刪不掉，暫存資料夾會留著。
 
 ### 15.2 虛擬機
 
@@ -1352,7 +1373,7 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 
 ### 11.70 麥克風暫停的全域快捷鍵、逐字稿標示（R116.6、R116.7，M§90.1、§90.2）
 
-- 快捷鍵（M§90.1）：`GlobalHotKeys` 多 `MicId`（3）、Ctrl+Alt+Shift+M（`VkM`）、`MicPressed`、`SetMicEnabled`、`MicRegistered`；同 Ctrl+Alt+Shift+B 在 `Recorder.Started` 註冊（設定 `micHotKey`，預設開，設定頁「錄音」的「提醒與快捷鍵」標記重點那一行下面）、`Finished` 取消。`AppHost` 收到時：錄音中而且 `CanPauseMic` → `SetMicPaused(!MicPaused)`、`GlobalHotKeys.Feedback(true)`（`MessageBeep(MB_OK)`，系統的預設提示音）；只有一個音源 → `Feedback(false)`（`MB_ICONHAND`，錯誤提示音），不做事。視窗裡原本的 Ctrl+Shift+M 照舊。
+- 快捷鍵（M§90.1）：`GlobalHotKeys` 多 `MicId`（3）、Ctrl+Alt+Shift+M（`VkM`）、`MicPressed`、`SetMicEnabled`、`MicRegistered`；同 Ctrl+Alt+Shift+B 在 `Recorder.Started` 註冊（設定 `micHotKey`，預設開，設定頁「錄音」的「提醒與快捷鍵」標記重點那一行下面）、`Finished` 取消。`AppHost` 收到時：錄音中而且 `CanPauseMic` → `SetMicPaused(!MicPaused)`；只有一個音源不做事。不出聲（M D243：電腦聲音錄的是整個輸出裝置，提示音會直接錄進去；原本的 `MessageBeep` 拿掉了）。視窗裡原本的 Ctrl+Shift+M 照舊。
 - 系統匣：錄音中、`MicPaused` 時圖示換成 `Assets/MicPaused.ico`（青瓷綠圓角方塊上白色斜線的麥克風，跟 app 圖示同一個樣子，淺色、深色工作列都看得到；`scripts/windows/make-mic-paused-icon.py` 產生，16～256 八個尺寸），繼續或停止時換回 `Shiyin.ico`；只在狀態變了時 `SetIcon`。提示文字多「拾音：錄音中 00:12，麥克風已暫停」（收音提醒、沒人說話的優先）。
 - 資料（M§90.2）：`MicPause(Start, End?)`（`Shiyin.Model`）；migration v24 的 SQL 跟 Mac 的 `micPausesSQL` 一字不差（`MigrationSql.V24`）；`SetMicPauses`（整場換掉，沒有 End 的存成 Start）、`MicPauses`（照 start 排）。`Recorder.MicPauses`：`SetMicPaused` 時加一筆或補上最後一筆的 End（`Elapsed`），開始錄音清空，停止時還開著的那筆到錄音長度、放進 `Result.MicPauses`；`RecordingFinished` 存進資料庫（存不進去不影響錄音）。`ApplyEdit`（這場和合併進來的）、`SplitMeeting` 刪掉那場的標示。`MeetingDetail.MicPauses` 載入時讀。
 - 畫面：`MicPausePlacement.Place`（Core，同 Mac）；`MicPauseRow.Make`：時間欄寫開始時間（灰、靠右），接 `MicOffGlyph`（`\uF781`）和灰字「到 00:17 麥克風暫停中，只錄電腦聲音」／還沒繼續「麥克風暫停中，只錄電腦聲音」。逐字稿分頁的清單項目是段落（虛擬化的 ListView），暫停那一列跟它後面那一段放在同一個項目裡（最後的放在最後一段的項目），時間欄寬 58、間距 14、左右內距 10 跟段落對齊；只放在原文（精簡不放）。錄音畫面的即時逐字稿每次更新把暫停那幾列拿掉、照時間插回句子之間（時段沒變就用同一個元件），寬 52、間距 12。
@@ -1367,3 +1388,96 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 - 啟動時跳對話框改成等主視窗有 `XamlRoot` 再等一秒才開（`ShowAccountPromptWhenReady`，最多等 15 秒；等不到或開始錄音就把 `accountPromptShown` 改回 false）。原本是一秒的計時器直接開：剛啟動時 `XamlRoot` 還是 null，`AccountDialog.Show` 直接返回，記了「跳過了」卻什麼都沒跳（2026-11-30 虛擬機驗證時發現，log 寫 `account prompt: window ready after … ms`）。之前虛擬機驗舊用戶的對話框是用 `accountprompt` 指令在啟動後打開，沒走到這條路。
 - 控制通道：`account` 多 `promptCloud`；`accountprompt reset` 也清 `accountPromptCloud`。
 - 驗證（2026-11-30 虛擬機）：新的資料夾走引導到帳號那一步（雲端停用）；完成過引導的資料夾：雲端沒開放第一次跳（說明是即將推出那句）、再開不跳；`--set cloudServerURL=` 開放後再跳一次（`promptCloud` 變 true）、再開不跳；設定的帳號頁雲端停用；英文介面的對話框。
+
+
+
+### 11.72 雲端紀錄（R144，M§117）
+
+- 資料：migration v25 跟 Mac 一字不差（`MigrationSql.V25`）；`AppDatabase.Cloud.cs` 照 Mac 的 `AppDatabase+Cloud` 一個方法一個方法寫（名字 `CloudStateOf`、`CloudMeetingOf`、`MeetingIdByCloudId`、`CloudAudioPendingOf` 避開 C# 的型別名稱）。
+- 同步：`Shiyin.Services/CloudRecords.cs`，一輪的順序、兩台都改了（以最後為準，design §117.4）、刪除、資料夾、上傳下載同 Mac。Mac 的 `@MainActor` 換成背景執行緒＋`SemaphoreSlim`：同時要同步的排隊、依序跑（叫了 `Sync()` 就等到自己那一輪做完；Mac 是正在跑時記一下、跑完再一輪）。狀態變了發 `StateChanged`，畫面 `Post` 後重畫。`AppController.Changed` → 30 秒後同步（同 Mac 的 `reload()`）。
+- 錄音：Windows 錄完本來就壓成 m4a（48 kHz、96 kbps，一小時約 43 MB，§13），雲端直接傳這個檔；還是 WAV 的用同一個壓縮器；匯入的 mp3、影片用編輯錄音的 Media Foundation（`AudioEditor.Compose` 整段）轉成 m4a。聲道數從檔案讀（Windows 的 `Meeting.Channels` 是 mic／both 這種文字）。Mac 傳的 16 kHz AAC 在 Windows 照樣解得開。下載好的錄音先發 `ReleasingAudio`（播放器放開舊檔，Windows 開著的檔案不能取代）再搬檔、發 `AudioReplaced`。
+- 封包：`MeetingPackage.Export(…, includeAudio: false)`、`MeetingPackage.Apply`（讀封包、檢查的部分跟匯入共用 `Unpack`）。Windows 不錄會議中的畫面，但 Mac 錄的畫面要留著時間點：`documents.json` 的 `at` 照讀照寫（`PackageJson.DocumentInfo.At`，沒有就不寫這個鍵，同 Mac），存成 `documents.at`（`AddDocument(…, at)`），匯出時 `ExportBundle.Screens`（`Db.Screens`，照時間排）跟文件一起放；套用時文件、畫面整份換掉。畫面不列在參考文件裡（`Db.Documents` 只拿 `at IS NULL` 的）。
+- 交易（M§117.3）：`AppDatabase.Write` 可以重入，同一條執行緒已經在交易裡再叫 `Write`、`Read` 就併進外面那個交易（`Transaction(…)` 把好幾個方法湊成一個）。`MeetingPackage.Import(…, inTransaction)`、`Apply(…, also)` 連同資料夾、垃圾桶、雲端的版本在同一個交易裡寫；文件的原始檔在交易裡放好（退回時清掉）、舊的等交易成功才刪（`DeleteDocumentRow`）。編輯器開著（`CloudRecords.Editing`：主視窗回答正在看的那場的會議紀錄編輯器、某一條、逐字稿的一段在不在改）時先不套用，cursor 不往前存，存了之後（`Changed`）、下一輪再來。雲端的資料夾清單整份沒了（revision 0）時這台的資料夾留著、重新傳上去。
+- 開關和這個帳號每場的同步狀態記在記憶體（`RefreshCounts` 讀一次，跟原本一樣就不發 `StateChanged`）：畫面重算（側欄底部、會議頁、選單）不查資料庫（M§118.3）。`AppController.Changed` 每次來都重讀一次（trigger 標了要上傳，雲朵跟著變）。`EnterpriseServer.Changed`（`AccountChanged`）也重讀，但只有帳號、登入了沒變了才馬上同步（同 Mac 只在登入、登出、換帳號時同步）：登入過期本身也會發 `Changed`，過期了還同步會一直再過期（2026-12-05 修，測試 `ExpiredLoginDoesNotSyncAgainAndAgain`）。
+- 介面：`CloudRecordsViews.cs`。帳號頁（公司、雲端兩種）多一段開關、狀態、「在網頁上看」、「刪除雲端上的紀錄…」、說明；第一次打開的對話框開在設定視窗上（`SheetDialog`、`Dialogs.Confirm`、`Dialogs.Alert` 改收任何 `Window`）。側欄底部、會議頁第二列的雲朵（下拉選單是那一項）、`EditMenuItems`（右鍵、「⋯」、會議頁的「更多」共用）、永久刪除和清空垃圾桶的說明，字同 Mac。
+- 控制通道：`cloud enable [all]|disable|sync|state|resolve <id> remote|local|both|add <id>|exclude <id>|wipe|title <id> <標題>|segment <id> <第幾段> <文字>|folder <id> <名稱>`（同 Mac，結果直接回 JSON）。
+- 測試（`EnterpriseTests.Records.cs`）：trigger 只標真的改過、上傳中又改、兩台都改了以最後為準、刪除、只存之後的；兩台 Windows 透過假伺服器（記憶體裡的 `/records`）互相同步：新增（含錄音、資料夾、說話者）、改了只傳文字、永久刪除。
+- 驗證（2026-12-01 虛擬機）：`ssh -R 8791` 接 Mac 上的本機公司伺服器，跟 Mac DEBUG 版同一個帳號。Windows 拉下 Mac 的兩場（錄音大小一樣、16 kHz 的 AAC 播得出長度）；Windows 改標題和一段逐字稿 → 伺服器只收 866 bytes（沒重傳錄音）、網頁版和 Mac 都看到。帳號頁的開關：關掉、再打開跳出說明（開在設定視窗上）、按「取消」回到關著、按「打開」打開並同步。深色的會議頁、雲朵的選單（「不再同步這場…」）看過。開關在 UI Automation 的名稱是「把會議存到雲端 開啟／關閉」（`Ui.Toggle` 把狀態接在後面）。
+- 拾音雲端的方案沒有空間（R144.10、M§117.5.1）：`CloudAccount.Records`（位元組）、`RecordsExpiresAt`、`RecordsUrl`、`PlanHasNoRecords`；帳號頁、側欄、同步的做法和字同 Mac。測試 `CloudPlanWithoutRecordsDoesNotUpload`（上限 0 不上傳、升級後接著傳）。
+
+### 11.73 動態、公告（R146，M§123）
+
+- 資料：`Shiyin.Services/ActivityLog.cs`（動態、合併、存讀、顯示的字、時間）、`Announcements.cs`（伺服器回應的檢查、拿公告的時機），`activity.json` 的格式、檢查、合併的規則同 Mac（同一份 `shared/fixtures/announcements.json` 跑測試）：鍵照字母排、日期寫 UTC 帶毫秒（`2026-12-02T02:44:56.123Z`），讀的時候只收有時間和時區的 ISO 8601（`DateTimeOffset.TryParse` 會收只有日期的，不用）；時間在記憶體裡就截到毫秒，存讀前後一樣。錄音存好是在背景執行緒寫的，動態裡面上鎖，改了發 `Changed`。
+- 寫入照 Mac 的時機：`Notifier` 的轉錄、整理完成／失敗、草稿、分享、伺服器改本機（送 toast 之前寫，通知關掉也寫）；`AppController.RecordingFinished` 排了轉錄之後（`Activity` 由 AppHost 給，測試沒給就不寫）。會議結束的倒數停止錄音前 AppHost 先設 `AppController.MeetingEndStopped`，錄音存好時寫原因 `meetingEnd`（同 Mac 的 `meetingEndStopped`）。
+- 拿公告（`AppHost.Announcements`）：主視窗建好時、主視窗 `Activated`、`DispatcherQueueTimer` 每 15 分鐘，60 秒內不重拿；`EnterpriseServer.Changed` 時看（伺服器 key、登入了沒）有沒有變，變了馬上拿（登入、登出、換伺服器、登入失效後重新登入），沒登入時拿掉公告（同 Mac）。新的跳 toast（`Notifier.Announcement`，一次最多 3 則），`shiyin:open?activity=<id>`：點了打開主視窗和動態、展開那一則，順便重拿一次。不推播（D233）。
+- 介面（`ActivityViews.cs` 的 `ActivityBell`）：側欄上方那一排（錄音、提問、設定）設定鈕的右邊多一顆鈴鐺（樣子同設定鈕，Segoe Fluent Icons `` Ringer），有新的時右上角一個 7 的紅點（`Ui.Danger`），UI Automation 的狀態「有新的動態」。鈴鐺不放進會重建的那一排（錄音狀態一變那一排就重建，Flyout 開著時按鈕不能被拿掉），錄音中也在（停止鈕的右邊）。點了開 `Flyout`（寬 380、清單最高 460，整個約 520，`BottomEdgeAlignedLeft`）：頂部「動態」＋「全部清除」（灰字，沒有時停用）；每一列同 Mac（圖示 15、標題（新的粗體，最多兩行）、說明（灰字，最多兩行，錄音完成三行）、右邊時間），列的上半是一顆沒有框的按鈕（滑過淡底、Tab、Enter）；右鍵 `MenuFlyout`（`RowMore.Context`）：打開、打開連結、刪除；點會議類的收起動態、打開那場（分享的打開「與我分享」那一場），點公告在原地展開（維護時間、全文可以選取、「打開連結」）。開著時動態變了就重建清單。
+- 圖示（Mac 的 SF Symbols → Segoe Fluent Icons）：錄音完成 waveform → `E9D9` Diagnostic（引導的「錄下來」同一個）、轉錄完成 text.quote → `E8E4` AlignLeft、草稿和整理好 doc.text → `E8A5` Document、失敗 exclamationmark.triangle → `E7BA` Warning、伺服器改本機 icloud.slash → `EC9C` CloudNotSynced、分享 person.2 → `E716` People、公告一般 megaphone → `E789` Megaphone、維護 wrench.and.screwdriver → `E90F` Repair、重要 exclamationmark.circle → `E783` Error；選單的「打開」`E8A7`、「打開連結」`E774` Globe（同「在網頁上看」）。
+- 時間：「剛剛」、今天的「N 分鐘前」「N 小時前」（沿用雲端紀錄的字，英文是「N min ago」；Mac 用系統的相對時間，英文是「N minutes ago」）、「昨天」、今年的「12/1」、更早的「2025/12/1」（英文 12/1/2025）。維護時間「12/5 22:00～12/6 02:00」（英文「12/5, 22:00」）。
+- 控制通道（`ControlPipe.Activity.cs`）：`activity [輸出.json]`（直接回 JSON，給了路徑也寫檔：`hasUnseen`、`open`、`lastSeen`、`items`）、`activity open|close`、`announcements fetch`（拿完再回，同 Mac）。
+- 測試：`ActivityTests.cs`（同 Mac 的 ActivityLogTests：共用的測試資料、合併、存讀、看過、壞檔、保留、顯示的字；另外 Mac 寫的檔讀得懂、寫出來的格式）；`EnterpriseTests.Announcements.cs`（假伺服器：舊的伺服器 404、新的最多跳 3 則、60 秒內不重拿、撤掉的拿掉、伺服器錯誤不動、登出拿掉）；`NotificationLinksTests` 的 `shiyin:open?activity=`。
+- 驗證（2026-12-02 虛擬機）：`ssh -R 8795` 接 Mac 上的假雲端（`--announcements`）：登入後拿到兩則公告、鈴鐺紅點；`record-sim` 錄一段 → 錄音完成、轉錄完成進動態；真的滑鼠點鈴鐺打開清單（`uia.sh menukeys`），Tab 到公告按 Enter 原地展開（維護時間、全文、「打開連結」）、選單鍵打開右鍵選單（公告是打開連結、刪除）、刪除一則、Enter 打開會議並關掉清單；主視窗藏起來時用通知的連結（`openlink shiyin:open?activity=…`）打開主視窗和清單、展開那一則；深色、淺色、英文截圖看過。用程式打開清單時第一個焦點在「全部清除」（鍵盤操作才有焦點框）；選單鍵打開的右鍵選單在那一列的上方。
+
+### 11.74 從使用統計看到的三項改進（R148～R150，M§125）
+
+- 用拾音雲端整理（R148、M§125.1）：`NotesTabs.cs` 的預留位置在 `NeedsProviderSetup`、雲端開放、沒登入公司時，一排兩個按鈕「用拾音雲端整理」「設定整理工具」＋一行灰字；`AccountSignIn.Busy == Cloud` 而且是從這裡開始的時候，那一排換成「在瀏覽器登入中…」和「取消」，`Error(Cloud)` 有值時下面一行原因。確認用 `Dialogs.Confirm`（不是破壞性的樣子），標題、條列、按鈕的字同 Mac。
+  - 登入：`AccountSignIn.Origin` 多 `CloudOffer`，`StartCloudOffer(host, meetingId)` 記下要整理的會議再走原本的 `Start`（預設瀏覽器 → `shiyin://auth`）。`Program.EnterpriseSignedIn` 收到 `CloudOffer`：成功、伺服器提供整理（`Info.Llm`）就 `AppController.UseCloudSummarizer(meetingId)`（整理工具寫成企業伺服器、`Runner.Wake`、排這場的整理），回到主視窗；`Llm` 是 false 時那一列寫「拾音雲端目前不能整理會議紀錄」；失敗時原因寫在預留位置，不打開設定。已經登入雲端的直接 `UseCloudSummarizer`。
+  - 控制通道：`cloudoffer <會議 id> [信箱]`（同 Mac：選那場、打開確認；有信箱時用開發用的登入，不開瀏覽器）。確認對話框用 `dialogui` 按。
+  - 測試：`UseCloudSummarizer` 只在登入雲端時改設定、排一個整理工作；沒登入、登入公司時什麼都不改。
+- 更新的統計（R149、M§125.2）：`UsageStats` 的字典加 `("updates", ["prompted", "later", "started", "failed", "checkFailed"])`、`UpdateEvent(key)`。`prompted`：`Program.AskToUpdate` 真的打開對話框時；`later`：對話框不是按「下載並更新」；`started`：`Updater.Install` 開始（已經在下載的不算）；`failed`：`Install` 的 `catch`（「已取消更新」不算）；`checkFailed`：`Check` 的 `catch`。`Updater` 收一個 `Action<string>? onEvent`（`AppHost` 接到 `UsageStats`），不直接碰統計。測試：`UsageStats` 的格式跟 Mac 一樣（`updates` 五個鍵）；`Updater` 的假平台：檢查失敗、安裝失敗各記一次。
+- API 的重試（R150、M§125.3）：`Shiyin.LLM/ApiRequest.cs` 同 Mac：HTTP 重試最多 3 次，等 `RetryDelays`（`static TimeSpan[]`，預設 5、15、30 秒；測試改成 0）的第 n 個，`retry-after` 取大的、最多 `MaxRetryAfterSeconds`（改成 60）；`RetryableStatuses` 加 529；網路錯誤照舊一次。公司的伺服器、拾音雲端（`PlainServerErrors`）傳 `maxBusyRetries: 1`；有 `kind` 的伺服器錯誤不重試（同 Mac）。測試（假的 `HttpMessageHandler`）：503 三次後成功、四次失敗、529 重試、沒有額度的 429 不重試、公司的只重試一次、有 kind 的不重試，請求數同 Mac 的測試。
+- 精簡逐字稿（M§70）：`TranscriptCleanup.Context` 多 `Simplified`（`JobRunner` 照 `settings.SimplifiedChinese`），簡體的會議比較時不分繁簡（同 Mac）；讀出來時拿掉照抄的名字，每個說話者的兩種寫法只算一次（`MeetingDetail`）。
+
+### 11.75 共用資料夾、本機只留最近的錄音（R151、R152，M§126、§127）
+
+- 資料同 Mac：`MigrationSql.V28`（`folders.shared`、`shared_others`、`meetings.audio_used_at`，逐字相同）；`Folder` 多 `CloudId`、`Shared`、`SharedOthers`。共用資料夾的本機資料在 `AppDatabase.SharedFolders.cs`（`ApplySharedFolders`、`CreateOwnFolder`、`MarkFolderShared`、`SharedFolderCloudId`…，SQL 同 Mac）；`CloudFolders()` 排除 `shared = 2`。
+- API（`Shiyin.Services/SharedFolders.cs`）：`List`（404 `module_off` 回 null）、`Create`、`Update`（改名、加人、移除）、`Stop`、`Leave`（404 也算成功）；400 `unknown_member` 丟 `UnknownMembersException`（帶 `emails`）。`EnterpriseServer.Failure` 的 403 `not_member`、`not_owner` 是 `Server`（不登出，同 D221）；帳號多 `SharedFolders`（info 的 `sharedFolders.enabled`）。
+- 同步（`CloudRecords`）：`PushDeletes` → `PullShared`（公司的伺服器、帳號有 `SharedFolders` 才拿；拿的時候這台剛好共用、停止、離開、改名了〔`SharedEdit()` 前後各一次〕就不套用、再一輪）→ `PullFolders`（共用的不照自己的清單改名、不刪；新建自己的資料夾用 `CreateOwnFolder`）→ `Pull` → `PushFolders` → `Push`（所在資料夾是共用的帶 `sharedFolder`；403 `not_member` 這場留著、其他照傳、再一輪）。「再一輪」是 `Sync` 結束時 `Task.Run(Sync)`（同 Mac 的 `again`）。不再共用的 `SharedFolderStopped`（名稱）→ `AppHost` 發 app 裡的提示和系統通知各一次。上一次 `GET shared` 的成員、場數在 `Cloud.Shared`（共用、改名、加人、移除之後 `RememberShared` 換成伺服器回的那一筆）。
+- 操作（`AppController.SharedFolders.cs`）：`ShareFolder`（409 `exists` 時 `RenewFolderCloudId` 換 id 再建一次，同 M§126.2）、`AddSharedFolderMembers`、`RemoveSharedFolderMember`（失敗時丟出，視窗寫出來）、`StopSharingFolder`、`LeaveSharedFolder`（失敗時 `Error`）、`RenameSharedFolder`（先 `PATCH`、成功才改這台）；`RenameFolder` 照共用的身分轉過去（我加入的不改）。`MoveToFolder` 移進共用資料夾、同事還看不到時叫主視窗的 `SharedMovePrompt`（測試、MCP 沒有就照樣移）；自動加入（條件、整理後放進去）的提示後面接 `SharedFolderHint`。
+- 共用的視窗（`SharedFolderDialog`，照 Sheet 的樣子、寬 460；同時只開一個 `ContentDialog`：停止共用、離開的確認、打開雲端紀錄〔`CloudRecordsUi.Enable` 改成公開、回傳打開了沒〕都在視窗關掉之後才開，打開後回到共用的視窗）：還沒共用（雲端紀錄沒打開時說明＋「打開雲端紀錄…」）、我建立的（成員、每個人右邊的 ✕、加人、「你放了 N 場、同事放了 M 場・在網頁上看」、「停止共用…」）、我加入的（成員、「離開…」）。選人是新的 `ColleagueEmailsField`（同 Mac：打名字或信箱、Enter 或逗號變成一顆、顆粒上是名字、只打名字而名單剛好一個人時用那個人；分享視窗的那一組沒動）。Enter：輸入框有字時變成一顆，空著時是主要按鈕。打開時的焦點給輸入框（共用、加人）或「完成」（成員）：ContentDialog 自己給的是第一個能 Tab 的元件，會是成員的 ✕。重畫時一直留著的輸入框、「完成」先從上一次的欄位拿下來再放（WinUI 的元件只能有一個上層）。
+- 移進共用資料夾的說明（`SharedFolderDialog.MovePrompt`）：「取消」「照樣移過去」「存到雲端並移過去／打開雲端紀錄…」；兩句說明中間英文加空格。
+- 側欄：共用資料夾名稱旁邊灰色的 People（`E716`，11 號），滑過去「共用資料夾・<誰> 建立的・N 位成員」（有條件時下一行接條件），無障礙的狀態「共用資料夾、N 場」；右鍵、「⋯」同 Mac 的 `folderMenu`（「在網頁上看」`E774`、「停止共用…」`E8D8`、「離開…」`F3B1`）。Windows 沒有選單列，第三條路是鍵盤：F2 一般和我建立的重新命名、我加入的打開共用設定；Delete 一般的刪除、我建立的刪除（確認多「也會停止共用，成員看不到了。」，停止成功才刪）、我加入的「離開…」。在原地展開時最上面一行「還有 N 場是同事放的・在網頁上看」（`SidebarItem`，點了用預設瀏覽器打開）；只看這個資料夾時列表最上面同一行（`sharedOthersBar`）。
+- 重新命名的對話框：改成別的資料夾的名字而任一個是共用的時候說明「已經有「X」。共用資料夾不能跟別的資料夾合併，換一個名字。」、不能存；我建立的說明換成「共用資料夾的成員看到的名稱也會跟著改。」。
+- 英文：Mac 的字裡寫「this Mac」的那幾條（停止共用的通知、離開、移進去的說明、停止共用的確認），`Windows.xcstrings` 換成「this PC」；本機只留最近的錄音那時候漏掉的「刪除雲端上的紀錄」的確認一起改。
+- 本機只留最近的錄音（M§127）：設定 `localAudioDays`（settings.json，0 是關、7／30／90）。`AppController.OffloadLocalAudio`（`Shiyin.Services/LocalAudio.cs`）跟公司的資料保留同一個計時（`AppHost.Start`：10 秒後、之後每 6 小時），打開、改了天數時也跑；條件同 Mac（`AppDatabase.OffloadCandidates`、`SetCloudAudioOffloaded`、`RequestCloudAudio`、`TouchAudio` 的 SQL 一樣；會議日期照這台的日期比），再排除有工作的、錄音中、套用編輯中、主視窗說在用的（`AudioInUse`：編輯畫面開著、正在播）。Windows 的播放器開著檔案時刪不掉：先 `ReleasingAudio` 放掉。錄音檔先改名移開（`.offloading`，`MoveWithRetry`），移不開（被別的程式開著）就這一輪不動這場，`SetCloudAudioOffloaded` 不成（這之間又改了）就移回來、會議頁重讀，成了才刪（Mac 在同一個交易裡刪檔、刪不掉整筆退回；Windows 的刪除要等播放器放掉檔案、要重試，不能放在交易裡）。開始播放的記錄同 Mac：同一場一小時內記過的不再寫資料庫。
+- 會議頁播放條那一列（`DetailView`）：`pending` 是「正在從雲端下載錄音…」，那一輪沒同步成功時換成「要連上網路才能下載錄音」＋「再試一次」（`RetrySkipped`；`CloudRecords.Sync` 結束時階段變了另外發 `StateChanged`，原本離線失敗不會通知畫面）；`offloaded` 是雲朵（`E753`）＋「錄音在雲端，這台電腦沒有留」＋「下載」（`DownloadCloudAudio`）；這個帳號沒登入、雲端紀錄關著時只寫「錄音在雲端，登入同一個帳號、打開同步才能下載」。說明的字限寬 520 換行（英文比較長）。
+- 要用到錄音的動作同 Mac 的 `cloudAudioProblem`（`CloudAudioProblem`：先開始下載、說明「錄音在雲端，正在下載，好了再試一次」，這次不做）：`RequestEditMeeting`、`ApplyMeetingEdit`（合併進來的那場）、`Retranscribe`、`RediarizeProblem`、轉錄失敗的「重試」（`Retry`，工作是 transcribe、compress、rediarize 時）和「改在這台電腦轉錄」（`RetryLocally`）；`CloudRecords.Exclude`（不再同步這場）改成先下載、不刪雲端。
+- 編輯畫面選要合併的那場時就擋（`MeetingEditView.Merge`，不等套用：套用時才擋的話編輯畫面已經關了，做的都白做）。主視窗的提示條在編輯畫面底下看不到，用對話框（`Dialogs.Alert`，標題「合併另一場會議」；選會議的對話框已經關了，同時只有一個 `ContentDialog`）。控制通道的 `editorstate merge=` 走同一條。
+- 匯出視窗：沒有「錄音」那一項，下面一列「這場的錄音在雲端，下載回來才能匯出錄音」＋「下載」（按了停用）。分享視窗（`ShareDialog`，還沒分享的那一頁）：「錄音」是灰的，底下一列「這場的錄音在雲端，下載回來才能一起分享錄音」＋「下載」，按了換成「正在從雲端下載錄音…」，下載回來（`AudioReplaced`）重畫、「錄音」可以選。兩個視窗在這個帳號沒登入、雲端紀錄關著時只寫說明。
+- 帳號頁雲端紀錄那一段（`CloudRecordsUi.AddLocalAudio`，雲端紀錄打開時）：開關一列、天數一列（`ComboBox`；開關、天數就地變，不整頁重畫，整頁重畫會捲回頂端）、有只在雲端的錄音時一列（場數、照長度和聲道估的大小、「全部下載」）、說明（公司有規定錄音保留天數才加那一句）。「刪除雲端上的紀錄…」的確認加「這台電腦有 N 場的錄音只在雲端…」和「其他電腦只留在雲端的錄音也會一起刪除。」（英文兩句中間加空格）。
+- `audio_used_at`：`Player.Played`（`Toggle`、`Seek(play: true)` 開始播時）→ `TouchAudio`（一天最多寫一次）；`CloudRecords.DownloadAudio` 下載完一定寫（Windows 的下載不走 `SetCloudAudioFile`，那一個也照 Mac 寫）。
+- 控制通道（名稱同 Mac）：`localaudio <天數>`（寫進這次 `SHIYIN_HOME` 的 settings.json）、`offloadnow [往後幾天]`（直接回 `removed`）、`requestaudio <會議 id>`；`cloud state` 每場多 `audioUsedAt`。
+- 控制通道（名稱同 Mac 的 `sharedfolder`，直接回 JSON，要等伺服器的等做完才回）：`state`、`sync`、`ui|share|add|remove|stop|leave|stopui|leaveui <資料夾> …`、`move <會議 id> <資料夾>`、`rawput <雲端 id> <共用資料夾 id>`、`rawpatch <共用資料夾 id> <名稱>`（結果帶 `signedIn`，看 403 不登出）。
+- 驗證：同 M§126.4、§127（虛擬機當 B；假雲端 `--records` 接 `--set cloudServerURL=`）。`dotnet test`：`LocalAudioTests`（移走的條件、不標成要上傳、改回等著下載、一天寫一次，同 Mac 的四個）、`EnterpriseTests.OffloadedRecordingStaysInTheCloudAndComesBack`（接假伺服器：移走、改了只傳文字、不再同步這場和重新轉錄先下載、下載回來不重傳也不馬上又移走、連不上再試一次、關掉雲端紀錄只說明）；`SharedFoldersTests`（同 Mac 的：解析、unknown_member、403 的種類、套用的規則、同名不合併、共用時重推、名稱）、`EnterpriseTests.SharedFolderBetweenTwoColleagues`（兩個人各自的拾音接多帳號的假伺服器 `SharedFolderServer`：共用、unknown_member、成員拉到資料夾而且同名不合併、放進去帶 `sharedFolder`、同事放的場數、not_owner 和 not_member 不登出、改名跟著改、拿清單之後才被移除時 403 這場留著再一輪變回一般的、又被加回來重推、離開、停止共用）。
+
+### 11.76 子資料夾（R153，M§128、D246）
+
+- 資料：`MigrationSql.V29` 跟 M§128.1 一字不差（含接著舊表下一號的兩行 `sqlite_sequence`；Windows 的 migration 本來就先 `PRAGMA foreign_keys = OFF`、跑完 `foreign_key_check`）。`Folder` 多 `ParentId`。層次的規則在 `Shiyin.Core/Model/FolderTree.cs`（同 Mac 的 `FolderTree`，純函式，資料庫、畫面、測試共用）：`Path`／`PathText`（「A / B / C」）、`Depth`、`Height`、`Descendants`、`WithDescendants`、`Ordered`（照路徑：父在子前面、同一層照名稱）、`ComparePaths`（一層一層照名稱比，前面一樣時短的在前）、`CreateProblem`、`MoveProblem`、`CanShare`、`Find`（先比名稱、同名的都算，沒有再照完整路徑比，「/」前後的空白可有可無；同 Mac 的 `MCPTools.folderScope`）。上層不在、繞成圈的當第一層。不行的原因是 `FolderProblem`，資料庫擋下來丟 `FolderException`；說明的字同 Mac 的 `FolderError`（`AppController.FolderProblemText`）。
+- `AppDatabase.Folders.cs`（原本在 `AppDatabase.Meetings.cs` 的資料夾方法搬過來，同 Mac 的 `AppDatabase+Folders`）：`CreateFolder(name, parent)`（同一層同名就用那個）、`EnsureFolderPath`（封包）、`FolderPath`、`FolderPathText`、`FolderDescendants`、`FolderDepth`、`FolderHeight`、`RenameFolder`（同一層撞名才合併，任一個有子資料夾丟 `HasSubfolders`）、`MoveFolder`、`DeleteFolder`（自己和子孫一起刪、所有層的會議移出，回傳刪掉的 id）、`LoadFolderTree`。共用資料夾的名稱只看第一層（`SharedFolderName`、`CreateOwnFolder`），GET shared 套用時這台剛好是子資料夾的移到第一層。自動加入照 `ComparePaths`（`AutoFile`）；MCP 的資料夾參數照 `Find`、含子孫（`MeetingsForAi`）。
+- 操作（`AppController.Folders.cs`）：`CreateFolder(name, parent)`（建子資料夾時展開上層和上面每一層，提示「已建立資料夾「完整路徑」」）、`MoveFolder(id, parent)`（不行時提示原因、回傳原因；移進去後展開新的上層）、`DeleteFolder`（每個刪掉的資料夾的側欄鍵都拿掉）、`CanShareFolder`。移會議、自動加入、建議放進資料夾的說明寫完整路徑。`ShareFolder` 擋子資料夾、有子資料夾的，`SharedFolderDialog.Show` 先擋（提示「子資料夾、有子資料夾的資料夾不能共用」）。
+- 看資料夾含子孫：`MeetingList.Filtered(…, folders)`、`AskService.Blocks` 的「目前的資料夾」；依資料夾分組 `MeetingList.Groups(…, folders)` 組名是完整路徑、照 `PathComparer`；`SidebarCollapse.ExpandToShow(…, folders)` 帶你去子資料夾裡的會議時上面每一層都展開；`Organizing.Folders` 照路徑排。列表標題（只看這個資料夾時）、會議頁日期那一列的資料夾、合併時選會議的那一列、自動加入條件的視窗標題寫完整路徑；選單、側欄、改名的彈窗、刪除的確認照舊只寫名稱。
+- 側欄（`MainWindow.Sidebar.cs`）：照 `SidebarDrag.Tree`（每個資料夾底下接子資料夾；同一層照 `sidebarOrder`、沒排過的照名稱）一層一層加，第 n 層的列內容左邊多 16×n（`LevelIndent`，插入線也從縮排的地方開始），展開的會議、「顯示全部」「沒有會議」跟著所在那一層縮排。展開時先列子資料夾、再列直接在這一層的最近 5 場；有子資料夾時不寫「沒有會議」；「顯示全部 N 場」照這個資料夾連子資料夾的場數（`FolderTree.WithDescendants`，同 M§128.3）：比列出來的多就出現，這一層不到 5 場、會議大多在子資料夾時也有入口。UI Automation 的 `Level` 是第幾層（從 1）。`SidebarKeys` 是整個側欄的順序（每一層混在一個清單，各層照各自的先後）；Alt+↑／↓ 只在同一層裡排（`SidebarDrag.MoveBy(…, siblings)`）。
+- 資料夾的選單（`FillFolderMenu`，順序同 Mac）：重新命名…、新增子資料夾…（第三層沒有）、移到… ›、共用…、自動加入的條件…、刪除；共用資料夾沒有新增子資料夾、移到…。「移到…」：「第一層」、分隔線、資料夾照路徑縮排，自己、子孫、共用資料夾、第三層不列，現在的位置打勾停用，放完超過三層、那一層有同名的停用。子資料夾、有子資料夾的「共用…」停用。新增子資料夾用重新命名的對話框（`RenameTarget.NewFolder([], parent)`，`Key` 是 `newSubfolder(3)`，同 Mac）：標題「新增子資料夾」、說明「放在「X」裡」，同一層撞名「已經有「Y」。」、不能建。改名撞到同一層有子資料夾的：「已經有「X」。有子資料夾的資料夾不能合併，換一個名字。」、不能存。
+- 會議的「移到資料夾」：照路徑列出所有資料夾、子資料夾縮排，都在的那個資料夾打勾停用（同 Mac），無障礙名稱是完整路徑。
+- 拖曳（`MainWindow.Drag.cs`）：資料夾拖到另一個資料夾那一列，上下四分之一是排序（`Before`／`After`，目標是那一列的那一層；不同層時先 `MoveFolder` 到那一層再排）、中間一半是放進去（`Into`；第三層、共用資料夾的列只有排序）。判斷同 Mac 的 `canDropSidebarItem`（`FolderDrop`、`CanDropFolder`，放下去是 `DropFolder`，DEBUG 的 `folderdrop` 走同一條）。不能放的不亮、`AcceptedOperation` 是 None、拖曳的說明寫原因；拖到自己的上層中間不做事；換一層時說明「移到「X」」「移到第一層」。
+- 刪除的確認：有子資料夾時加「裡面的 N 個子資料夾也會刪掉。」（英文後面空一格，接下一句），會議數算所有層的；正在看被刪的那一個或它的子孫時回到所有會議。
+- 同步（`CloudRecords`，同 Mac 的 `cloudFolderList(synced:)`、`applyCloudFolders`）：`FolderInfo` 多 `Parent`（沒有欄位是 null、第一層 `""`），`Canonical` 有值才寫 `parent`。推：先給每個資料夾雲端 id，再寫上層的雲端 id；`order` 照上一次同步的清單，新的接在後面照 id（拉的時候上層先建，每台的 id 順序不同，照 id 排會兩台一直互相推）。拉：照清單的層次先建上層（新的建在對的上層，第一層照舊 `CreateOwnFolder`；上層建不了子資料夾時放第一層）→ 有 `parent` 的、跟本機不同時移過去（`MoveProblem` 不允許時不動）→ 改名（照那一層合併；`HasSubfolders` 時留著原本的名字）→ 別台刪的上層，直接的子資料夾還在清單裡的先移上一層（不行就第一層）再刪。資料夾有變就 `CloudChanged`（畫面重讀）。沒有 `parent` 的（舊版推的）只照名字；這台的 `Canonical` 跟拉到的不同，下一輪推回有 `parent` 的清單。
+- 封包：`PackageJson.MeetingInfo.FolderPath`（在資料夾時寫 `folderPath`，同 Mac）、`ExportBundle.FolderPath`；匯入 `MeetingPackage.PackageFolder`：有 `folderPath` 照路徑（`EnsureFolderPath`，名字去掉前後空白，超過三層的放第三層），只有 `folder` 的放第一層的同名資料夾；同名的是共用資料夾時不放進去（`AppDatabase.OwnFolderId`，同 Mac 的 `ownFolderId`）。MCP 的 `list_meetings` 寫完整路徑，`folder` 參數的說明同 Mac。
+- 跟 Mac 不同、Windows 自己定的：
+  - 第三條路是鍵盤（沒有選單列）：資料夾那一列 Ctrl+Shift+N 新增子資料夾（Windows 新資料夾的慣用鍵，選單右邊寫這個提示）、Alt+← 移到上一層、Alt+→ 移進上面那個同一層的資料夾；說明寫在那一列的 `HelpText`。
+  - 選單的縮排用外距（`IndentMenuItem`：`Margin` 左邊 4＋16×層）：`MenuFlyoutItem` 的範本用滑鼠打開時換成窄的內距（NarrowPadding 的 VisualState 直接設 LayoutRoot 的 Padding），本機的 `Padding`、覆寫內距的資源都蓋不過（2026-12-05 虛擬機），整項（圖示、字、滑過的底）一起往右。
+  - 停用的選單項目沒有工具提示：「移到…」裡不能放的、子資料夾的「共用…」把原因寫在右邊（`KeyboardAcceleratorTextOverride`），也放無障礙的 `HelpText`。
+  - 移動、建立不行時是底部的提示（`Notice`），不跳「出了一點問題」的對話框。
+- 控制通道（名稱同 Mac 的 M§128.5；Mac 寫到檔案的這裡直接回 JSON）：`foldernew <名稱> [上層 id]`（回 `folderId`）、`foldermove <id> <上層 id|top>`（不行時 `error` 是原因）、`folderdrop <id> <目標 id> <into|before|after>`（不能放回 `{"error":"refused"}`、log「folderdrop: refused」）、`folderstate`（`folders` 每個的 id、名稱、上層、路徑、層、高度、共用、雲端 id、場數、含子資料夾的場數、展開了沒、能不能新增子資料夾、能不能共用、`menu`；`sidebar` 看得到的行；`sidebarOrder`、`selection`、`meetingMenu`、`grouping`、`groups`、`folderFilter`、`folderFilterPath`、`filtered`、`meetings`、`rename`、`confirmation`、`noticeMessage`；選單的寫法同 Mac 的 `debugTitles`：全形空白縮排、「（✓）」「（停用）」「（紅）」、右邊的字「（…）」、子選單「移到… ▸ 項目」）、`folderfilter <資料夾|->`、`renameui subfolder <上層 id>`；收資料夾名稱的指令（`renameui folder`、`folderdeleteui`、`sharedfolder …`…）也收 `#<id>` 和完整路徑；`state` 的 `folders` 多 `parent`、`path`。
+- 測試：`SubfolderTests`（migration v29：id、會議、條件照舊、刪掉的最大號不再用、同一層重名資料庫擋、不同層可以；建立和三層；移動的各種不行；刪除連子孫；改名合併的限制和對話框的撞名；看資料夾含子孫、提問的範圍、分組的路徑；自動加入照路徑；封包路徑來回、超過三層、舊封包、共用資料夾底下；MCP 的路徑；側欄的順序、Alt+↑／↓ 只在同一層、帶你去會議時每一層展開）、`EnterpriseTests.Subfolders`（`AppController` 的提示、側欄鍵、共用和改名的限制；兩台接假伺服器同步層次：來回、移動、舊版的清單不弄平還改名、`""` 回第一層、指到不在清單的 id 當第一層、這一輪才有的上層和子資料夾、舊版刪掉上層時子資料夾移出來、兩台 id 順序不同時同步幾輪版本不再變）。
+- 驗證（2026-12-05 虛擬機）：`foldernew` 建三層（第四層、同一層同名建不出來，不同上層的「2026-12」可以），會議放進各層；側欄展開、縮排；第三層的選單沒有「新增子資料夾…」；「移到…」子選單（縮排、現在的位置打勾停用、超過三層的停用寫原因），選「第一層」移過去；真的滑鼠把資料夾拖進另一個（`uia.sh drag`），拖到自己的子資料夾上不亮、寫原因；Alt+← 移到上一層、Alt+→ 超過三層時提示、Ctrl+Shift+N 打開新增子資料夾（撞名說明、按「建立」）；改名撞到有子資料夾的不能存；刪除的確認（6 個子資料夾、11 場）、真的刪掉後子孫、會議、側欄的鍵都清掉；會議的「移到資料夾」（縮排、移到第三層、提示寫完整路徑）；依資料夾分組的組名；只看資料夾含子資料夾、標題寫完整路徑；`folderdrop` 可以和不行的放法；對比主題（夜空）、英文。拖曳停著的時候 UI Automation 的滑鼠不一定再送 DragOver（`uia.sh drag` 停留時只左右動 1 像素），截圖看到的可能是前一個位置的樣子，放開時照放開的位置算。
+### 11.77 錄音中提問（R154，M§129、D247）
+
+- **Core**（跟 Mac 一字不差，標準答案 `prompts/<語言>/ask-live-system.txt`、`ask-live-prompt.txt`、`util/live-ask-lines.json`，`PromptTests.LiveAskPrompts`、`LiveAskLines`）：`AskPrompt.LiveScope`（`"live"`）、`LiveSystem(l, documents)`（同 Mac 的 `liveSystem`：單場的規則 2～6 原樣、開頭和規則 1 改成「到目前為止」、加規則 7；有參考文件時文件那一條接在後面）、`LiveLines`（`[時間] 內容`，沒有說話者；前後空白去掉、空的句子不送）、`LivePrompt(meeting, lines, bookmarks, history, question, today, documents)`（筆記讀會議存好的 `UserNotes`；順序同 M§129.2）、`LiveLineIndex`（同 Mac 的 `LiveAsk.line`：畫面上的整數秒剛好是它的那一句優先，再來是落在 start～end，都沒有就最接近的）。Windows 不錄會議中的畫面（§11.42 還沒做，單場的提問也沒帶），所以沒有畫面那一段；標準答案裡 `-documents-screens` 的那幾份不比，只有文件的（`-documents`）有的話才比。做畫面時跟 `MeetingSystem` 一起加。
+- **Services**：`AskService.AskLive(id, question, liveLines, cancel)`：逐字稿用送出時 `Recorder.LiveLines` 的那一份（已定稿的句子；還在變的 `VolatileText` 不送，`LiveTranscript`）、會議存好的我的筆記、標記重點、參考文件、這場錄音中最近 3 組問答；格式、解析、`Validate` 同單場；存進 `questions`（`scope = "live"`，`QuestionRecord.IsLive`），不改資料表。`LiveUnavailableReason(即時逐字稿開著沒, 有沒有句子, 整理工具的原因)` 同 Mac：即時逐字稿關著而且沒有句子 → 整理工具 → 還沒有定稿的句子。`Recorder.HasLiveLines`（同 Mac 的 `hasLiveLines`：有沒有定稿的句子，不複製整份）。同時只問一題：`AskService.Busy`（單場、所有會議、錄音中正在問）、`LiveBusy`（錄音中正在問）；錄音中正在問時會議頁、問所有會議的提問不送，會議頁、問所有會議正在問時錄音中也不送（同 Mac 的 `asking` 只有一個；會議頁和問所有會議之間照舊各自一題，Windows 原本就是這樣）。
+- **錄音畫面**（`RecordingPanel`）：右欄的「我的筆記」標題換成 `SelectorBar`（「我的筆記」「提問」，`Ui.QuietTabs`，同會議頁的分頁；字用原本標題的字型、16），切換只換右欄的內容（兩塊都建好，切 `Visibility`）；換一場錄音回到「我的筆記」。切到提問時筆記先存（同 Mac 筆記的編輯器收起時存檔），送出時也先存。
+- **提問那頁**（`Views/LiveAsk.cs` 的 `LiveAskPanel`，同 Mac 的 `LiveAskPanel`）：這場錄音中問的問答（`AskTab.QuestionCard`，新的在下面，問題下面、結論上面一行灰字「根據即時逐字稿：錯字還沒校正、還沒分說話者」），還沒有問答時一段說明（同 Mac 的字）；回答中一列「正在用 X 回答…」＋「取消」；最下面不能問的原因（整理工具的問題琥珀色加警示圖示，其他灰字）、輸入框（提示字「問到目前為止的內容」）＋「提問」。有問答時「⋯」（只有圖示，清除問答紀錄）放在右欄分頁那一列的右邊（Mac 放在「提問」旁邊）：右欄只有 300 寬，輸入框旁邊再放「⋯」時提示字會折成兩行（2026-12-05 虛擬機）；切到我的筆記時收起。不能問時輸入框和按鈕停用；回答中只停用按鈕（可以先打下一題）。輸入框、按鈕一直用同一個、不換位置；換了深淺色、對比主題（`Ui.ThemeKey` 變了）時先清掉上一個主題的覆寫再重新給顏色、問答重建（不然對比主題時照樣是淺色、深色的框和底，2026-12-05 虛擬機）。多了一題時那一題的開頭捲到上面，回答中捲到最下面。錄音中換了主題時已經出現的即時逐字稿也重建（時間點的灰字是建的時候給的顏色，淺色換深色後看不見）。
+- **效能**（M§25）：問答的清單只在換一場錄音、送出、回答回來、取消、清除時重建；錄音畫面每次更新只在這一頁開著時看 `LiveLines` 有沒有句子變了（第一句定稿時才重新看能不能問）。整理工具的原因在切到這一頁、主視窗重讀時才問。
+- **狀態**（`LiveAsk`，`DetailView` 建一份，錄音畫面和會議頁的 `AskTab` 共用）：正在問的那場（`MeetingId`）、取消（`CancellationToken`）；送出、回來、取消時發 `Changed`（UI 執行緒），回來時主視窗 `Refresh`。停止錄音之後才回來的那一題在會議頁的「提問」分頁顯示「正在用 X 回答…」和「取消」，回來就出現在清單。
+- **出處**：錄音中點了（時間點、①）`RecordingPanel.Jump`（同 Mac 的 `jumpLive`）：`LiveLineIndex` 找到那一句，捲到中間、停止跟著最新（「回到最新」出現；捲到最下面時跟原本一樣又跟著最新），那一句亮 3 秒（琥珀色 18% 的底，往外多 4、不改排版；對比主題是一圈文字顏色的細框）。滑過說明照一般的提問（「從 12:30 開始播放」，同 Mac 用同一個 `QuestionView`）。錄完之後（會議頁）照一般的提問跳播放，結論上方灰字「錄音中問的」。
+- **控制通道**（名稱同 Mac）：`liveask <問題>`（等於按送出；Windows 不能問時回 `error` 和原因）、`livejump <時間>`、`recordingtab notes|ask`、`cancelask`（Windows 只取消錄音中的提問：控制通道沒有其他的提問）。`state` 的 `recorder` 加 `sideTab`、`liveQuestions`（`count`、`status`：none／answering／answered、`last`：`question`、`found`、`answer`、`citations`）、`liveJump`（最後一次捲到的那一句的開始秒數，沒有是 -1）、`liveAskReason`（可以問是空字串），同 Mac；Windows 多 `followLatest`（即時逐字稿有沒有跟著最新）。另外 `questions <會議 id|all>`（同 Mac 的 `questions`，Windows 直接回 JSON：題目、`scope`、回答）。
+- **驗證**：`dotnet test`：`LiveAskTests`（同 Mac 的：即時逐字稿的格式和空白、不能問的三種原因和順序、出處對到哪一句、scope live 的存取、system 的規則編號）、`PromptTests.LiveAskPrompts`、`LiveAskLines`（標準答案，五種語言）、`AppTests.AskLiveUsesTheLiveTranscriptAndSavesLiveScope`（接假的 Anthropic：送出的 system 和內容、存成 live、出處照單場的規則丟掉、錄完追問的之前的問答包含錄音中問的）、`RecorderTests.LiveAskSendsOnlyFinishedLines`（模擬錄音：還在變的那一句不送、`HasLiveLines`）。虛擬機：`record-sim` 錄音中（即時逐字稿開著）接 `fake-llm-server.py`（經反向通道）送出 → 假伺服器收到的提示詞有即時逐字稿、筆記、標記重點；回答的說明那一行、`livejump` 捲過去、取消；即時逐字稿關著、還沒說話、整理工具沒設定的說明；停止後「提問」分頁有「錄音中問的」、再追問一次；淺色、深色、對比主題、英文截圖。

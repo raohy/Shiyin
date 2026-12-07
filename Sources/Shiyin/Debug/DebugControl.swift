@@ -11,8 +11,10 @@ import UserNotifications
 /// 用 scripts/dev/shiyinctl 送命令；结果写到命令指定的文件。正式版（release）不会编进这段程序。
 @MainActor
 enum DebugControl {
-    /// 启动时带 SHIYIN_DEBUG_CHANNEL 就只收同一个值的 shiyinctl（好几个测试版同时开着时分开）
-    static let notificationName = Notification.Name(ProcessInfo.processInfo.environment["SHIYIN_DEBUG_CHANNEL"]
+    /// 启动时带 SHIYIN_DEBUG_CHANNEL 就只收同一个值的 shiyinctl（好几个测试版同时开着时分开）；
+    /// 没带环境变量时看 Info.plist 的 ShiyinDebugChannel（更新测试替换完重新打开的那一份，同 Paths.home 的 ShiyinDebugHome）
+    static let notificationName = Notification.Name((ProcessInfo.processInfo.environment["SHIYIN_DEBUG_CHANNEL"]
+        ?? Bundle.main.object(forInfoDictionaryKey: "ShiyinDebugChannel") as? String)
         .map { "com.weiwei.shiyin.debug." + $0 } ?? "com.weiwei.shiyin.debug")
     static let separator: Character = "\u{1F}"
     /// quit 命令：结束时不跳确认对话框，直接当成按了「结束」
@@ -35,8 +37,12 @@ enum DebugControl {
         let model = AppModel.shared
         guard let name = args.first else { return }
         let id = args.count > 1 ? Int64(args[1]) : nil
-        // 命令照旧收文件夹的名字（R118、design §92.4），进来就换成 id；named 找不到是 nil，creating 找不到就建
-        func named(_ folder: String) -> Int64? { model.folders.first { $0.name == folder }?.id }
+        // 命令照旧收文件夹的名字（R118、design §92.4），进来就换成 id；named 找不到是 nil，creating 找不到就建（第一层）。
+        // 子文件夹（R153）：同名的有好几个时用 #<id> 或完整路径「A / B」
+        func named(_ folder: String) -> Int64? {
+            if folder.hasPrefix("#"), let id = Int64(folder.dropFirst()) { return model.folderTree.folder(id) != nil ? id : nil }
+            return model.folders.first { $0.name == folder }?.id ?? model.folders.first { model.folderPathText($0.id) == folder }?.id
+        }
         func creating(_ folder: String) -> Int64? { named(folder) ?? (try? model.db.createFolder(folder)) }
         switch name {
         case "coach": coachCommand(Array(args.dropFirst()))
@@ -72,7 +78,7 @@ enum DebugControl {
                                       "provider": UserDefaults.standard.string(forKey: AppSettings.providerKey) ?? "",
                                       "promptShown": UserDefaults.standard.bool(forKey: AppSettings.accountPromptShownKey), "sheet": model.showAccountSheet,
                                       "promptCloud": UserDefaults.standard.bool(forKey: AppSettings.accountPromptCloudKey),
-                                      "workspaceSetting": UserDefaults.standard.string(forKey: CloudService.workspaceKey) ?? ""]
+                                      "workspaceSetting": EnterpriseServer.loginDefaults.string(forKey: CloudService.workspaceKey) ?? ""]
             if let cloud = server.cloudAccount {
                 out["cloud"] = ["plan": cloud.planName, "workspace": cloud.workspace ?? "", "workspaces": cloud.workspaces.map(\.id),
                                 "transcribe": cloud.transcribeMinutes.map { ["used": $0.used, "limit": $0.limit ?? -1] } ?? [:],
@@ -118,9 +124,44 @@ enum DebugControl {
         case "retry": model.selection = id; model.retry()
         case "retranscribe": model.selection = id; model.retranscribe()
         case "resummarize": model.selection = id; model.resummarize()
+        case "devidnotice":   // devidnotice reset：清掉「换签名的提示看过了」（design §112.5；配 -debugDeveloperIDNotice YES）
+            if args.count > 1, args[1] == "reset" { UserDefaults.standard.removeObject(forKey: AppSettings.developerIDNoticeShownKey) }
+        case "cloudoffer":   // cloudoffer <会议 id> [邮箱]：会议页「用拾音云端整理」的确认（design §125.1）；有邮箱时这次登录用开发用的登录
+            AccountSignIn.debugDevEmail = args.count > 2 ? args[2] : nil
+            model.showTrash = false
+            model.selection = id
+            model.cloudOfferRequest = id
         case "peoplenotes": model.selection = id; model.generatePeopleNotes()   // 「人物」的「产生每个人的重点」（design §66）
         case "cleantranscript": model.selection = id; model.generateCleanTranscript()   // 逐字稿「精简」的「产生精简版」（design §70）
         case "transcriptview": UserDefaults.standard.set(args[1] == "clean" ? "clean" : "original", forKey: AppSettings.transcriptViewKey)
+        case "cleaneval":
+            // cleaneval <会议 id> <输出.json>：用目前的整理工具跑精简，不存；写出模型回的每一句、加了几个原文没有的字、验证过不过
+            // （量 maxAdded 会退回多少句，design §70）
+            guard let id, args.count > 2, let meeting = try? model.db.meeting(id), let segments = try? model.db.segments(id) else { break }
+            let output = args[2]
+            let context = TranscriptCleanup.Context(language: meeting.meetingLanguage, segments: segments.map(\.text))
+            Task {
+                var rows: [[String: Any]] = [], failure = ""
+                var start = 0
+                while start < segments.count, failure.isEmpty {
+                    let range = start..<min(start + TranscriptCleanup.chunkSize, segments.count)
+                    do {
+                        let data = try await LLMClient.generateJSON(provider: AppSettings.provider, model: AppSettings.model, system: TranscriptCleanup.system(context.language),
+                                                                    prompt: TranscriptCleanup.prompt(context, range: range), format: TranscriptCleanup.format, onStart: { _ in })
+                        struct Output: Decodable { var lines: [TranscriptCleanup.Line] }
+                        let raw = try JSONDecoder().decode(Output.self, from: data).lines
+                        let kept = Set(TranscriptCleanup.validate(raw, context: context, range: range).map(\.segment))
+                        for line in raw where range.contains(line.segment) {
+                            let original = context.segments[line.segment]
+                            let text = TranscriptCleanup.stripEcho(line.text.trimmingCharacters(in: .whitespacesAndNewlines), speaker: nil, original: original)
+                            rows.append(["segment": line.segment, "original": original, "raw": line.text, "added": TranscriptCleanup.addedCount(text, original: original),
+                                         "kept": kept.contains(line.segment)])
+                        }
+                    } catch { failure = error.localizedDescription }
+                    start = range.upperBound
+                }
+                write(["segments": segments.count, "lines": rows, "error": failure], to: output)
+            }
         case "reload": model.reloadPeopleOverview(); model.reload()   // 直接改数据库之后重读
         // 文件夹自动归类（design §72）
         case "folderrule":   // folderrule <文件夹> <JSON|-> [apply]：JSON 是 {"keywords":[…],"people":[id…],"templateId":…}
@@ -194,7 +235,18 @@ enum DebugControl {
         case "floatpick": if args.count > 1 { FloatingMenuController.shared.debugPick(args.dropFirst().joined(separator: " ")) }
         case "floatclose": FloatingMenuController.shared.close()
         case "floatothers": FloatingMenuController.shared.ignoreOtherApps = args.count > 1 && args[1] == "off"   // floatothers off：点别的 app 不关菜单
-        case "foldernew": if args.count > 1 { model.createFolder(args[1]) }   // 等于按「文件夹」标题的「+」建立（R104）
+        // foldernew <名称> [上层 id]：等于按「文件夹」标题的「+」建立（R104）；带上层是文件夹的「添加子文件夹…」（R153.1）
+        case "foldernew": if args.count > 1 { model.createFolder(args[1], parent: args.count > 2 ? Int64(args[2]) : nil) }
+        // 子文件夹（R153、design §128）：foldermove <id> <上层 id|top>＝「移到…」；folderdrop <id> <目标 id> <into|before|after>＝
+        // 把文件夹拖到另一个上面放开（跟真的拖动同一个判断、同一个动作，不经过拖动本身）；folderstate <输出.json>：层次、菜单、侧栏的行
+        case "foldermove": if let id, args.count > 2 { model.moveFolder(id, parent: args[2] == "top" ? nil : Int64(args[2])) }
+        case "folderdrop":
+            guard let id, args.count > 3, let target = Int64(args[2]) else { break }
+            let key = AppModel.folderKey(id), on = AppModel.folderKey(target)
+            let state: SidebarDropState = args[3] == "into" ? .into : args[3] == "before" ? .before : .after
+            guard model.canDropSidebarItem(key, on: on, state) else { note("folderdrop: refused"); break }
+            if state == .into { model.moveFolder(id, parent: target) } else { model.moveSidebarItem(key, to: on, before: state == .before) }
+        case "folderstate": if args.count > 1 { write(folderState(model), to: args[1]) }
         case "importinto": if args.count > 2, let folder = creating(args[1]) { model.reload(); model.importDropped([URL(fileURLWithPath: args[2])], into: folder) }   // 等于从 Finder 把文件拖到文件夹（R103.3）
         // 重命名的弹窗（R102、design §76）：renameui <meeting|folder|person|bookmark|newfolder> <id、名称或会议 id,…>
         case "renameui":
@@ -205,6 +257,7 @@ enum DebugControl {
             case "person": if let i = Int64(args[2]) { model.renameTarget = .person(i) }
             case "bookmark": if let i = Int64(args[2]) { model.renameTarget = .bookmark(i) }
             case "newfolder": model.renameTarget = .newFolder(args[2].split(separator: ",").compactMap { Int64($0) })
+            case "subfolder": if let i = Int64(args[2]) { model.renameTarget = .newSubfolder(i) }   // renameui subfolder <上层 id>（R153.1）
             default: break
             }
         case "termrename": if let id { model.renameTerm(id, to: args[2]) }
@@ -273,6 +326,19 @@ enum DebugControl {
         case "restoreedit": if let id { model.restoreMeetingEdit(id) }
         case "confirmrestoreedit": if let id { model.requestRestoreEdit(id) }
         case "editage": if let id { try? model.db.ageEdit(id, days: Double(args[2]) ?? 31); model.purgeExpiredEdits() }
+        case "meetingdate":   // meetingdate <id> <yyyy-MM-dd>：改会议日期（测公司规定的资料保留，R142.2）
+            if let id, args.count > 2 { try? model.db.debugSetMeetingDate(id, args[2]); model.reload() }
+        case "retention":   // retention <输出.json> [往后几天]：马上套用公司规定的资料保留（可以假装是几天后）
+            let now = Date().addingTimeInterval((Double(args.count > 2 ? args[2] : "0") ?? 0) * 86_400)
+            let result = model.applyDeviceRetention(now: now)
+            write(["ok": result != nil, "audioRemoved": result?.audioRemoved ?? [], "trashed": result?.trashed ?? []], to: args[1])
+        // 本机只留最近的录音（R152、design §127）：localaudio <天数>（只改内存里的默认值，共用设置有值时以它为准）；
+        // offloadnow <输出.json> [往后几天]：马上跑一轮（可以假装是几天后）；requestaudio <会议 id>：等于按会议页的「下载」
+        case "localaudio": UserDefaults.standard.register(defaults: [AppSettings.localAudioDaysKey: Int(args[1]) ?? 0])
+        case "offloadnow":
+            let now = Date().addingTimeInterval((Double(args.count > 2 ? args[2] : "0") ?? 0) * 86_400)
+            write(["ok": true, "removed": model.offloadLocalAudio(now: now)], to: args[1])
+        case "requestaudio": if let id { model.downloadCloudAudio([id]) }
         case "openedit": if let id { model.requestEditMeeting(id) }
         // editorstate start=<秒> end=<秒> del=<a-b,…> sel=<a-b|none> cut=<秒|none> playhead=<秒> zoom=<倍> merge=<会议 id|none> play lines=<id,…>：
         // 直接改打开的编辑画面（背景的窗口收不到点击，截屏、验画面用）
@@ -297,6 +363,7 @@ enum DebugControl {
                 case "merge":
                     if let other = Int64(value), let m = try? model.db.meeting(other) { editor.merge(with: m, db: model.db) }
                     else { editor.unmerge(db: model.db) }
+                case "swap": editor.swapMergeOrder(db: model.db)   // 合并时对调先后（R107.11）
                 case "play": editor.togglePlay()
                 default: break
                 }
@@ -317,6 +384,9 @@ enum DebugControl {
             default: nil
             }
             model.reviewDraft?.expanded = ref
+        case "reviewanswer":   // reviewanswer <会议 id> <题号> <回答>：等于在待确认的那一题打字，还没送出（GitHub #41）
+            model.selection = id
+            if let index = Int(args[2]) { model.reviewDraft?.answers[index] = args.count > 3 ? args[3] : "" }
         case "reviewsubmit":   // reviewsubmit <会议 id> [段落 位置 [第二个位置]]：等于按待确认标签页的「送出」；给了段落就是按那一条卡片的「送出」（只送那几题）
             model.selection = id
             if args.count > 3 {
@@ -406,6 +476,11 @@ enum DebugControl {
                   to: args[2])
         case "cancelask": model.cancelAsk()
         case "retryask": model.retryAsk()
+        // 录音中提问（design §129.3）：liveask <问题>（等于在录音画面的提问按送出）；livejump <时间>（等于点回答里出处的时间点）；
+        // recordingtab notes|ask（等于按右栏的标签页）
+        case "liveask": model.askLive(args.dropFirst().joined(separator: " "))
+        case "livejump": if args.count > 1 { model.jumpLive(to: args[1]) }
+        case "recordingtab": if args.count > 1, let tab = RecordingSideTab(rawValue: args[1]) { model.recordingSideTab = tab }
         // 检测会议（design §21.7）：meetingapp <bundleID> start|stop；meetingprompts <输出.json>；meetingaction <按钮>
         case "meetingapp": model.meetingDetector.simulated[args[1]] = args[2] == "start"
         case "meetingprompts":
@@ -684,6 +759,11 @@ enum DebugControl {
             if let w = Double(args[1]), let h = Double(args[2]),
                let window = NSApp.windows.first(where: { $0.isVisible && $0.identifier?.rawValue == "main" }) ?? NSApp.windows.first(where: { $0.isVisible && $0.frame.width > 400 }) {
                 window.setContentSize(NSSize(width: w, height: h))
+            }
+        case "windoworigin":   // windoworigin <x> <y>：把主窗口的左下角搬到屏幕上这一点（左下原点）。验证菜单在屏幕边缘的位置用（GitHub #44）
+            if args.count > 2, let x = Double(args[1]), let y = Double(args[2]),
+               let window = NSApp.windows.first(where: { $0.isVisible && $0.identifier?.rawValue == "main" }) ?? NSApp.windows.first(where: { $0.isVisible && $0.frame.width > 400 }) {
+                window.setFrameOrigin(NSPoint(x: x, y: y))
             }
         case "summon":   // summon：把拾音的窗口移到目前的桌面、放到最前面（真的画面上用辅助功能测试时，窗口在别的桌面会按不到）
             for window in NSApp.windows where window.isVisible && window.frame.width > 400 {
@@ -1137,6 +1217,7 @@ enum DebugControl {
             if args.count > 1 && args[1] == "mindmap" { model.copyMindMap() }
             else { model.copyNotes(args.count > 1 && args[1] == "plain" ? .plain : args.count > 1 && args[1] == "md" ? .markdown : .rich) }
         case "search": model.searchQuery = args.count > 1 ? args[1] : ""
+        case "rebuildsearch": model.rebuildSearchIndex()   // 等于设置「高级」的「重建搜索索引」（在背景做，design §118.3）
         case "openhit": if let index = Int(args[1]), model.searchResults.indices.contains(index) { model.openSearchHit(model.searchResults[index]) }
         case "model" where args.count > 2 && args[2] == "nemotron":   // model start|delete nemotron（R87，FluidAudio 下载）
             args[1] == "start" ? model.models.prepareNemotron() : args[1] == "delete" ? model.models.deleteNemotron() : ()
@@ -1218,6 +1299,152 @@ enum DebugControl {
                     write(["error": error.localizedDescription], to: args[3])
                 }
             }
+        case "activity":
+            // 动态（design §123.5）：activity <输出.json>（内容、红点）、activity open|close（打开、关掉铃铛的 popover）
+            switch args[1] {
+            case "open": model.showActivity = true
+            case "close": model.showActivity = false
+            default:
+                let activity = ActivityLog.shared
+                write(["hasUnseen": activity.hasUnseen, "showActivity": model.showActivity,
+                       "lastSeen": activity.lastSeen == .distantPast ? "" : ISO8601DateFormatter().string(from: activity.lastSeen),
+                       "items": activity.items.map { item -> [String: Any] in
+                           let meeting = item.meetingId.flatMap { try? model.db.meeting($0) }
+                           let text = item.display(meeting: meeting)
+                           return ["id": item.id, "kind": item.kind.rawValue, "title": text.title, "detail": text.detail,
+                                   "meetingId": item.meetingId ?? 0, "unseen": item.date > activity.lastSeen,
+                                   "level": item.announcement?.level.rawValue ?? "", "url": item.announcement?.url?.absoluteString ?? ""]
+                       }], to: args[1])
+            }
+        case "announcements":
+            // announcements fetch：马上跟服务器拿一次公告（不管 60 秒）
+            Task { await ActivityLog.shared.refreshAnnouncements(force: true) }
+        case "icloud":
+            // iCloud 同步（design §124.6）：on（记下来，接着用 cloud enable [all] 打开同步）、off、refresh、state <输出.json>、
+            // resetzone <输出.json>（删掉整个 zone：测试用的 zone 测完清掉；用 SHIYIN_ICLOUD_ZONE 换 zone）
+            let icloud = ICloudSync.shared
+            switch args[1] {
+            case "on": icloud.setOn(true); CloudRecords.icloud.refreshCounts()
+            case "off": CloudRecords.icloud.disable(); icloud.setOn(false)
+            case "refresh": Task { await icloud.refresh() }
+            case "resetzone":
+                let output = args[2]
+                Task {
+                    var result: [String: Any] = ["zone": ICloudSync.zoneName]
+                    do { try await icloud.store?.deleteZone(); result["ok"] = true } catch { result["error"] = error.localizedDescription }
+                    write(result, to: output)
+                }
+            default:
+                let status = switch icloud.status {
+                case .available: "available"
+                case .checking: "checking"
+                case .noAccount: "noAccount"
+                case .restricted: "restricted"
+                case .temporarilyUnavailable: "temporarilyUnavailable"
+                case .unsupportedBuild: "unsupportedBuild"
+                case .failed(let message): "failed: \(message)"
+                }
+                write(["on": icloud.isOn, "status": status, "supported": ICloudSync.supported, "zone": ICloudSync.zoneName,
+                       "account": icloud.account ?? "", "cloudAccount": CloudRecords.icloud.account ?? ""], to: args[2])
+            }
+        case "cloud", "cloudsrv":
+            // 云端记录（design §117）：enable [all]、disable、sync <输出.json>（跑一轮再写状态）、state <输出.json>、
+            // add <会议 id>、exclude <会议 id>、wipe（删掉云端上的全部）。
+            // cloud 是 iCloud 同步打开时的 iCloud、不然是云端记录；cloudsrv 一定是云端记录（两个一起开时，design §124.7）
+            let cloud = args[0] == "cloud" && ICloudSync.shared.isOn ? CloudRecords.icloud : CloudRecords.server
+            switch args[1] {
+            case "enable": cloud.enable(all: args.count > 2 && args[2] == "all")
+            case "disable": cloud.disable()
+            case "sync": let output = args[2]; Task { await cloud.sync(); write(cloud.debugState(model), to: output) }
+            case "state": write(cloud.debugState(model), to: args[2])
+            case "add": cloud.add(Int64(args[2]) ?? -1)
+            case "exclude": Task { try? await CloudRecords.exclude(Int64(args[2]) ?? -1) }
+            case "wipe": Task { try? await cloud.deleteRemote() }
+            // 模拟编辑：title <会议 id> <标题>、segment <会议 id> <第几段，从 0> <文字>
+            case "title":
+                if var meeting = try? model.db.meeting(Int64(args[2]) ?? -1) {
+                    meeting.title = args[3]
+                    meeting.titleLocked = true
+                    model.perform { try model.db.updateMeeting(meeting) }
+                }
+            case "folder":   // folder <会议 id> <文件夹名称>：放进文件夹（没有就建）
+                model.perform {
+                    let folder = try model.db.createFolder(args[3])
+                    try model.db.setFolder([Int64(args[2]) ?? -1], folderId: folder)
+                }
+            case "segment":
+                if let segment = try? model.db.segments(Int64(args[2]) ?? -1).dropFirst(Int(args[3]) ?? 0).first {
+                    model.perform { try model.db.updateSegmentText(segment.id!, text: args[4]) }
+                }
+            default: break
+            }
+        case "mainmenu":
+            // mainmenu <菜单标题> <输出.json>：菜单列那个菜单现在的项目（标题、能不能按）；mainmenu <菜单标题> pick <项目>：按那一项（同从菜单列选）
+            guard args.count > 2, let menu = NSApp.mainMenu?.items.first(where: { $0.title == args[1] })?.submenu else { break }
+            // 同打开菜单：SwiftUI 的菜单内容在要打开时才更新
+            menu.delegate?.menuNeedsUpdate?(menu)
+            menu.delegate?.menuWillOpen?(menu)
+            menu.update()
+            if args[2] == "pick", args.count > 3 {
+                if let index = menu.items.firstIndex(where: { $0.title == args[3] }), menu.items[index].isEnabled { menu.performActionForItem(at: index) }
+            } else {
+                // 子菜单（文件夹的「移到…」，R153）写成「移到… ▸ 项目」
+                func lines(_ menu: NSMenu, _ prefix: String) -> [String] {
+                    menu.items.flatMap { item -> [String] in
+                        let line = prefix + (item.isSeparatorItem ? "——" : item.title + (item.isEnabled ? "" : "（禁用）") + (item.state == .on ? "（✓）" : ""))
+                        guard let sub = item.submenu else { return [line] }
+                        sub.delegate?.menuNeedsUpdate?(sub)
+                        sub.update()
+                        return [line] + lines(sub, prefix + item.title + " ▸ ")
+                    }
+                }
+                write(["items": lines(menu, "")], to: args[2])
+            }
+            menu.delegate?.menuDidClose?(menu)
+        case "sharedfolder":
+            // 共用文件夹（R151、design §126.4）：文件夹用名称，邮箱用逗号分开。
+            // state <输出.json>、ui <文件夹>（共用的窗口）、share <文件夹> <邮箱,…> <输出.json>、add <文件夹> <邮箱,…> <输出.json>、
+            // remove <文件夹> <邮箱>、stop|leave <文件夹>（直接做）、stopui|leaveui <文件夹>（打开确认）、move <会议 id> <文件夹>（同拖进去，会跳说明）、
+            // sync <输出.json>（云端记录跑一轮再写 state）、rawput <会议的云端 id> <共用文件夹 id> <输出.json>（直接 PUT 一场带 sharedFolder，看 403 的处理）、
+            // rawpatch <共用文件夹 id> <名称> <输出.json>（直接改名，成员送是 not_owner）
+            let emails = { (text: String) in text.split(separator: ",").map { String($0).trimmingCharacters(in: .whitespaces) } }
+            let result = { (path: String, error: Error?) in
+                write(["ok": error == nil, "error": error?.localizedDescription ?? "", "status": "\(EnterpriseServer.shared.status)"], to: path)
+            }
+            switch args[1] {
+            case "state": write(sharedFolderState(model), to: args[2])
+            case "sync": let output = args[2]; Task { await CloudRecords.server.sync(); write(sharedFolderState(model), to: output) }
+            case "ui": if let folder = named(args[2]) { model.openSharing(folder) }
+            case "share":
+                guard let folder = named(args[2]) else { break }
+                let output = args[4]
+                Task { do { try await model.shareFolder(folder, emails: emails(args[3])); result(output, nil) } catch { result(output, error) } }
+            case "add":
+                guard let folder = named(args[2]) else { break }
+                let output = args[4]
+                Task { do { try await model.addSharedFolderMembers(folder, emails: emails(args[3])); result(output, nil) } catch { result(output, error) } }
+            case "remove": if let folder = named(args[2]) { Task { await model.removeSharedFolderMember(folder, email: args[3]) } }
+            case "stop": if let folder = named(args[2]) { Task { await model.stopSharingFolder(folder) } }
+            case "leave": if let folder = named(args[2]) { Task { await model.leaveSharedFolder(folder) } }
+            case "stopui": if let folder = named(args[2]) { model.confirmation = .stopSharingFolder(folder) }
+            case "leaveui": if let folder = named(args[2]) { model.confirmation = .leaveFolder(folder) }
+            case "move": if let meeting = Int64(args[2]), let folder = named(args[3]) { model.moveToFolder([meeting], folderId: folder) }
+            case "rawput":
+                let output = args[4]
+                Task {
+                    do {
+                        let file = FileManager.default.temporaryDirectory.appendingPathComponent("shiyin-debug-\(UUID().uuidString).shiyin")
+                        try Data("x".utf8).write(to: file)
+                        defer { try? FileManager.default.removeItem(at: file) }
+                        _ = try await ServerRecordsRemote().put(args[2], base: 0, meta: ["title": "debug"], content: file, audio: .none, sharedFolder: args[3])
+                        result(output, nil)
+                    } catch { result(output, error) }
+                }
+            case "rawpatch":
+                let output = args[4]
+                Task { do { _ = try await SharedFolders.update(id: args[2], name: args[3]); result(output, nil) } catch { result(output, error) } }
+            default: break
+            }
         case "enterprise":
             // 企业服务器（design §36.7）：login <网址> <邮箱> <输出.json>（服务器开发用的登录，不经过浏览器）、logout、expire（access token 立刻过期）、
             // local <会议 id>（等于按「改在这台电脑转录」）。登录会写进共用的设置（网址、账号），测完用 defaults delete 清掉
@@ -1272,6 +1499,7 @@ enum DebugControl {
         case "keychainsim":   // keychainsim <account> denied|duplicate|-：模拟钥匙串回「拒绝」「已经有旧的」（design §22.1）
             Keychain.debugSimulated[args[1]] = args[2] == "-" ? nil : args[2]
             Keychain.debugForget(args[1])
+        case "keychainprobe": write(Keychain.debugProbe(args[1]), to: args[2])   // keychainprobe <account> <输出.json>：新旧位置、读不读得到（不含 key，design §112.4）
         case "keychainreads": write(["reads": Keychain.debugReads], to: args[1])   // keychainreads <输出.json>：查钥匙串的次数
         case "llmprovider":   // llmprovider <整理工具> [模型] [思考强度]：只放内存，不改共用的设置；给 - 改回设置
             if args[1] == "-" {
@@ -1329,6 +1557,11 @@ enum DebugControl {
         // 更新（R10.6）
         case "setupdateurl": UserDefaults.standard.set(args.count > 1 && args[1] != "-" ? args[1] : nil, forKey: Updater.urlKey)
         case "checkupdate": Task { await model.updater.check(userInitiated: true) }
+        case "checksignature":   // checksignature <app> <输出.json> [Team ID]：新版的签名过不过（design §112.3）；Team ID 换成别的可以确认真的有比
+            do {
+                try Updater.checkSignature(URL(fileURLWithPath: args[1]), team: args.count > 3 ? args[3] : Updater.developerTeamID)
+                write(["ok": true], to: args[2])
+            } catch { write(["ok": false, "error": error.localizedDescription], to: args[2]) }
         case "quitprompt":   // quitprompt <输出.json>：现在结束拾音的话会问什么（不真的结束；design §12 的下载中提醒）
             let prompt = AppDelegate.terminationPrompt()
             write(["prompt": prompt != nil, "title": prompt?.title ?? "", "info": prompt?.info ?? ""], to: args[1])
@@ -1436,7 +1669,7 @@ enum DebugControl {
         case "setkey": try? Keychain.set(args[1], args[2])          // setkey anthropic|openai <key>
         case "delkey": Keychain.delete(args[1])
         case "settings": model.openWindowById?(SettingsPage.windowID)
-        case "preview":   // preview <settings|onboarding [步骤]|import|rename|stoptimer|menubar|askall> [front] [height=<点>]（import：导入对话框；rename：说话者的改名小窗口，design §26.2、§24.2）
+        case "preview":   // preview <settings|onboarding [步骤]|import|rename|stoptimer|menubar|askall|activity> [front] [height=<点>]（import：导入对话框；rename：说话者的改名小窗口，design §26.2、§24.2）
             // 设置窗口要 app 在前景才打得开；这里把画面放进桌面层的无边框窗口（被所有窗口盖住；
             // 屏幕外的窗口截不到），不抢前景，再用 screencapture -l 截（closewindow <settings|onboarding>-preview 关掉）。
             // preview detail：目前选中的会议页（量长会议的性能用，design §21.12：不在画面上的窗口 SwiftUI 不更新）
@@ -1464,11 +1697,38 @@ enum DebugControl {
             window.title = window.identifier!.rawValue
             window.isReleasedWhenClosed = false
             // editinfo、replace：会议页里自己打开的弹窗（编辑会议信息、用词修正，design §80），用目前选中的会议
-            if args.count > 1, ["import", "rename", "editinfo", "replace", "rediarize", "noteseditor", "stoptimer", "menubar", "askall", "account"].contains(args[1]) {
+            if args.count > 1, ["import", "rename", "editinfo", "replace", "rediarize", "noteseditor", "stoptimer", "menubar", "askall", "account", "cloudenable", "activity",
+                                "sharedfolder", "sharedmove", "floatmenu"].contains(args[1]) {
                 window.identifier = NSUserInterfaceItemIdentifier("\(args[1])-preview")
                 window.title = window.identifier!.rawValue
                 let view: AnyView = switch args[1] {
                 case "import": AnyView(ImportSheet(urls: [URL(fileURLWithPath: "/tmp/周会 0827.m4a")]).environment(model))   // l10n-skip
+                case "cloudenable": AnyView(CloudEnableSheet(cloud: ICloudSync.shared.isOn ? .icloud : .server).environment(model))   // 第一次打开的说明（design §117.5）
+                // 共用文件夹（design §126.4）：preview sharedfolder <文件夹>、preview sharedmove <文件夹>（目前选中的会议移进去的说明）
+                case "sharedfolder":
+                    if args.count > 2, let folder = named(args[2]) { AnyView(SharedFolderSheet(folderId: folder).environment(model)) } else { AnyView(EmptyView()) }
+                case "sharedmove":
+                    if args.count > 2, let folder = named(args[2]), let id = model.selection {
+                        AnyView(SharedFolderMoveSheet(prompt: SharedMovePrompt(ids: [id], folderId: folder)).environment(model))
+                    } else { AnyView(EmptyView()) }
+                case "activity": AnyView(ActivityPanel().environment(model))   // 铃铛的动态（design §123.4；真的是 popover，截不到）
+                // 自己画的菜单（R153、design §128.5）：preview floatmenu folder <文件夹>（「⋯」）、move <文件夹>（「移到…」的子菜单）、
+                // meeting（选到的会议的「移到文件夹」子菜单）。真的菜单开在用户的画面上，截屏用这个
+                case "floatmenu":
+                    {
+                        let kind = args.count > 2 ? args[2] : "folder"
+                        let folder = args.count > 3 ? named(args[3]) : nil
+                        func submenu(_ entries: [MenuEntry], _ title: String) -> [MenuEntry] {
+                            for entry in entries where entry.title == title { if case .submenu(let items) = entry.kind { return items } }
+                            return []
+                        }
+                        let entries: [MenuEntry] = switch kind {
+                        case "move": folder.map { submenu(model.folderMenu($0), String(localized: "移到…")) } ?? []
+                        case "meeting": model.selection.map { submenu(model.meetingMenu([$0]), String(localized: "移到文件夹")) } ?? []
+                        default: folder.map { model.folderMenu($0) } ?? []
+                        }
+                        return AnyView(FloatingMenuView(state: FloatingMenuState(entries: entries) {}).environment(model))
+                    }()
                 case "editinfo":
                     if let meeting = model.detail?.meeting { AnyView(EditInfoForm(meeting: meeting) {}.environment(model)) } else { AnyView(EmptyView()) }
                 case "replace": AnyView(ReplaceSheet(initialFind: "Lumeo").environment(model))
@@ -1585,7 +1845,7 @@ enum DebugControl {
             "sidebarCollapsed": model.sidebarCollapsed.sorted(), "sidebarExpanded": model.sidebarExpanded.sorted(),
             "sidebarOrder": model.sidebarFolderItems.map(\.key), "showImportSheet": model.showImportSheet,
             "floatingMenu": FloatingMenuController.shared.debugTitles, "floatingMenuState": FloatingMenuController.shared.debugState,
-            "floatingMenuWindow": FloatingMenuController.shared.debugWindowNumber,
+            "floatingMenuWindow": FloatingMenuController.shared.debugWindowNumber, "floatingMenuLayout": FloatingMenuController.shared.debugLayout,
             "list": ["sort": model.meetingSort.rawValue, "group": model.effectiveGrouping.rawValue,
                      "filter": ["review": model.meetingFilter.needsReview, "mine": model.meetingFilter.myActionItems,
                                 "person": model.meetingFilter.personId ?? -1, "template": model.meetingFilter.templateId ?? ""] as [String: Any],
@@ -1747,7 +2007,12 @@ enum DebugControl {
                          "capture": model.recorder.captureInfo,   // 各声道实际的采样速度、电脑声音的格式（design §50.4）
                          // 麦克风（design §38.7）
                          "micDevice": model.recorder.micDevice.map { ["name": $0.name, "uid": $0.uid, "bluetooth": $0.isBluetooth] } as Any,
-                         "micHint": model.recorder.micHint.map { ["text": $0.text, "builtIn": $0.builtIn?.name ?? ""] } as Any],
+                         "micHint": model.recorder.micHint.map { ["text": $0.text, "builtIn": $0.builtIn?.name ?? ""] } as Any,
+                         // 录音中提问（design §129.3）：右栏的标签页、问答、卷到哪一句、不能问的原因
+                         "sideTab": model.recordingSideTab.rawValue,
+                         "liveQuestions": liveQuestionsInfo(model),
+                         "liveJump": model.liveJump.flatMap { jump in model.recorder.liveLines.first { $0.id == jump.line }?.start } ?? -1,
+                         "liveAskReason": model.liveAskUnavailableReason ?? ""],
             "microphones": ["inputs": MicrophoneMonitor.shared.inputs.map { ["name": $0.name, "uid": $0.uid, "bluetooth": $0.isBluetooth,
                                                                             "builtIn": $0.isBuiltIn] },
                             "default": MicrophoneMonitor.shared.defaultInput?.uid ?? "", "setting": AppSettings.inputDeviceUID],
@@ -1759,10 +2024,12 @@ enum DebugControl {
                        "languageDetection": "\(model.models.state(.languageDetection))", "diarizer": "\(model.models.diarizerState)",
                        "nemotron": "\(model.models.nemotronState)", "diarizationModel": AppSettings.diarizationModel.rawValue],
             "exportMeeting": model.exportMeetingId as Any,
-            "search": ["query": model.searchQuery, "results": model.searchResults.map { ["meeting": $0.meetingId, "kind": $0.kind.rawValue, "ref": $0.ref, "snippet": $0.snippet] }],
+            "search": ["query": model.searchQuery, "searched": model.searchedQuery, "rebuilding": model.rebuildingSearch, "results": model.searchResults.map { ["meeting": $0.meetingId, "kind": $0.kind.rawValue, "ref": $0.ref, "snippet": $0.snippet] }],
             "trash": model.trash.map { $0.id },
             "templates": model.templates.map { $0.id },
-            "folders": model.folders.map { ["name": $0.name, "count": $0.count, "id": $0.id] },
+            "folders": model.folders.map { ["name": $0.name, "count": $0.count, "id": $0.id, "shared": model.folderSharing($0.id),
+                                             "sharedOthers": model.folderRecord($0.id)?.sharedOthers ?? 0,
+                                             "parent": model.folderTree.parent($0.id) ?? NSNull(), "path": model.folderPathText($0.id)] },
             "folderFilter": model.folderName(model.folderFilter),
             "update": ["state": model.updater.state.label, "prompt": model.updater.prompt?.version ?? "",
                        "received": model.updater.progress?.received ?? -1, "total": model.updater.progress?.total ?? -1,
@@ -1786,6 +2053,8 @@ enum DebugControl {
             "dockIcon": ["policy": NSApp.activationPolicy().rawValue, "openWindow": DockIcon.hasOpenWindow, "setting": AppSettings.showDockIcon],
             // 正在用麦克风的别的 app（design §45.2；MeetingDetector 读 Core Audio 的程序对象）
             "microphoneUser": model.meetingDetector.microphoneUser()?.name ?? "",
+            // 提问标签页上列着的问答是哪几场的（整个 app 只有一份，换会议时不能被别场的回答盖掉）
+            "meetingQuestions": model.meetingQuestions.map { ["meeting": $0.meetingId ?? -1, "question": $0.question] },
             // 窗口的最小尺寸（SwiftUI 依内容算的）：录音中卡住的调查用；sharing 是分享画面时藏不藏（0 none、1 readOnly，design §53）
             "windows": NSApp.windows.map { ["id": $0.identifier?.rawValue ?? "", "title": $0.title, "visible": $0.isVisible,
                                             "minWidth": $0.contentMinSize.width, "minHeight": $0.contentMinSize.height,
@@ -1927,6 +2196,94 @@ enum DebugControl {
 
     /// 无限大、NaN 写成 -1（JSONSerialization 遇到会丢 Objective-C 例外，整个 app 当掉）
     private static func finite(_ x: CGFloat) -> CGFloat { x.isFinite ? x : -1 }
+
+    /// state 的 recorder.liveQuestions（design §129.3）：题数、状态（none／answering／answered）、最后一题
+    private static func liveQuestionsInfo(_ model: AppModel) -> [String: Any] {
+        let list = model.liveQuestions
+        let answering = if case .live = model.asking { true } else { false }
+        var info: [String: Any] = ["count": list.count, "status": answering ? "answering" : list.isEmpty ? "none" : "answered"]
+        if let last = list.last {
+            let answer = last.decoded
+            info["last"] = ["question": last.question, "found": answer?.found ?? false, "answer": answer?.answer ?? "",
+                            "citations": answer?.citations.map(\.time) ?? []] as [String: Any]
+        }
+        return info
+    }
+
+    /// sharedfolder state：文件夹（共用的状态、同事放的场数）、上一次 GET shared、开着的窗口和说明、通知
+    /// folderstate（R153、design §128.5）：每个文件夹的 id、名称、上层、完整路径、层、子树高度、场数（直接放的、含子文件夹的）、
+    /// 展开了没、「⋯」菜单的项目；侧栏「文件夹」那一段看得到的行（全角空白缩进）、选到的会议的菜单、依文件夹分组的组、
+    /// 只看文件夹时列表的会议、开着的确认、说明
+    private static func folderState(_ model: AppModel) -> [String: Any] {
+        let tree = model.folderTree
+        func total(_ id: Int64) -> Int {
+            let scope = tree.subtree(id)
+            return model.meetings.filter { $0.meeting.folderId.map(scope.contains) == true }.count
+        }
+        let lines = model.sidebarFolderLines.flatMap { line -> [String] in
+            switch line {
+            case .folder(let item):
+                let expanded = model.isRowExpanded(item.key)
+                return [MenuEntry.indented((expanded ? "▾ " : "▸ ") + item.name, item.depth)]
+            case .peek(let folderId, let depth):
+                let rows = model.peekRows(folderId: folderId), total = model.folderTotal(folderId)
+                let showAll = total > min(rows.count, 5) ? [MenuEntry.indented("顯示全部 \(total) 場", depth + 1)] : []   // l10n-skip
+                if rows.isEmpty { return tree.hasChildren(folderId) ? showAll : [MenuEntry.indented("（沒有會議）", depth + 1)] }   // l10n-skip
+                return rows.prefix(5).map { MenuEntry.indented("· " + $0.meeting.displayTitle, depth + 1) } + showAll
+            }
+        }
+        return [
+            "folders": tree.sortedByPath().compactMap { id -> [String: Any]? in
+                guard let f = tree.folder(id) else { return nil }
+                return ["id": id, "name": f.name, "parent": tree.parent(id) ?? NSNull(), "path": tree.pathText(id), "depth": tree.depth(id),
+                        "height": tree.height(id), "shared": f.shared, "cloudId": f.cloudId ?? "",
+                        "count": model.meetings.filter { $0.meeting.folderId == id }.count, "total": total(id),
+                        "expanded": model.isRowExpanded(AppModel.folderKey(id)), "canAddSubfolder": model.canAddSubfolder(id),
+                        "canShare": model.canShareFolder(id), "menu": MenuEntry.debugTitles(model.folderMenu(id))]
+            },
+            "sidebar": lines,
+            "sidebarOrder": model.sidebarFolderItems.map(\.key),
+            "selection": model.selection ?? NSNull(),
+            "meetingMenu": model.selection.map { MenuEntry.debugTitles(model.meetingMenu([$0])) } ?? [],
+            "grouping": model.effectiveGrouping.rawValue,
+            "groups": model.meetingGroups.map { ["id": $0.id, "title": $0.title, "rows": $0.rows.map(\.id)] as [String: Any] },
+            "folderFilter": model.folderFilter ?? NSNull(),
+            "folderFilterPath": model.folderPathText(model.folderFilter),
+            "filtered": model.filteredMeetings.map(\.id),
+            "meetings": model.meetings.map { ["id": $0.id, "title": $0.meeting.displayTitle, "folderId": $0.meeting.folderId ?? NSNull(),
+                                              "folderPath": model.folderPathText($0.meeting.folderId)] as [String: Any] },
+            "rename": model.renameTarget.map { "\($0)" } ?? "",
+            "confirmation": model.activeConfirmation.map { ["title": $0.title, "message": $0.message] } ?? [:],
+            "noticeMessage": model.noticeMessage ?? "",
+            "errorMessage": model.errorMessage ?? "",
+        ]
+    }
+
+    private static func sharedFolderState(_ model: AppModel) -> [String: Any] {
+        let cloud = CloudRecords.server
+        return [
+            "canShare": model.canShareFolders,
+            "cloudEnabled": cloud.enabled,
+            "folders": model.folderList.map { f -> [String: Any] in
+                ["id": f.id ?? -1, "name": f.name, "cloudId": f.cloudId ?? "", "shared": f.shared, "sharedOthers": f.sharedOthers,
+                 "meetings": model.meetings.filter { $0.meeting.folderId == f.id }.map(\.meeting.displayTitle),
+                 "web": model.sharedFolderWebURL(f.id)?.absoluteString ?? ""]
+            },
+            "remote": cloud.sharedFolders.values.map { r -> [String: Any] in
+                ["id": r.id, "name": r.name, "owner": r.isOwner, "ownerEmail": r.owner.email, "members": r.members.map(\.email),
+                 "mine": r.mine, "others": r.others, "webUrl": r.webPath]
+            },
+            "sharing": model.sharingFolder.map { model.folderName($0.id) } ?? "",
+            "movePrompt": model.sharedMovePrompt.map { ["ids": $0.ids, "folder": model.folderName($0.folderId)] } ?? [:],
+            "cloudEnablePrompt": model.cloudEnablePrompt != nil,
+            "confirmation": model.activeConfirmation.map { ["title": $0.title, "message": $0.message] } ?? [:],
+            "phase": "\(cloud.phase)",
+            "status": "\(EnterpriseServer.shared.status)",
+            "notifications": model.notifier.recent,
+            "noticeMessage": model.noticeMessage ?? "",
+            "errorMessage": model.errorMessage ?? "",
+        ]
+    }
 
     private static func write(_ object: [String: Any], to path: String) {
         guard JSONSerialization.isValidJSONObject(object),
@@ -2163,14 +2520,12 @@ enum DebugControl {
         case "replace":
             content = AnyView(ReplaceSheet(initialFind: "Lumeo"))
         case "folders":
-            // 侧栏的文件夹区块（List 画不出来，用同样的列重组）
+            // 侧栏的文件夹区块（List 画不出来，用同样的列重组；子文件夹、展开的会议用侧栏同一份 SidebarFolderRows，R153）
             content = AnyView(VStack(alignment: .leading, spacing: 8) {
                 Text("文件夹").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                 FolderRow(name: "所有会议", count: model.meetings.count, symbol: "tray.full", selected: model.folderFilter == nil) {}
-                ForEach(model.folders, id: \.id) { folder in
-                    FolderRow(name: folder.name, count: folder.count, symbol: "folder", selected: model.folderFilter == folder.id) {}
-                }
-                Text(model.folderFilter.map { model.folderName($0) } ?? "所有会议").font(.caption.weight(.semibold)).foregroundStyle(.secondary).padding(.top, 8)
+                SidebarFolderRows()
+                Text(model.folderFilter.map { model.folderPathText($0) } ?? "所有会议").font(.caption.weight(.semibold)).foregroundStyle(.secondary).padding(.top, 8)
                 ForEach(model.filteredMeetings) { row in MeetingRowView(row: row, status: model.status(row)) }
             }
             .padding(14).frame(width: 280))

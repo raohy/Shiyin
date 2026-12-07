@@ -13,6 +13,7 @@ struct RenameSheet: View {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         // 「+」建空的文件夹时，同名的已经有就不能建（R104）
         let canSave = !trimmed.isEmpty && (isNew || trimmed != original) && !(isEmptyNew && model.renameConflict(for: target, name: trimmed) != nil)
+            && model.renameBlocked(for: target, name: trimmed) == nil
         // 共用的弹窗组件（design §80）
         VStack(alignment: .leading, spacing: 18) {
             SheetHeader(title: title, subtitle: hint(trimmed))
@@ -37,11 +38,12 @@ struct RenameSheet: View {
     }
 
     /// 新文件夹、新群组：建立后把会议移进去、把词加进去（空的就是只建立）
-    private var isNew: Bool { switch target { case .newFolder, .newGlossaryGroup: true; default: false } }
+    private var isNew: Bool { switch target { case .newFolder, .newSubfolder, .newGlossaryGroup: true; default: false } }
     private var isNewGlossaryGroup: Bool { if case .newGlossaryGroup = target { true } else { false } }
     private var isEmptyNew: Bool {
         switch target {
         case .newFolder(let ids), .newGlossaryGroup(let ids): ids.isEmpty
+        case .newSubfolder: true
         default: false
         }
     }
@@ -56,6 +58,7 @@ struct RenameSheet: View {
         case .meeting: String(localized: "重命名会议")
         case .folder: String(localized: "重命名文件夹")
         case .newFolder: String(localized: "新文件夹")
+        case .newSubfolder: String(localized: "添加子文件夹")
         case .person: String(localized: "重命名这个人")
         case .bookmark: String(localized: "重命名标记")
         case .glossaryGroup: String(localized: "重命名群组")
@@ -65,7 +68,7 @@ struct RenameSheet: View {
 
     private var placeholder: String {
         switch target {
-        case .folder, .newFolder: String(localized: "文件夹名称")
+        case .folder, .newFolder, .newSubfolder: String(localized: "文件夹名称")
         case .person: String(localized: "名字")
         case .glossaryGroup, .newGlossaryGroup: String(localized: "群组名称")
         default: String(localized: "名称")
@@ -74,9 +77,11 @@ struct RenameSheet: View {
 
     /// 说明；改成会合并的名字时换成提醒
     private func hint(_ name: String) -> String {
+        if let blocked = model.renameBlocked(for: target, name: name) { return blocked }
         if let other = model.renameConflict(for: target, name: name) {
             switch target {
             case .newFolder(let ids) where ids.isEmpty: return String(localized: "已经有「\(other)」。")
+            case .newSubfolder: return String(localized: "已经有「\(other)」。")
             case .newFolder: return String(localized: "已经有「\(other)」，会议会移进那个文件夹。")
             case .newGlossaryGroup(let ids) where ids.isEmpty: return String(localized: "已经有「\(other)」。")
             case .newGlossaryGroup: return String(localized: "已经有「\(other)」，词汇会加进那一组。")
@@ -85,8 +90,10 @@ struct RenameSheet: View {
         }
         switch target {
         case .meeting: return String(localized: "保持简短、容易识别。日期和与会者在会议页的「编辑」改。")
+        case .folder(let id) where model.folderSharing(id) == 1: return String(localized: "共用文件夹的成员看到的名称也会跟着改。")
         case .folder: return String(localized: "文件夹里的会议都会跟着改。")
         case .newFolder(let ids) where ids.isEmpty: return String(localized: "例如项目名称或客户名称。")
+        case .newSubfolder(let parent): return String(localized: "放在「\(model.folderPathText(parent))」里")
         case .newFolder(let ids):
             return ids.count > 1 ? String(localized: "例如项目名称或客户名称。这 \(ids.count) 场会议会移进新文件夹。")
                                  : String(localized: "例如项目名称或客户名称。这场会议会移进新文件夹。")

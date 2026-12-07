@@ -8,9 +8,10 @@ struct AskTab: View {
     let detail: MeetingDetail
     @State private var question = ""
 
-    private var asking: Bool { model.asking == .meeting(detail.meeting.id!) }
+    /// 正在问这场：会议页问的，或录音中问、停止录音后才回来的（design §129.1）
+    private var asking: Bool { model.asking == .meeting(detail.meeting.id!) || model.asking == .live(detail.meeting.id!) }
     private var request: AskRequest? {
-        model.askRequest?.target == .meeting(detail.meeting.id!) ? model.askRequest : nil
+        model.askRequest?.target.meetingId == detail.meeting.id! ? model.askRequest : nil
     }
 
     var body: some View {
@@ -60,7 +61,8 @@ struct AskTab: View {
                 }
             }
             ForEach(model.meetingQuestions) { record in
-                QuestionView(record: record) { time in
+                // 录音中问的（R154.4）：结论上方一行灰字
+                QuestionView(record: record, caption: record.liveCaption) { time in
                     if let seconds = TimeFormat.seconds(time) { model.player.seek(to: seconds) }
                 }
                 .id(record.id)
@@ -171,6 +173,8 @@ struct QuestionView: View {
     @Environment(AppModel.self) private var model
     let record: QuestionRecord
     var meetingTitle: ((Int64) -> String?)? = nil
+    /// 结论上方一行灰字：录音中的「根据实时逐字稿…」、录完之后的「录音中问的」（design §129.1）
+    var caption: String? = nil
     let onCitation: (String) -> Void
     var onMeetingCitation: ((Int64, String) -> Void)? = nil
 
@@ -178,6 +182,9 @@ struct QuestionView: View {
         let answer = record.decoded
         VStack(alignment: .leading, spacing: 10) {
             Text(record.question).fontWeight(.semibold).textSelection(.enabled)
+            if let caption {
+                Text(caption).contentFont(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
             if let answer {
                 let content = AnswerContent(answer, meetingTitle: meetingTitle) { id in model.meetings.first { $0.id == id }?.meeting.meetingDate }
                 // 结论

@@ -19,6 +19,9 @@ public sealed class NotesTabs
     readonly MainWindow window;
     readonly ReviewDraft draft;
     NotesEditor? editor;
+
+    /// <summary>會議紀錄的編輯器、某一條正在改（雲端紀錄：這時別台的版本先不套用，M§117.3）</summary>
+    public bool Editing => editor is not null || editingItem is not null;
     readonly TextBox userNotes = new() { AcceptsReturn = true, TextWrapping = TextWrapping.Wrap };
     readonly UserNotesBox notesBox;
     /// <summary>心智圖的縮放（R91、design-windows §11.24）：整頁重畫時留著；mindMapMeeting 是哪一場的</summary>
@@ -384,7 +387,9 @@ public sealed class NotesTabs
         {
             // 沒選過整理工具、也沒有 claude、codex（R35.2）：說還沒設定，給打開設定的按鈕（打開整理工具那一頁）
             panel.Children.Add(Ui.Text(L.T("還沒設定整理工具。選好之後，就能把逐字稿整理成摘要、決議和待辦；之後的會議轉錄完會自動整理。"), color: Ui.Secondary));
-            panel.Children.Add(Ui.Button(L.T("設定整理工具"), () => App.Current.ShowSettings(SettingsPages.Provider)));
+            // 拾音雲端開放、沒登入公司時多一條不用設定的路（R148、M§125.1）
+            if (host.Enterprise.CloudAvailable && host.Enterprise.Kind != EnterpriseKind.Company) panel.Children.Add(CloudOffer(detail.Meeting.Id!.Value));
+            else panel.Children.Add(Ui.Button(L.T("設定整理工具"), () => App.Current.ShowSettings(SettingsPages.Provider)));
         }
         else if (host.Settings.Provider != LLMProvider.None && host.Settings.SummarizerProblem is { } problem)
         {
@@ -404,6 +409,55 @@ public sealed class NotesTabs
             panel.Children.Add(button);
         }
         return panel;
+    }
+
+    /// <summary>
+    /// 「用拾音雲端整理」（R148.1、M§125.1，同 Mac 的 CloudSummarizeOffer）：一排「用拾音雲端整理」「設定整理工具」，下面一行灰字；
+    /// 從這裡開始的雲端登入進行中，那一排換成「在瀏覽器登入中…」和「取消」（同 R136.3）；登入失敗、雲端不提供整理時再下面一行原因
+    /// </summary>
+    FrameworkElement CloudOffer(long meetingId)
+    {
+        var offering = AccountSignIn.FromCloudOffer;
+        FrameworkElement row;
+        if (offering && AccountSignIn.Busy == AccountSignIn.Target.Cloud)
+        {
+            var waiting = Ui.Text(L.T("在瀏覽器登入中…"), color: Ui.Secondary, wrap: false);
+            waiting.VerticalAlignment = VerticalAlignment.Center;
+            row = Ui.Row(8, new ProgressRing { IsActive = true, Width = 16, Height = 16, VerticalAlignment = VerticalAlignment.Center },
+                waiting, Ui.Button(L.T("取消"), () => AccountSignIn.Cancel(host)));
+        }
+        else
+        {
+            var use = Ui.Button(L.T("用拾音雲端整理"), () => _ = ConfirmCloudOffer(meetingId));
+            use.IsEnabled = AccountSignIn.Busy is null;
+            row = Ui.Row(8, use, Ui.Button(L.T("設定整理工具"), () => App.Current.ShowSettings(SettingsPages.Provider)));
+        }
+        var column = Ui.Column(8, row, Ui.Text(L.T("會把這場的逐字稿送到拾音雲端整理。免費註冊，每個月有整理的次數。"), 13, color: Ui.Secondary));
+        if (offering && AccountSignIn.Error(AccountSignIn.Target.Cloud) is { } error)
+            column.Children.Add(Ui.Split(new FontIcon { Glyph = "\uE7BA", FontSize = 13, Foreground = Ui.Secondary, Margin = new Thickness(0, 2, 0, 0) },
+                Ui.Text(error, 13, color: Ui.Secondary), 6, GridLength.Auto));
+        return column;
+    }
+
+    /// <summary>
+    /// 「用拾音雲端整理」的確認（R148.2）：寫清楚會送出什麼、之後的會議也會用雲端、還沒登入時接下來要登入。
+    /// 確認之後才登入、改設定、整理這場（R148.4）；控制通道的 cloudoffer 也用這個
+    /// </summary>
+    public async Task ConfirmCloudOffer(long meetingId)
+    {
+        if (!host.Enterprise.CloudAvailable || host.Enterprise.Kind == EnterpriseKind.Company) return;
+        bool SignedIn() => host.Enterprise.IsCloud && host.Enterprise.IsSignedIn;
+        var signedIn = SignedIn();
+        var lines = new List<string>
+        {
+            L.T("・整理、提問、猜說話者時，會把逐字稿文字、你的筆記、參考文件的文字、詞彙表和會議基本資料送到拾音雲端整理，整理完不會留著。錄音檔不會送出。"),
+            L.T("・之後的會議轉錄完也會自動用拾音雲端整理，可以在「設定 → 整理工具」換掉。"),
+        };
+        if (!signedIn) lines.Add(L.T("・接下來會在瀏覽器登入，沒有帳號可以免費註冊。"));
+        if (!await Dialogs.Confirm(window, L.T("用拾音雲端整理會議紀錄？"), string.Join("\n", lines), signedIn ? L.T("用拾音雲端整理") : L.T("登入並整理"))) return;
+        // 確認的時候登入狀態可能變了（登出、失效）：照現在的
+        if (SignedIn()) AccountSignIn.UseCloud(host, meetingId);
+        else AccountSignIn.StartCloudOffer(host, meetingId);
     }
 
     /// <summary>
@@ -507,7 +561,7 @@ public sealed class NotesTabs
         // 加入、移除文件之後還沒重新整理（R61.8）：提示列不跟著文字大小（R59.2）
         if (host.Controller.DocumentsChanged.Contains(detail.Meeting.Id!.Value)) column.Children.Add(DocumentsBanner(detail.Meeting.Id!.Value));
         // 這場很像某個資料夾裡的會議（R98.3、M§72）：待確認條的上面
-        if (Organizing.Suggestion(detail.Meeting, window.State.Meetings, window.State.MeetingPeople, host.Recorder.MeetingId, window.State.FolderName) is { } suggestion)
+        if (Organizing.Suggestion(detail.Meeting, window.State.Meetings, window.State.MeetingPeople, host.Recorder.MeetingId, window.State.FolderPathText) is { } suggestion)
             column.Children.Add(FolderSuggestionBanner(detail.Meeting.Id!.Value, suggestion));
         if (window.State.ViewingNotes is { } viewing) column.Children.Add(VersionBanner(detail.Meeting.Id!.Value, viewing));
         else if (detail.ReviewCount == 0 && host.Controller.ReviewFinished.Contains(detail.Meeting.Id!.Value) && window.State.DetailStatus?.IsActive != true)
@@ -905,20 +959,25 @@ public sealed class NotesEditor
     }
 }
 
-/// <summary>對這場會議提問（同 Mac 的 AskTab，M§21.8、R19.6）：回答附上錄音時間點，點了跳過去；問答紀錄留在會議裡</summary>
+/// <summary>
+/// 對這場會議提問（同 Mac 的 AskTab，M§21.8、R19.6）：回答附上錄音時間點，點了跳過去；問答紀錄留在會議裡。
+/// 錄音中問的（M§129）也列在這裡，結論上方標「錄音中問的」；錄完時還在回答的那一題在這裡顯示「正在回答…」和取消
+/// </summary>
 public sealed class AskTab
 {
     readonly AppHost host;
     readonly MainWindow window;
+    readonly LiveAsk liveAsk;
     readonly TextBox input = new() { AcceptsReturn = false, TextWrapping = TextWrapping.Wrap };
     CancellationTokenSource? asking;
     long? askingMeeting;
     MeetingDetail? detail;
 
-    public AskTab(AppHost host, MainWindow window)
+    public AskTab(AppHost host, MainWindow window, LiveAsk liveAsk)
     {
         this.host = host;
         this.window = window;
+        this.liveAsk = liveAsk;
         input.KeyDown += (_, e) => { if (e.Key == Windows.System.VirtualKey.Enter) { Submit(); e.Handled = true; } };
     }
 
@@ -929,13 +988,17 @@ public sealed class AskTab
         input.PlaceholderText = L.T("問這場會議，例如：誰負責寄信的部分？");
         var records = host.Db.Questions(id);
         var list = new StackPanel { Spacing = 18, Padding = new Thickness(32, 20, 32, 20) };
-        if (records.Count == 0 && askingMeeting != id)
+        if (records.Count == 0 && askingMeeting != id && liveAsk.MeetingId != id)
             list.Children.Add(Ui.Column(6, Ui.Heading(L.T("問這場會議"), MeetingLanguage.Zh, Ui.C(18)),
                 Ui.Text(L.T("例如：「誰負責寄信的部分？」「最後決定的上線日期是哪一天？」回答只根據這場會議的會議紀錄和逐字稿，每一點都附上時間，點了就能聽原話。"), Ui.C(14), color: Ui.Secondary)));
-        foreach (var record in records) list.Children.Add(QuestionCard(record, null, time => { if (TimeFormat.Seconds(time) is double s) host.Player.Seek(s); }, null));
-        if (askingMeeting == id)
+        // 錄音中問的（M§129.1）：結論上方灰字「錄音中問的」；出處照一般的提問跳播放
+        foreach (var record in records)
+            list.Children.Add(QuestionCard(record, null, time => { if (TimeFormat.Seconds(time) is double s) host.Player.Seek(s); }, null,
+                caption: record.IsLive ? L.T("錄音中問的") : null));
+        if (askingMeeting == id || liveAsk.MeetingId == id)
             list.Children.Add(Ui.Row(10, new ProgressRing { IsActive = true, Width = 16, Height = 16 },
-                Ui.Text(L.F("正在用 %@ 回答…", host.Settings.Provider.ShortLabel()), color: Ui.Secondary), Ui.Link(L.T("取消"), () => asking?.Cancel())));
+                Ui.Text(L.F("正在用 %@ 回答…", host.Settings.Provider.ShortLabel()), color: Ui.Secondary),
+                Ui.Link(L.T("取消"), () => { if (askingMeeting == id) asking?.Cancel(); else liveAsk.Cancel(); })));
         var scroll = new ScrollViewer { Content = new ReadingColumn(list, Ui.C(760)) };
         var bar = InputBar(input, () => Submit(), records.Count == 0 ? null : () => { host.Db.DeleteQuestions(id); window.Refresh(); }, host);
         var grid = new Grid();
@@ -950,25 +1013,33 @@ public sealed class AskTab
 
     async void Submit()
     {
-        var question = input.Text.Trim();
-        if (question.Length == 0 || asking is not null || detail is null || host.Ask.UnavailableReason is not null) return;
-        var id = detail.Meeting.Id!.Value;
-        input.Text = "";
-        asking = new CancellationTokenSource();
-        askingMeeting = id;
-        window.Refresh();
-        try { await Task.Run(() => host.Ask.AskMeeting(id, question, asking.Token)); }
-        catch (OperationCanceledException) { }
-        catch (Exception e) when (e is LLMException or HttpRequestException or IOException or TimeoutException)
+        // async void：沒接到的例外會直接結束 app，最外層都接住（沒預期的也顯示，不然提問看起來像沒反應）
+        try
         {
-            if (!asking.IsCancellationRequested) window.ShowError(e.Message);
-        }
-        finally
-        {
-            asking = null;
-            askingMeeting = null;
+            var question = input.Text.Trim();
+            if (question.Length == 0 || asking is not null || detail is null || host.Ask.UnavailableReason is not null) return;
+            var id = detail.Meeting.Id!.Value;
+            // 同時只問一題：錄音中問的那一題還在回答時不送（M§129.1）
+            if (liveAsk.MeetingId is not null) return;
+            input.Text = "";
+            var source = asking = new CancellationTokenSource();
+            askingMeeting = id;
             window.Refresh();
+            try { await Task.Run(() => host.Ask.AskMeeting(id, question, source.Token)); }
+            catch (OperationCanceledException) { }
+            catch (Exception e)
+            {
+                if (e is not (LLMException or HttpRequestException or IOException or TimeoutException)) Log.Error($"ask failed: {e.GetType().Name}");
+                if (!source.IsCancellationRequested) window.ShowError(e.Message);
+            }
+            finally
+            {
+                asking = null;
+                askingMeeting = null;
+                window.Refresh();
+            }
         }
+        catch (Exception e) { Log.Error($"ask failed: {e.GetType().Name} 0x{e.HResult:X8}"); }
     }
 
     /// <summary>提問的輸入列（單場和所有會議共用）</summary>
@@ -1000,13 +1071,15 @@ public sealed class AskTab
 
     /// <summary>
     /// 一組問答（R139、M§111）：問題、結論、重點（右邊的 ①②）、來源（跨會議照會議分組，同一段原文只列一次）；
-    /// 問所有會議（meetingOf 有給）時最下面一行「用哪些詞、哪段期間找到幾場會議」（R133.1、R139.4）：meetingOf 找不在垃圾桶的會議（已刪的不列），openMeeting 打開那場
+    /// 問所有會議（meetingOf 有給）時最下面一行「用哪些詞、哪段期間找到幾場會議」（R133.1、R139.4）：meetingOf 找不在垃圾桶的會議（已刪的不列），openMeeting 打開那場。
+    /// caption：結論上方一行灰字（同 Mac 的 QuestionView.caption，M§129.1：錄音畫面寫根據即時逐字稿、錄完寫「錄音中問的」）
     /// </summary>
     public static FrameworkElement QuestionCard(Data.QuestionRecord record, Func<long, string?>? meetingTitle, Action<string> onCitation, Action<long, string>? onMeetingCitation,
-        Func<long, Meeting?>? meetingOf = null, Action<long>? openMeeting = null)
+        Func<long, Meeting?>? meetingOf = null, Action<long>? openMeeting = null, string? caption = null)
     {
         // 問答是會議內容，跟著文字大小（R59.2）
         var panel = Ui.Column(10, Ui.Text(record.Question, Ui.C(14), bold: true, select: true));
+        if (caption is not null) panel.Children.Add(Ui.Text(caption, Ui.C(12), color: Ui.Secondary));
         if (AskPrompt.Answer.Decode(record.Answer) is { } answer)
         {
             var content = new AskAnswerContent(answer, meetingTitle, id => meetingOf?.Invoke(id)?.MeetingDate);

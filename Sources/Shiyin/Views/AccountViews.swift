@@ -15,18 +15,32 @@ final class AccountSignIn {
     var companyURL = ""
     @ObservationIgnored private var task: Task<Void, Never>?
 
-    func signIn(_ target: Target, session: WebAuthenticationSession, model: AppModel) {
+    /// onSignedIn：登录成功、服务器提供整理时再做的事（会议页的「用拾音云端整理」，design §125.1）
+    func signIn(_ target: Target, session: WebAuthenticationSession, model: AppModel, onSignedIn: (() -> Void)? = nil) {
         task?.cancel()
         busy = target
         errors[target] = nil
         task = Task {
             do {
                 let server = EnterpriseServer.shared
-                let attempt = try await server.beginSignIn(target == .cloud ? CloudService.url.absoluteString : companyURL)
-                let callback = try await session.authenticate(using: attempt.loginURL, callbackURLScheme: EnterpriseServer.callbackScheme,
-                                                              preferredBrowserSession: .shared)
-                try await server.completeSignIn(attempt, callback: callback)
-                Self.afterSignIn(model: model, llm: attempt.info.llm)
+                let address = target == .cloud ? CloudService.url.absoluteString : companyURL
+                let llm: Bool
+                #if DEBUG
+                if let email = Self.debugDevEmail {
+                    // shiyinctl cloudoffer <id> <邮箱>：开发用的登录，不开浏览器（只用这一次）
+                    Self.debugDevEmail = nil
+                    try await server.debugDevSignIn(address, email: email)
+                    llm = server.account?.llm ?? false
+                } else {
+                    llm = try await browserSignIn(address, session: session)
+                }
+                #else
+                llm = try await browserSignIn(address, session: session)
+                #endif
+                Self.afterSignIn(model: model, llm: llm)
+                if let onSignedIn {
+                    if llm { onSignedIn() } else { errors[target] = String(localized: "拾音云端目前不能整理会议记录") }
+                }
             } catch let failure as ASWebAuthenticationSessionError where failure.code == .canceledLogin {
                 // 用户关掉登录的网页
             } catch is CancellationError {
@@ -41,6 +55,21 @@ final class AccountSignIn {
         }
     }
 
+    /// 浏览器登录（同 R49）：回传服务器提供不提供整理
+    private func browserSignIn(_ address: String, session: WebAuthenticationSession) async throws -> Bool {
+        let server = EnterpriseServer.shared
+        let attempt = try await server.beginSignIn(address)
+        let callback = try await session.authenticate(using: attempt.loginURL, callbackURLScheme: EnterpriseServer.callbackScheme,
+                                                      preferredBrowserSession: .shared)
+        try await server.completeSignIn(attempt, callback: callback)
+        return attempt.info.llm
+    }
+
+    #if DEBUG
+    /// shiyinctl cloudoffer 的邮箱：有值时登录改用开发用的登录
+    static var debugDevEmail: String?
+    #endif
+
     /// 登录之后：公司照 R49.3 默认转录、整理都用公司的；云端转录留在这台电脑、整理不动（R136.6：用户自己选）
     static func afterSignIn(model: AppModel, llm: Bool) {
         let server = EnterpriseServer.shared
@@ -51,6 +80,11 @@ final class AccountSignIn {
             NotificationCenter.default.post(name: .summarizerStateChanged, object: nil)
             Task { await server.refreshCloudAccount(force: true) }
         }
+    }
+
+    /// 这一列写一个原因（会议页的「用拾音云端整理」改不了设置时，design §125.1）
+    func report(_ target: Target, _ message: String) {
+        errors[target] = message
     }
 
     func cancel() {
@@ -171,11 +205,12 @@ struct AccountChooser: View {
         let plan = cloud ? server.cloudAccount?.planName : nil
         let who = [server.account?.email ?? "", plan.map { String(localized: "\($0) 方案") } ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
         return AccountRow(symbol: cloud ? "cloud" : "building.2", title: server.displayName,
-                          detail: String(localized: "已登录 \(who)"), error: nil) {
+                          detail: String(localized: "已登录 \(who)"), error: nil, logo: cloud ? nil : server.companyLogo) {
             Button("退出登录") { Task { await signIn.signOut(model: model) } }
                 .buttonStyle(SheetPillButtonStyle(.secondary, compact: true))
         } below: {
             if EnterpriseServer.shared.transcribes { TranscriptionPlacePicker() }
+            if let account = server.account, !CompanyPolicy.lines(account).isEmpty { CompanyPolicyList(account: account) }
         }
     }
 }
@@ -188,24 +223,38 @@ private struct AccountRow<Trailing: View, Below: View>: View {
     let error: String?
     /// 禁用（云端还没开放，R136.8）：图标和字变淡
     let enabled: Bool
+    /// 公司的 logo（R142.1）：有就取代图标
+    let logo: NSImage?
     @ViewBuilder var trailing: Trailing
     @ViewBuilder var below: Below
 
-    init(symbol: String, title: String, detail: String, error: String?, enabled: Bool = true, @ViewBuilder trailing: () -> Trailing,
-         @ViewBuilder below: () -> Below = { EmptyView() }) {
+    init(symbol: String, title: String, detail: String, error: String?, enabled: Bool = true, logo: NSImage? = nil,
+         @ViewBuilder trailing: () -> Trailing, @ViewBuilder below: () -> Below = { EmptyView() }) {
         self.symbol = symbol
         self.title = title
         self.detail = detail
         self.error = error
         self.enabled = enabled
+        self.logo = logo
         self.trailing = trailing()
         self.below = below()
     }
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            Image(systemName: symbol)
-                .font(.system(size: 20, weight: .light))
+            Group {
+                if let logo {
+                    Image(nsImage: logo)
+                        .resizable()
+                        .aspectRatio(contentMode: .fit)
+                        .frame(width: 24, height: 24)
+                        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        .accessibilityLabel(Text("公司的 logo"))
+                } else {
+                    Image(systemName: symbol)
+                        .font(.system(size: 20, weight: .light))
+                }
+            }
                 .frame(width: 28, height: 24)
                 .opacity(enabled ? 1 : 0.45)
             VStack(alignment: .leading, spacing: 6) {
@@ -229,6 +278,24 @@ private struct AccountRow<Trailing: View, Below: View>: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// 公司规定（R142.3、design §114.3）：公司在服务器打开的资料保留、浮水印，一条一行的灰字
+struct CompanyPolicyList: View {
+    let account: EnterpriseServer.Account
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("公司规定").font(.callout).foregroundStyle(.secondary)
+            ForEach(CompanyPolicy.lines(account), id: \.self) { line in
+                Label { Text(line).fixedSize(horizontal: false, vertical: true) } icon: { Image(systemName: "checkmark.shield") }
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(.top, 4)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -299,12 +366,24 @@ struct AccountSettings: View {
                     AccountChooser(mode: .settings, signIn: signIn)
                     Text("不登录也能用所有本机的功能：录音、转录、说话者识别都在这台 Mac，整理用你选的 AI。")
                         .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    // iCloud 同步（R147）：不用登录；没有 iCloud 权限的版本（自签、ad-hoc）不显示（R147.1）
+                    if ICloudSync.supported {
+                        Text("iCloud 同步").font(.headline).padding(.top, 12)
+                        ICloudSyncSettings()
+                            .padding(14)
+                            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.cardFill))
+                            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.cardStroke))
+                    }
                 }
                 .padding(20)
                 .frame(maxWidth: 640, alignment: .leading)
             }
         case .company:
-            Form { Section { EnterpriseServerSettings() } }.formStyle(.grouped)
+            Form {
+                Section { EnterpriseServerSettings() }
+                if ICloudSync.supported { Section("iCloud 同步") { ICloudSyncSettings() } }
+            }
+            .formStyle(.grouped)
         case .cloud:
             CloudAccountSettings(signIn: signIn)
         }
@@ -377,6 +456,12 @@ struct CloudAccountSettings: View {
                         .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
             }
+            // 云端记录（R144.1、R144.10）：方案有空间才有开关
+            if server.account?.records == true {
+                Section { CloudRecordsSettings() }
+            }
+            // iCloud 同步（R147）：没有 iCloud 权限的版本不显示（R147.1）
+            if ICloudSync.supported { Section("iCloud 同步") { ICloudSyncSettings() } }
             Section {
                 HStack {
                     Button("管理账号…") { model.openCloudAccountPage() }

@@ -32,6 +32,14 @@ struct MeetingDetailView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 if detail.meeting.hasAudio { PlayerBar(detail: shown) }
+                else if let cloud = CloudRecords.downloadingAudio(detail.meeting.id) {
+                    // 录音还在从云端下载：打开时马上同步一轮（这场排最前面），下载好就换成播放条（design §117.3）
+                    CloudAudioDownloading(cloud: cloud)
+                        .task(id: detail.meeting.id) { await cloud.sync() }
+                } else if detail.audioInCloud {
+                    // 这台没有留录音（本机只留最近的录音，R152）：按「下载」再拉回来
+                    CloudAudioOffloaded(meetingId: detail.meeting.id!)
+                }
             }
         }
         .environment(\.meetingLanguage, detail.meeting.meetingLanguage)   // 内容的字形、标题字体（design §18.6）
@@ -124,7 +132,8 @@ struct MeetingHeader: View {
     private func infoRow(_ meeting: Meeting) -> some View {
         HStack(spacing: 16) {
             if meeting.folderId != nil {
-                Label(model.folderName(meeting.folderId), systemImage: "folder").help("这场会议所在的文件夹")
+                // 子文件夹写完整路径（R153、design §128.3）
+                Label(model.folderPathText(meeting.folderId), systemImage: "folder").help("这场会议所在的文件夹")
             }
             // 分享（R125.4、R125.5）：分享出去的写几个人、有没有链接（点了打开分享窗口）；导入的分享写是谁分享的
             if let share = model.shareDetails[meeting.id ?? -1] {
@@ -141,6 +150,8 @@ struct MeetingHeader: View {
             }
             Text("\(meeting.meetingDate) \(DateText.weekday(meeting.meetingDate))")
             if meeting.durationSeconds != nil { Text(TimeFormat.duration(meeting.durationSeconds)) }
+            // 云端记录（design §117.5）：已同步、等着上传
+            if let id = meeting.id { CloudMeetingBadge(meetingId: id) }
             if let minutes = detail.untranscribedMinutes {
                 // 自动停止的录音（design §35.3、R48.3）：后面没人说话的部分没有转录
                 Label("最后 \(minutes) 分钟没有人说话，没有转录", systemImage: "moon.zzz")
@@ -370,6 +381,30 @@ struct TrashBanner: View {
     }
 }
 
+/// 录音快被公司规定删掉（R142.3、design §114.3）：灰色的提示条，「导出录音…」打开导出窗口、选好录音
+struct RetentionBanner: View {
+    @Environment(AppModel.self) private var model
+    let daysLeft: Int
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Label(daysLeft == 0 ? String(localized: "录音今天会依公司规定删除，逐字稿和会议记录会留着。")
+                                : String(localized: "录音会在 \(daysLeft) 天后依公司规定删除，逐字稿和会议记录会留着。"),
+                  systemImage: "info.circle")
+                .lineLimit(2)
+            Spacer(minLength: 8)
+            Button("导出录音…") {
+                model.exportInitialItem = .audio
+                model.openExportSheet()
+            }
+        }
+        .font(.callout)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .background(Color.secondary.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
+    }
+}
+
 /// 工作进度、失败原因
 struct StatusBanner: View {
     @Environment(AppModel.self) private var model
@@ -505,6 +540,11 @@ struct StatusBanner: View {
                 }
                 // 云端的整理次数用完（R136.7）
                 if kind != .transcribe, detail.latestJob?.errorKind == "LLMError.quota" { Button("升级方案…") { model.openCloudPricing() } }
+                // 比云端方案的单场上限长（R136.7）：改在这台电脑转，或升级后重试
+                if kind == .transcribe, detail.latestJob?.errorKind == "ServerTranscriber.tooLong" {
+                    Button("改在这台电脑转录") { model.retryLocally() }
+                    Button("升级方案…") { model.openCloudPricing() }
+                }
                 Button("重试") { model.retry() }
             }
         case .cancelled: Button("重新转录") { model.retry() }
@@ -602,6 +642,11 @@ struct MeetingTop: View {
         VStack(alignment: .leading, spacing: 14) {
             MeetingHeader(detail: detail)
             if trashed { TrashBanner(meetingId: detail.meeting.id!) } else { StatusBanner(detail: detail) }
+            // 公司规定的录音保留（R142.3）：3 天内会被删时提醒，可以先导出
+            if !trashed, !isRecording, detail.meeting.hasAudio,
+               let left = CompanyPolicy.audioDaysLeft(detail.meeting, policy: CompanyPolicy.account?.deviceRetention), left <= 3 {
+                RetentionBanner(daysLeft: left)
+            }
             if detail.meeting.notesDraft != 0 && detail.notes != nil && !isRecording && !trashed {
                 DraftNotesBanner()
             }

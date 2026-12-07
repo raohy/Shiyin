@@ -1,18 +1,23 @@
-// 方案頁（docs/website.md §4.12）：個人版免費、企業版寫信洽詢，下面一張功能對照表和常見問題。
+// 方案頁（docs/website.md §4.12）：個人版免費、企業版寫信洽詢，下面拾音雲端（付費訂閱）的價格表、功能對照表和常見問題。
 // 不寫價格；之後要收費時在 plans 加一個方案、compare 的每一列加一格就好（欄數照 plans 的數量排）。
-// 功能只寫 5.5.0 已經有的；企業版照私人伺服器專案已經做好的寫（還沒做的密碼連結、只能看、Microsoft 365 不寫），不寫拾音雲端。
+// 功能只寫 5.5.0 已經有的；企業版照私人伺服器專案已經做好的寫（還沒做的密碼連結、只能看、Microsoft 365 不寫）。
+// 拾音雲端（cloud）：Paddle 的審核要網站上有價格（2026-12-01 使用者同意先放、標即將推出；登入、結帳頁照舊關著）。
+// 價格、額度要跟拾音雲端的方案表（雲端的 0001、0004、0005 migration，後台的方案頁）一樣，改了兩邊一起改。
+
+// 雲端紀錄的那一列要伺服器開放才放（docs/website.md §21）
+const RECORDS = process.env.SHIYIN_CLOUD_RECORDS === '1';
 
 // 內容改了就改這個日期（sitemap、結構化資料的 dateModified）
-export const pricingUpdated = '2026-11-30';
+export const pricingUpdated = '2026-12-01';
 
 // compare 的每一格：true 打勾、false 沒有、字串直接寫
 export const pricing = {
   zh: {
-    title: '方案：個人版免費、企業版寫信洽詢｜拾音 Shiyin',
-    description: '拾音個人版免費、開源，全部功能都能用，不用帳號。企業版在公司自己的主機架伺服器：轉錄、整理在公司裡做，同事之間可以分享會議。',
+    title: '方案：個人版免費、拾音雲端訂閱、企業版寫信洽詢｜拾音 Shiyin',
+    description: '拾音個人版免費、開源，全部功能都能用，不用帳號。拾音雲端是付費訂閱：雲端轉錄、雲端整理和分享，Standard NT$299／月、Pro NT$699／月。企業版在公司自己的主機架伺服器：轉錄、整理在公司裡做，同事之間可以分享會議。',
     navLabel: '方案',
     h1: '方案',
-    lead: '個人用免費、全部功能都能用；公司要讓大家一起用、資料不出公司，選企業版。',
+    lead: '個人用免費、全部功能都能用；要雲端轉錄、整理和分享，訂閱拾音雲端；公司要讓大家一起用、資料不出公司，選企業版。',
     plans: [
       {
         id: 'personal', name: '個人版', price: '免費', note: '下載就能用，不用帳號。',
@@ -61,10 +66,30 @@ export const pricing = {
         ['費用', '免費', '寫信洽詢'],
       ],
     },
+    cloud: {
+      h2: '拾音雲端',
+      badge: '即將推出',
+      lead: '不想自己準備整理工具、電腦跑不動轉錄，或要分享給沒有拾音的人時，用拾音雲端：轉錄和整理在我們臺灣的伺服器做，用 Google 帳號登入。不用拾音雲端，也能用拾音的全部功能。',
+      head: '項目',
+      plans: [
+        { name: 'Free', price: '免費', sub: '' },
+        { name: 'Standard', price: 'NT$299／月', sub: '第一次訂閱首月 NT$199<br>年繳 NT$2,990' },
+        { name: 'Pro', price: 'NT$699／月', sub: '第一次訂閱首月 NT$599<br>年繳 NT$6,990' },
+      ],
+      rows: [
+        ['雲端轉錄', '每月 120 分鐘', '每月 15 小時', '每月 42 小時'],
+        ['一場最長', '30 分鐘', '2 小時', '4 小時'],
+        ['雲端整理', '每月 10 次（小模型）', '每月 200 次（大模型）', '不限次數（大模型）'],
+        ['分享', '1 GB、最長 7 天、連結要設密碼', '10 GB、最長 30 天、可以公開連結', '50 GB、不限期限、可以公開連結'],
+        ...(RECORDS ? [['雲端紀錄（各台裝置同步、網頁上看）', '沒有', '10 GB', '50 GB']] : []),
+        ['同時登入的電腦', '2 台', '5 台', '10 台'],
+      ],
+      note: '價格含稅，以新台幣計價，付款由 Paddle 處理。隨時可以取消，用到這一期結束；第一次付款 7 天內可以全額退款，見<a href="{{refund}}">退款政策</a>。訂閱即表示同意<a href="{{terms}}">使用條款</a>和<a href="{{privacy}}">隱私權政策</a>。',
+    },
     faq: {
       h2: '常見問題',
       items: [
-        ['真的免費嗎？', '是。個人版的全部功能都免費、不用帳號，原始碼在 GitHub。覺得好用的話，可以在 Ko-fi 請我喝杯咖啡。'],
+        ['真的免費嗎？', '是。個人版的全部功能都免費、不用帳號，原始碼在 GitHub。要收費的只有拾音雲端：雲端轉錄、雲端整理和分享的付費訂閱（Standard、Pro），不用也能用拾音的全部功能。'],
         ['整理工具的費用誰付？', '整理用你自己選的工具。用 Claude、ChatGPT 的訂閱（透過 Claude Code、Codex）不會另外收費；用 API 的話照各家的用量計費，一小時的會議通常不到台幣 10 元。也可以選「不整理」，只要逐字稿。'],
         ['企業版怎麼買？', '寫信說明大概多少人、打算裝在哪台主機，我們回覆怎麼導入。伺服器裝在你們公司自己的主機，員工照常用拾音，登入公司的伺服器就好。'],
         ['資料存在哪裡？', '個人版：錄音、逐字稿、會議紀錄都在你的電腦，送到整理工具的是文字（有截圖時連截圖），錄音檔不送。企業版：轉錄、整理在公司的伺服器做，錄音轉完就刪；分享的會議存在公司的伺服器，到停止分享或到期。'],
@@ -72,11 +97,11 @@ export const pricing = {
     },
   },
   en: {
-    title: 'Pricing: Free for Personal Use, Enterprise on Request | Shiyin',
-    description: 'Shiyin is free and open source for personal use, with every feature and no account. The enterprise edition runs on your company’s own server: transcription and notes stay inside, and coworkers can share meetings.',
+    title: 'Pricing: Free for Personal Use, Shiyin Cloud Subscriptions, Enterprise on Request | Shiyin',
+    description: 'Shiyin is free and open source for personal use, with every feature and no account. Shiyin Cloud is a paid subscription for cloud transcription, cloud notes and sharing: Standard NT$299/month, Pro NT$699/month. The enterprise edition runs on your company’s own server: transcription and notes stay inside, and coworkers can share meetings.',
     navLabel: 'Pricing',
     h1: 'Pricing',
-    lead: 'Free for personal use, with every feature. For a whole company that wants its data to stay in-house, there’s the enterprise edition.',
+    lead: 'Free for personal use, with every feature. Subscribe to Shiyin Cloud for cloud transcription, notes and sharing. For a whole company that wants its data to stay in-house, there’s the enterprise edition.',
     plans: [
       {
         id: 'personal', name: 'Personal', price: 'Free', note: 'Download and go. No account needed.',
@@ -125,10 +150,30 @@ export const pricing = {
         ['Price', 'Free', 'Get in touch'],
       ],
     },
+    cloud: {
+      h2: 'Shiyin Cloud',
+      badge: 'Coming soon',
+      lead: 'For when you don’t want to set up your own summarizer, your computer is too slow to transcribe, or you want to share with people who don’t have Shiyin: transcription and notes run on our servers in Taiwan, and you sign in with Google. Every Shiyin feature still works without it.',
+      head: 'Included',
+      plans: [
+        { name: 'Free', price: 'Free', sub: '' },
+        { name: 'Standard', price: 'NT$299/mo', sub: 'NT$199 for your first month<br>or NT$2,990/year' },
+        { name: 'Pro', price: 'NT$699/mo', sub: 'NT$599 for your first month<br>or NT$6,990/year' },
+      ],
+      rows: [
+        ['Cloud transcription', '120 minutes a month', '15 hours a month', '42 hours a month'],
+        ['Longest meeting', '30 minutes', '2 hours', '4 hours'],
+        ['Cloud notes', '10 a month (small model)', '200 a month (large model)', 'Unlimited (large model)'],
+        ['Sharing', '1 GB, up to 7 days, password links', '10 GB, up to 30 days, public links', '50 GB, no time limit, public links'],
+        ...(RECORDS ? [['Cloud records (sync across devices, view on the web)', 'Not included', '10 GB', '50 GB']] : []),
+        ['Signed-in computers', '2', '5', '10'],
+      ],
+      note: 'Prices are in New Taiwan dollars and include tax. Payments are handled by Paddle. Cancel any time and keep your plan until the end of the period; your first payment is fully refundable within 7 days (see the <a href="{{refund}}">Refund Policy</a>). By subscribing, you agree to the <a href="{{terms}}">Terms of Use</a> and <a href="{{privacy}}">Privacy Policy</a>.',
+    },
     faq: {
       h2: 'Questions',
       items: [
-        ['Is it really free?', 'Yes. Every personal feature is free, with no account, and the source code is on GitHub. If you find it useful, you can buy me a coffee on Ko-fi.'],
+        ['Is it really free?', 'Yes. Every personal feature is free, with no account, and the source code is on GitHub. The only paid product is Shiyin Cloud, a subscription (Standard or Pro) for cloud transcription, cloud notes and sharing; every Shiyin feature works without it.'],
         ['Who pays for the summarizer?', 'You use the tool you pick. A Claude or ChatGPT subscription (through Claude Code or Codex) costs nothing extra; an API key is billed by usage, usually well under US$0.50 for an hour-long meeting. You can also skip notes and keep just the transcript.'],
         ['How do I get the enterprise edition?', 'Email us roughly how many people and which machine you’d install it on, and we’ll reply with how to set it up. The server runs on your company’s own machine; people keep using Shiyin and sign in to it.'],
         ['Where is my data?', 'Personal: recordings, transcripts and notes stay on your computer, and the summarizer gets text (plus any screenshots), never the recording. Enterprise: transcription and notes happen on the company server, recordings are deleted once transcribed, and shared meetings stay on the company server until sharing stops or expires.'],
@@ -136,11 +181,11 @@ export const pricing = {
     },
   },
   ja: {
-    title: '料金：個人は無料、企業向けはお問い合わせ｜拾音 Shiyin',
-    description: '拾音は個人なら無料・オープンソースで、すべての機能をアカウントなしで使えます。企業向けは自社のマシンにサーバーを設置し、文字起こしと議事録を社内で行い、同僚と会議を共有できます。',
+    title: '料金：個人は無料、拾音クラウドのサブスクリプション、企業向けはお問い合わせ｜拾音 Shiyin',
+    description: '拾音は個人なら無料・オープンソースで、すべての機能をアカウントなしで使えます。拾音クラウドはクラウド文字起こし、クラウド要約、共有の有料サブスクリプションで、Standard は月 NT$299、Pro は月 NT$699 です。企業向けは自社のマシンにサーバーを設置し、文字起こしと議事録を社内で行い、同僚と会議を共有できます。',
     navLabel: '料金',
     h1: '料金',
-    lead: '個人での利用は無料で、すべての機能を使えます。会社全体で使い、データを社外に出したくない場合は企業向けをどうぞ。',
+    lead: '個人での利用は無料で、すべての機能を使えます。クラウド文字起こし、要約、共有には拾音クラウドのサブスクリプションを。会社全体で使い、データを社外に出したくない場合は企業向けをどうぞ。',
     plans: [
       {
         id: 'personal', name: '個人', price: '無料', note: 'ダウンロードしてすぐ使えます。アカウントは不要です。',
@@ -189,10 +234,30 @@ export const pricing = {
         ['料金', '無料', 'お問い合わせ'],
       ],
     },
+    cloud: {
+      h2: '拾音クラウド',
+      badge: '近日公開',
+      lead: '要約ツールを自分で用意したくないとき、コンピューターでの文字起こしが重いとき、拾音を持っていない人に共有したいときは拾音クラウド：文字起こしと要約を台湾にある私たちのサーバーで行い、Google アカウントでログインします。使わなくても拾音のすべての機能を使えます。',
+      head: '内容',
+      plans: [
+        { name: 'Free', price: '無料', sub: '' },
+        { name: 'Standard', price: 'NT$299／月', sub: '初回のご契約は初月 NT$199<br>年払い NT$2,990' },
+        { name: 'Pro', price: 'NT$699／月', sub: '初回のご契約は初月 NT$599<br>年払い NT$6,990' },
+      ],
+      rows: [
+        ['クラウド文字起こし', '毎月 120 分', '毎月 15 時間', '毎月 42 時間'],
+        ['1 回の会議の上限', '30 分', '2 時間', '4 時間'],
+        ['クラウド要約', '毎月 10 回（小さいモデル）', '毎月 200 回（大きいモデル）', '回数無制限（大きいモデル）'],
+        ['共有', '1 GB、最長 7 日、リンクはパスワード付き', '10 GB、最長 30 日、公開リンク可', '50 GB、期限なし、公開リンク可'],
+        ...(RECORDS ? [['クラウド記録（端末間で同期、ウェブで閲覧）', 'なし', '10 GB', '50 GB']] : []),
+        ['同時にログインできるパソコン', '2 台', '5 台', '10 台'],
+      ],
+      note: '価格は新台湾ドルで税込み、お支払いは Paddle が処理します。いつでも解約でき、その期間の終わりまで使えます。初回のお支払いは 7 日以内なら全額返金します（<a href="{{refund}}">返金ポリシー</a>）。ご契約により<a href="{{terms}}">利用規約</a>と<a href="{{privacy}}">プライバシーポリシー</a>に同意したものとみなされます。',
+    },
     faq: {
       h2: 'よくある質問',
       items: [
-        ['本当に無料ですか？', 'はい。個人向けの機能はすべて無料で、アカウントも不要です。ソースコードは GitHub にあります。気に入ったら Ko-fi でコーヒーをおごっていただけるとうれしいです。'],
+        ['本当に無料ですか？', 'はい。個人向けの機能はすべて無料で、アカウントも不要です。ソースコードは GitHub にあります。有料なのは拾音クラウドだけで、クラウド文字起こし、クラウド要約、共有のサブスクリプション（Standard、Pro）です。使わなくても拾音のすべての機能を使えます。'],
         ['議事録ツールの費用は誰が払いますか？', '自分で選んだツールを使います。Claude や ChatGPT のサブスクリプション（Claude Code、Codex 経由）なら追加の費用はかかりません。API キーの場合は各社の従量課金で、1 時間の会議ならたいてい数十円程度です。議事録を作らず文字起こしだけにすることもできます。'],
         ['企業向けはどうやって導入しますか？', 'おおよその人数と設置予定のマシンをメールでお知らせください。導入方法をご返信します。サーバーは自社のマシンで動き、社員はいつもどおり拾音を使ってサインインするだけです。'],
         ['データはどこに保存されますか？', '個人：録音、文字起こし、議事録はすべてパソコンの中にあり、議事録ツールに送るのはテキスト（スクリーンショットがあればそれも）で、録音ファイルは送りません。企業向け：文字起こしと議事録は会社のサーバーで行い、録音は文字起こしが終わると削除します。共有した会議は共有を止めるか期限が来るまで会社のサーバーに保存されます。'],
@@ -210,8 +275,11 @@ const NO = { zh: '沒有', en: 'Not included', ja: 'なし' };
  * 方案頁的主體（不含頁首頁尾，主線用 layout 包起來）。
  * contact：洽詢信箱；escape：pages.mjs 的跳脫；enterpriseHref、downloadHref、guidesHref：這個語言的網址
  */
-export function pricingBody(lang, { contact, escape, enterpriseHref, downloadHref, guidesHref }) {
+export function pricingBody(lang, { contact, escape, enterpriseHref, downloadHref, guidesHref, refundHref, termsHref, privacyHref }) {
   const t = pricing[lang];
+  const c = t.cloud;
+  const links = { refund: refundHref, terms: termsHref, privacy: privacyHref };
+  const fill = (html) => Object.entries(links).reduce((out, [key, href]) => out.replaceAll(`{{${key}}}`, escape(href)), html);
   const mailto = `mailto:${contact}?subject=${encodeURIComponent(`${t.plans.find((p) => p.id === 'enterprise').name}｜Shiyin`)}`;
   const href = { download: downloadHref, mail: mailto, enterprise: enterpriseHref, guides: guidesHref };
   const plans = t.plans.map((plan) => `<div class="pr-plan pr-${plan.id}">
@@ -233,6 +301,20 @@ export function pricingBody(lang, { contact, escape, enterpriseHref, downloadHre
 
 <section class="pr-plans" data-reveal>
   ${plans}
+</section>
+
+<section class="pr-compare pr-cloud" id="cloud" data-reveal>
+  <h2>${c.h2} <span class="pr-badge">${c.badge}</span></h2>
+  <p class="pr-cloud-lead">${c.lead}</p>
+  <div class="pr-table">
+  <table>
+    <thead><tr><th scope="col">${c.head}</th>${c.plans.map((p) => `<th scope="col"><span class="pr-cloud-name">${p.name}</span><span class="pr-cloud-price">${p.price}</span>${p.sub ? `<span class="pr-cloud-sub">${p.sub}</span>` : ''}</th>`).join('')}</tr></thead>
+    <tbody>
+${c.rows.map(([label, ...values]) => `      <tr><th scope="row">${label}</th>${values.map((v) => `<td>${v}</td>`).join('')}</tr>`).join('\n')}
+    </tbody>
+  </table>
+  </div>
+  <p class="pr-cloud-note">${fill(c.note)}</p>
 </section>
 
 <section class="pr-compare" data-reveal>

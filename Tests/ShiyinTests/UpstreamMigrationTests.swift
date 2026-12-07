@@ -3,10 +3,10 @@ import XCTest
 @testable import Shiyin
 
 final class UpstreamMigrationTests: XCTestCase {
-    func testForkV19UpgradesNewUpstreamMigrationsWithoutLosingAssistance() throws {
+    func testForkV25UpgradesNewUpstreamMigrationsWithoutLosingAssistance() throws {
         let queue = try DatabaseQueue()
         let migrator = AppDatabase.makeMigrator(sidebarKeys: false)
-        try migrator.migrate(queue, upTo: "v19")
+        try migrator.migrate(queue, upTo: "v25")
         try queue.write { db in
             try db.execute(sql: """
                 INSERT INTO meetings (id, title, meeting_date, source_filename, audio_file, created_at, updated_at)
@@ -22,6 +22,10 @@ final class UpstreamMigrationTests: XCTestCase {
             XCTAssertTrue(try db.tableExists("glossary_groups"))
             XCTAssertTrue(try db.tableExists("meeting_shares"))
             XCTAssertTrue(try db.tableExists("mic_pauses"))
+            XCTAssertTrue(try db.tableExists("cloud_links"))
+            XCTAssertTrue(try db.columns(in: "meetings").contains { $0.name == "cloud_edited_at" })
+            XCTAssertTrue(try db.columns(in: "folders").contains { $0.name == "parent_id" })
+            XCTAssertEqual(try String.fetchOne(db, sql: "SELECT identifier FROM grdb_migrations ORDER BY rowid DESC LIMIT 1"), "v30")
             XCTAssertTrue(try db.columns(in: "meetings").contains { $0.name == "shared_id" })
             XCTAssertTrue(try db.columns(in: "speakers").contains { $0.name == "learn_voice" })
             XCTAssertTrue(try Row.fetchAll(db, sql: "PRAGMA foreign_key_check").isEmpty)

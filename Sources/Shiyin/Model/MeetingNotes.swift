@@ -27,6 +27,15 @@ struct MeetingNotes: Codable, Hashable {
         question.filter { !$0.isWhitespace }
     }
 
+    /// 依回答修正的结果拿掉修正期间被确认、略过的题目（开始时有、存的时候记录里已经没有）：整份换掉时不然又跑回来
+    /// （前一批还在修正时又送出，design §31.2、GitHub #41）
+    mutating func dropReviewItems(resolvedBetween start: MeetingNotes, and current: MeetingNotes) {
+        let now = Set(current.reviewItems.map { Self.questionKey($0.question) })
+        let resolved = Set(start.reviewItems.map { Self.questionKey($0.question) }).subtracting(now)
+        guard !resolved.isEmpty else { return }
+        reviewItems.removeAll { resolved.contains(Self.questionKey($0.question)) }
+    }
+
     struct Topic: Codable, Hashable {
         var title: String
         var start: String
@@ -375,9 +384,15 @@ extension MeetingNotes {
 
 /// 时间点格式：mm:ss，超过一小时用 h:mm:ss（与逐字稿一致）
 enum TimeFormat {
+    /// 外面来的时间（导入的字幕档、别人给的封包、服务器、模型）先限在 0～10 亿秒，不是有限的数字当 0：
+    /// Int() 遇到 inf、NaN、超过范围的值会当掉，存进数据库后每次打开、导出都当
+    static func sane(_ seconds: Double) -> Double {
+        seconds.isFinite ? min(max(0, seconds), 1e9) : 0
+    }
+
     static func string(_ seconds: Double) -> String {
-        // Int() 遇到不是有限的数字、超过范围的值会当掉（例如服务器、模型给的怪时间）：先限在 0～10 亿秒，一般的值结果不变
-        let s = seconds.isFinite ? Int(min(max(0, seconds), 1e9)) : 0
+        // 一般的值结果不变
+        let s = Int(sane(seconds))
         if s >= 3600 { return String(format: "%d:%02d:%02d", s / 3600, s % 3600 / 60, s % 60) }
         return String(format: "%02d:%02d", s / 60, s % 60)
     }
@@ -415,7 +430,7 @@ enum TimeFormat {
 
     /// srt 用 00:01:02,345；vtt 用 00:01:02.345
     static func subtitle(_ seconds: Double, separator: String) -> String {
-        let ms = Int((max(0, seconds) * 1000).rounded())
+        let ms = Int((sane(seconds) * 1000).rounded())
         return String(format: "%02d:%02d:%02d%@%03d", ms / 3_600_000, ms % 3_600_000 / 60_000, ms % 60_000 / 1000, separator, ms % 1000)
     }
 }

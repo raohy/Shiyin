@@ -20,6 +20,8 @@ struct ServerTranscriber {
         var seams: [Double]
         /// 服务器用的引擎：breeze、qwen、japanese（写进 transcribed_with）
         var engine: String
+        /// 服务器上的工作：逐字稿存好了才删（design §36.3），中途结束 app 的话下次直接再拿结果、不用重传
+        var id: String?
     }
 
     /// 用户按了「改在这台电脑转录」；automatic 是连不上太久自动改的（R93）
@@ -40,6 +42,13 @@ struct ServerTranscriber {
         var errorDescription: String? { message }
     }
 
+    /// 这场会议比拾音云端方案的单场上限长（quota_exceeded 的 maxMeetingMinutes，R136.7）：等也不会变，不占着转录线，
+    /// 工作直接失败；会议页给「改在这台电脑转录」「升级方案…」「重试」（errorKind ServerTranscriber.tooLong）
+    struct TooLong: LocalizedError {
+        var message: String
+        var errorDescription: String? { message }
+    }
+
     var options: TranscriptionOptions
     var stage: (String) -> Void
     /// 0～1：上传 0～0.1、服务器转录 0.1～0.9（之后的 0.9～1 是本机的说话者识别）
@@ -52,6 +61,8 @@ struct ServerTranscriber {
     var onRemoteId: (String?) -> Void
 
     static let chunkSize = 8 * 1024 * 1024
+    /// 服务器上的工作不见了（过期、被取消、不认得的状态）最多重建几次（design §36.3）：超过算失败，不会一直重传
+    static let maxRecreations = 2
     /// 服务器给的时间的上限（design §36.2）：一天的录音再多一成（24 × 3600 × 1.1 秒）。超过的段落、接缝不收（太大的值换成 Int 会当掉）
     nonisolated static let maxSeconds: Double = 95_040
     private var server: EnterpriseServer { .shared }
@@ -100,6 +111,17 @@ struct ServerTranscriber {
         var id = remoteId
         var waited = 0
         var rejectedUploads = 0
+        var recreations = 0
+        /// 服务器上的工作不见了：重新建一个、从头上传；一直不见就算失败（只去拿的改在这台电脑转）
+        func lost() throws {
+            id = nil
+            onRemoteId(nil)
+            recreations += 1
+            guard recreations > Self.maxRecreations else { return }
+            log.error("enterprise job lost \(recreations) times, giving up")
+            if options.collectOnly { throw SwitchToLocal() }
+            throw Failed(message: EnterpriseServer.named(String(localized: "企业服务器一直没有留住这场的转录工作"), cloud: String(localized: "拾音云端一直没有留住这场的转录工作")))
+        }
         /// 从什么时候开始连续连不上（R93）：跟服务器说上话就清掉
         var unreachableSince: Date?
         onServer(ServerNote(text: ""))
@@ -107,6 +129,8 @@ struct ServerTranscriber {
         while true {
             guard shouldContinue() else { await delete(id); return nil }
             if switchToLocal() { await delete(id); onRemoteId(nil); throw SwitchToLocal() }
+            // 退出登录了（R49.5）：转录改回这台电脑，不是停着等重新登录（登录失效的才等）
+            if server.isSignedOut { onRemoteId(nil); throw SwitchToLocal() }
             do {
                 if id == nil {
                     // 只去拿（R50.9）：服务器上那份不见了（过期、被取消）就改在这台电脑转，不再上传到不提供转录的服务器
@@ -125,13 +149,13 @@ struct ServerTranscriber {
                         if rejectedUploads > 2 { throw Failed(message: EnterpriseServer.named(String(localized: "录音一直没办法完整传到企业服务器"), cloud: String(localized: "录音一直没办法完整传到拾音云端"))) }
                     }
                 case "queued", "running":
+                    recreations = 0
                     report(state)
                     try await Task.sleep(for: .seconds(state.status == "running" ? 2 : 5))
                 case "done":
                     progress(0.9)
-                    let remote = try await result(id!)
-                    await delete(id)
-                    onRemoteId(nil)
+                    var remote = try await result(id!)
+                    remote.id = id
                     return remote
                 case "failed":
                     await delete(id)
@@ -140,15 +164,19 @@ struct ServerTranscriber {
                     if options.collectOnly { throw SwitchToLocal() }
                     throw Failed(message: state.errorMessage ?? EnterpriseServer.named(String(localized: "企业服务器转录失败"), cloud: String(localized: "拾音云端转录失败")))
                 default:
-                    // 取消、过期（服务器清掉了）：重新建一个工作，从头上传
-                    id = nil
-                    onRemoteId(nil)
+                    // 取消、过期（服务器清掉了）、不认得的状态
+                    try lost()
                 }
             } catch let failure as EnterpriseServer.Failure where failure.isTemporary || failure.isSetupProblem || failure.isQuota {
                 if case .server(let kind, _) = failure, kind == "not_found" {
-                    id = nil
-                    onRemoteId(nil)
+                    try lost()
                     continue
+                }
+                // 比方案的单场上限长：不停着等（后面的会议照常转），用户决定改在这台电脑转或升级方案后重试
+                if case .quotaExceeded(let quota) = failure, quota.limit == "maxMeetingMinutes" {
+                    await delete(id)
+                    onRemoteId(nil)
+                    throw TooLong(message: failure.errorDescription ?? "")
                 }
                 // 连不上（网络、服务器出错）连续太久：自动改在这台电脑转录（R93）；服务器忙、登录失效照旧等
                 var limit: TimeInterval?
@@ -170,8 +198,7 @@ struct ServerTranscriber {
                 try await waitForServer(failure, attempt: waited, atMost: limit)
             } catch let failure as EnterpriseServer.Failure {
                 if case .server(let kind, _) = failure, kind == "not_found" {
-                    id = nil
-                    onRemoteId(nil)
+                    try lost()
                     continue
                 }
                 await delete(id)
@@ -207,7 +234,7 @@ struct ServerTranscriber {
         for _ in 0..<seconds {
             try await Task.sleep(for: .seconds(1))
             guard shouldContinue() else { return }
-            if switchToLocal() { return }
+            if switchToLocal() || server.isSignedOut { return }
             // 重新登录了就马上再试
             if setup && server.isSignedIn { return }
         }
@@ -352,8 +379,11 @@ struct ServerTranscriber {
                       engine: json["transcribedWith"] as? String ?? json["engine"] as? String ?? "breeze")
     }
 
-    private func delete(_ id: String?) async {
+    private func delete(_ id: String?) async { await Self.remove(id) }
+
+    /// 删掉服务器上的工作（录音、结果）；送不出去不管，服务器过期会自己清
+    static func remove(_ id: String?) async {
         guard let id else { return }
-        _ = try? await server.call("DELETE", "api/v1/transcriptions/\(id)", timeout: 15)
+        _ = try? await EnterpriseServer.shared.call("DELETE", "api/v1/transcriptions/\(id)", timeout: 15)
     }
 }

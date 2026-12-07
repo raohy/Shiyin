@@ -214,24 +214,38 @@ struct OpenFolderShape: Shape {
     }
 }
 
-/// 文件夹在原地展开的最近 5 场；超过时最后一列「显示全部 N 场」（下面的列表只看这个文件夹）；
-/// 没有会议时一列「没有会议」
+/// 文件夹在原地展开的最近 5 场；这个文件夹连子文件夹的场数比列出来的多时，最后一列「显示全部 N 场」
+/// （下面的列表只看这个文件夹，含子文件夹，R153.3）；没有会议时一列「没有会议」
 struct SidebarPeek: View {
+    @Environment(AppModel.self) private var model
     let rows: [MeetingRow]
+    /// 共用資料夾（R151.3）：最上面一行「還有 N 場是同事放的・在網頁上看」
+    var sharedFolder: Int64? = nil
+    /// 文件夹的层（第一层 0，R153.3）：跟文件夹的名称对齐
+    var indent = 0
+    /// 有子文件夹：这一层没有会议时不写「没有会议」（子文件夹已经列在上面）
+    var hasSubfolders = false
+    /// 这个文件夹连子文件夹的场数（`folderTotal`）；nil 是只算这一层
+    var total: Int? = nil
     let showAll: () -> Void
 
     var body: some View {
-        if rows.isEmpty {
-            SidebarPeekLine { Text("没有会议").foregroundStyle(.secondary) }
+        let others = sharedFolder.flatMap { model.folderRecord($0)?.sharedOthers } ?? 0
+        if let sharedFolder, others > 0 {
+            SidebarPeekLine(indent: indent) { SharedOthersLine(folderId: sharedFolder) }
+                .selectionDisabled()
+        } else if rows.isEmpty && !hasSubfolders {
+            SidebarPeekLine(indent: indent) { Text("没有会议").foregroundStyle(.secondary) }
                 .selectionDisabled()
         }
         // id 用字符串：ForEach 会把 id 当成列的 tag，用会议 id 的话 List 会把这几列当成选中（跟下面的列表一起亮成一整条）
         ForEach(rows.prefix(5).map { (key: "peek:\($0.id)", row: $0) }, id: \.key) { item in
-            SidebarPeekRow(row: item.row)
+            SidebarPeekRow(row: item.row, indent: indent)
         }
-        if rows.count > 5 {
-            SidebarPeekLine {
-                Text("显示全部 \(rows.count) 场").foregroundStyle(.secondary)
+        let all = total ?? rows.count
+        if all > min(rows.count, 5) {
+            SidebarPeekLine(indent: indent) {
+                Text("显示全部 \(all) 场").foregroundStyle(.secondary)
                     .accessibilityAddTraits(.isButton)
                     .accessibilityAction(.default, showAll)
             }
@@ -248,14 +262,24 @@ struct SidebarPeek: View {
 private struct SidebarPeekRow: View {
     @Environment(AppModel.self) private var model
     let row: MeetingRow
+    var indent = 0
 
     var body: some View {
         let selected = model.sidebarMode == .meetings && !model.showTrash && model.selection == row.id
         let open = { model.openFromSidebar(row.id) }
-        SidebarPeekLine {
-            Text(row.meeting.displayTitle).lineLimit(1)
-                .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
-                .accessibilityAction(.default, open)
+        // 录音中、排队、转录、整理、失败也写在这里（GitHub #38）：放进文件夹的会议在下面的清单看不到时，只剩这一列。
+        // 平常（完成、待确认）照旧只有标题，展开的几列才安静
+        let status = model.status(row)
+        SidebarPeekLine(recording: status == .recording, indent: indent) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(row.meeting.displayTitle).lineLimit(1)
+                if let note = Self.note(status) {
+                    Text(note.text).font(.caption).foregroundStyle(note.color).lineLimit(1)
+                }
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+            .accessibilityAction(.default, open)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
@@ -268,14 +292,36 @@ private struct SidebarPeekRow: View {
         .help("\(row.meeting.meetingDate)・\(row.meeting.displayTitle)")
         .selectionDisabled()
     }
+
+    /// 要写出来的状态（颜色同会议清单的列）；完成、待确认、取消不写
+    private static func note(_ status: MeetingStatus) -> (text: String, color: Color)? {
+        switch status {
+        case .recording, .failed: return (status.label, .red)
+        case .queued, .transcribing, .summarizing: return (status.label, .signal)
+        case .prepared: return (status.label, .secondary)
+        case .cancelled, .review, .done: return nil
+        }
+    }
 }
 
-/// 缩进到跟文件夹名称对齐：看不见的文件夹图标
+/// 缩进到跟文件夹名称对齐：看不见的文件夹图标；录音中的那一场在图标的位置放红点（同工具列的录音时间）
 private struct SidebarPeekLine<Content: View>: View {
+    var recording = false
+    /// 文件夹的层（R153.3）：一层一格
+    var indent = 0
     @ViewBuilder var content: Content
 
     var body: some View {
-        Label { content } icon: { Image(systemName: "folder").hidden() }
-            .labelStyle(SidebarLabelStyle())
+        Label { content } icon: {
+            Image(systemName: "folder").hidden()
+                .overlay { if recording { Circle().fill(.red).frame(width: 7, height: 7) } }
+        }
+        .labelStyle(SidebarLabelStyle())
+        .padding(.leading, CGFloat(indent) * SidebarPeekIndent.step)
     }
+}
+
+/// 子文件夹一层缩进一格（R153.3、design §128.3：16 pt，跟展开的会议缩进一样）
+enum SidebarPeekIndent {
+    static let step: CGFloat = 16
 }

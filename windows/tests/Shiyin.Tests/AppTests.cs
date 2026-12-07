@@ -64,14 +64,14 @@ public sealed class AppTests : IDisposable
         writer.Write([Enumerable.Range(0, count).Select(i => 0.1f * MathF.Sin(i * 0.05f)).ToArray()], count);
     }
 
-    AppController Controller(AppSettings settings, out Recorder recorder)
+    AppController Controller(AppSettings settings, out Recorder recorder, ActivityLog? activity = null)
     {
-        var catalog = Enum.GetValues<ModelStore.Model>().ToDictionary(m => m, m => new ModelStore.ModelInfo(m.ToString(), [new($"{m}.bin", "http://unused", 1, "")]));
+        var catalog = Enum.GetValues<ModelStore.Model>().ToDictionary(m => m, m => new ModelStore.ModelInfo(m.ToString(), [new($"{m}.bin", NowhereUrl, 1, "")]));
         foreach (var m in catalog.Keys) File.WriteAllText(Path.Combine(paths.Models, $"{m}.bin"), "x");
         var models = new ModelStore(paths.Models, http, catalog);
         var runner = new JobRunner(db, settings, paths, models, Llm(), new WavDecoder(), new NoEngines(), new NoCompressor(), NoPower.Instance);
         recorder = new Recorder(settings, paths, NoPower.Instance, new Recorder.Hooks((_, _) => [], _ => null, null, _ => null));
-        return new AppController(db, settings, paths, models, runner, recorder, new WavDecoder(), null, "3.6.0");
+        return new AppController(db, settings, paths, models, runner, recorder, new WavDecoder(), null, "3.6.0") { Activity = activity };
     }
 
     sealed class NoEngines : ISpeechEngines
@@ -172,7 +172,8 @@ public sealed class AppTests : IDisposable
     public async Task RecordingIsSavedAndQueued()
     {
         var settings = AppSettings.InMemory(new Dictionary<string, string> { ["liveTranscription"] = "NO", ["autoDetectLanguage"] = "NO" });
-        var controller = Controller(settings, out var recorder);
+        var activity = new ActivityLog(Path.Combine(home.Path, "activity.json"));
+        var controller = Controller(settings, out var recorder, activity);
         var source = Path.Combine(home.Path, "src.wav");
         WriteWav(source, 3);
         var revealed = new List<long>();
@@ -181,7 +182,7 @@ public sealed class AppTests : IDisposable
         var id = controller.StartSimulatedRecording(source, 10, false, project)!.Value;
         Assert.Equal("recording", db.Meeting(id)!.Source);
         Assert.Equal(project, db.Meeting(id)!.FolderId);
-        for (var i = 0; i < 200 && recorder.Elapsed < 2.9; i++) await Task.Delay(20);
+        await Eventually(() => recorder.Elapsed >= 2.9, 10);
         recorder.Stop();
         var meeting = db.Meeting(id)!;
         Assert.Equal($"{id}.wav", meeting.AudioFile);
@@ -189,18 +190,30 @@ public sealed class AppTests : IDisposable
         Assert.Equal(JobKind.Transcribe, db.LatestJob(id)!.Kind);
         Assert.Empty(Directory.GetFiles(paths.Recording));
         Assert.Equal(id, revealed[^1]);
+        // 動態（R146.2、M§123.1）：錄音完成；按停止的沒有原因
+        var recorded = Assert.Single(activity.Items);
+        Assert.Equal((ActivityLog.Kind.Recorded, id, meeting.DisplayTitle, (string?)null), (recorded.Kind, recorded.MeetingId!.Value, recorded.Title!, recorded.Detail));
 
-        // 太短（不到 0.5 秒）的錄音：會議刪掉
+        // 太短（不到 0.5 秒）的錄音：會議刪掉，動態不寫
         var shortSource = Path.Combine(home.Path, "short.wav");
         WriteWav(shortSource, 0.2);
         var shortId = controller.StartSimulatedRecording(shortSource, 10, false, null)!.Value;
         await Task.Delay(300);
         recorder.Stop();
         Assert.Null(db.Meeting(shortId));
+        Assert.Single(activity.Items);
+
+        // 會議結束的倒數停的（R95）：動態寫原因，用過就清掉
+        var endedId = controller.StartSimulatedRecording(source, 10, false, null)!.Value;
+        await Eventually(() => recorder.Elapsed >= 2.9, 10);
+        controller.MeetingEndStopped = endedId;
+        recorder.Stop();
+        Assert.Equal((endedId, "meetingEnd"), (activity.Items[0].MeetingId!.Value, activity.Items[0].Detail!));
+        Assert.Null(controller.MeetingEndStopped);
     }
 
     [Fact]
-    public void ControllerAddsInOrderAndMarksChangedNotes()
+    public async Task ControllerAddsInOrderAndMarksChangedNotes()
     {
         // 會議的參考文件（design-windows §11.8、M§39.4）
         var samples = Path.Combine(Golden.Root, "documents");
@@ -209,8 +222,7 @@ public sealed class AppTests : IDisposable
         var controller = Controller(AppSettings.InMemory(), out _);
         var errors = new List<string>();
         controller.Error += errors.Add;
-        controller.AddDocuments([Path.Combine(samples, "簡報.pptx"), Path.Combine(samples, "簡報.key"), Path.Combine(samples, "議程.md")], id)
-            .GetAwaiter().GetResult();
+        await controller.AddDocuments([Path.Combine(samples, "簡報.pptx"), Path.Combine(samples, "簡報.key"), Path.Combine(samples, "議程.md")], id);
         Assert.Equal(["簡報.pptx", "議程.md"], db.Documents(id).Select(d => d.Name));
         Assert.Contains("Keynote", Assert.Single(errors));
         Assert.Contains(id, controller.DocumentsChanged);
@@ -673,6 +685,52 @@ public sealed class AppTests : IDisposable
     }
 
     /// <summary>
+    /// 前一批還在依回答修正時又送出（M§31.2、GitHub #41）：不擋，排成第二個修正工作（原本擋下來只跳提示，回答沒送出），
+    /// 兩批的題目都先不列；修正期間略過的題目從紀錄拿掉，修正存結果時也不會跑回來
+    /// </summary>
+    [Fact]
+    public void AnswersWhileRevisingQueueAnotherRevision()
+    {
+        var settings = AppSettings.InMemory(new Dictionary<string, string> { ["llmProvider"] = "anthropic" });
+        settings.HasKey = _ => true;
+        var controller = Controller(settings, out _);
+        var notices = new List<string>();
+        controller.Notice += notices.Add;
+        var id = db.InsertMeeting(new Meeting { SourceFilename = "a" }, null).Id!.Value;
+        db.SaveTranscript(id, [new Segment { MeetingId = id, Seq = 0, Start = 0, End = 30, Text = "一", Speaker = 1 }], 30, 1);
+        db.SaveNotes(id, new MeetingNotes
+        {
+            Title = "週會", Summary = [new("決定省錢", "00:01")],
+            ReviewItems = [new("00:01", "省多少？"), new("00:20", "誰定預算？"), new("00:25", "哪一週？")],
+        }, "anthropic", "整理", NotesSource.Generated);
+        var start = db.Meeting(id)!.DecodedNotes!;
+
+        Assert.True(controller.SubmitReview(id, new Dictionary<int, string> { [0] = "一成" }, new HashSet<int>()));
+        var first = db.ClaimNext(JobLane.Llm)!;
+        Assert.Empty(notices);
+        Assert.True(controller.SubmitReview(id, new Dictionary<int, string> { [1] = "老闆" }, new HashSet<int>()));
+        Assert.Equal(["前面的回答還在修正，這次的回答排在後面接著改"], notices);
+        var detail = MeetingDetail.Load(db, id)!;
+        Assert.True(detail.IsRevising);
+        Assert.Equal([0, 1], detail.RevisingReviewItems.Order());
+        Assert.Equal(1, detail.ReviewCount);
+
+        // 修正期間略過第三題：馬上從紀錄拿掉；第一批的結果（照開始時的紀錄，還有第三題）存的時候也拿掉
+        Assert.True(controller.SubmitReview(id, new Dictionary<int, string>(), new HashSet<int> { 2 }));
+        var current = db.Meeting(id)!.DecodedNotes!;
+        Assert.Equal(["省多少？", "誰定預算？"], current.ReviewItems.Select(r => r.Question));
+        var revised = new MeetingNotes { Title = "週會", ReviewItems = [new("00:20", "誰定預算？"), new("00:25", "哪 一週？"), new("00:28", "新的題目？")] };
+        Assert.Equal(["誰定預算？", "新的題目？"], revised.WithoutReviewItemsResolvedBetween(start, current).ReviewItems.Select(r => r.Question));
+        Assert.Same(revised, revised.WithoutReviewItemsResolvedBetween(start, start));
+
+        // 第一批做完，第二批接著跑
+        db.Finish(first.Id!.Value, JobStatus.Done, null);
+        var second = db.ClaimNext(JobLane.Llm)!;
+        Assert.Equal(JobKind.Revise, second.Kind);
+        Assert.Equal(["誰定預算？"], JobRunner.Decode<RevisePayload>(second.Payload)!.Answers.Select(a => a.Question));
+    }
+
+    /// <summary>
     /// 「人物」的每一張（R92.2、M§66）：有重點的人才有；名字不分大小寫、去頭尾空白對說話者；說了幾秒、百分比只算正式逐字稿、
     /// 對不到說話者時沒有；負責人跟名字一樣或包含名字（不分大小寫）的待辦和原本的位置
     /// </summary>
@@ -955,6 +1013,45 @@ public sealed class AppTests : IDisposable
         Assert.Equal(1, slow.Downloads);
     }
 
+    /// <summary>檢查、下載都失敗的平台（更新的統計用）；取消時丟 OperationCanceledException</summary>
+    sealed class BrokenUpdates : IUpdatePlatform
+    {
+        public string CurrentVersion => "3.6.0";
+        public string Arch => "x64";
+        public Task<(string Version, string? Notes)?> Check(CancellationToken cancel) => throw new HttpRequestException("offline");
+        public Task<IReadOnlyDictionary<string, string>> Download(string v, Action<int> progress, CancellationToken cancel)
+        {
+            cancel.ThrowIfCancellationRequested();
+            throw new IOException("disk full");
+        }
+        public Task<(byte[] Manifest, string Signature)> FetchManifest(string v, CancellationToken cancel) => throw new NotSupportedException();
+        public void DeleteDownloads(string v) { }
+        public void ApplyAndRestart(string v) { }
+    }
+
+    /// <summary>更新的匿名統計（R149、M§125.2）：檢查失敗、開始下載、更新失敗各記一次；取消的不算失敗；錄音中被擋下算失敗</summary>
+    [Fact]
+    public async Task UpdaterReportsUsageEvents()
+    {
+        var events = new List<string>();
+        var busy = false;
+        var updater = new Updater(new BrokenUpdates(), UpdateSignature.Generate().Public, AppSettings.InMemory(), () => busy, events.Add);
+        await updater.Check(userInitiated: false);
+        Assert.Equal(["checkFailed"], events);
+        events.Clear();
+        Assert.Equal("disk full", await updater.Install("3.6.1"));
+        Assert.Equal(["started", "failed"], events);
+        events.Clear();
+        using var cancel = new CancellationTokenSource();
+        cancel.Cancel();
+        Assert.Equal("已取消更新，舊版沒有改動", await updater.Install("3.6.1", cancel.Token));
+        Assert.Equal(["started"], events);
+        events.Clear();
+        busy = true;
+        Assert.Contains("進行中", await updater.Install("3.6.1"));
+        Assert.Equal(["started", "failed"], events);
+    }
+
     // MARK: 提問、回報問題
 
     [Fact]
@@ -1001,6 +1098,58 @@ public sealed class AppTests : IDisposable
         Assert.NotNull(new AskService(db, AppSettings.InMemory(new Dictionary<string, string> { ["llmProvider"] = "none" }), Llm()).UnavailableReason);
     }
 
+    /// <summary>
+    /// 錄音中提問（R154、M§129.2）：送出時的即時逐字稿、存好的我的筆記、標記重點送到整理工具，system 是錄音中的版本；存成 scope live；
+    /// 錄完之後在提問分頁追問，之前的問答包含錄音中問的
+    /// </summary>
+    [Fact]
+    public async Task AskLiveUsesTheLiveTranscriptAndSavesLiveScope()
+    {
+        var bodies = new List<JsonNode>();
+        server.Handle = async c =>
+        {
+            using var reader = new StreamReader(c.Request.InputStream);
+            var body = JsonNode.Parse(await reader.ReadToEndAsync())!;
+            lock (bodies) bodies.Add(body);
+            var input = JsonNode.Parse("""{"answer":"決定下週上線","found":true,"points":[{"text":"下週上線","sources":[1]}],"citations":[{"time":"00:03","quote":"下週上線"},{"time":"不是時間","quote":"x"}]}""");
+            var bytes = Encoding.UTF8.GetBytes(new JsonObject { ["content"] = new JsonArray(new JsonObject { ["type"] = "tool_use", ["name"] = "save_answer", ["input"] = input }) }.ToJsonString());
+            await c.Response.OutputStream.WriteAsync(bytes);
+            c.Response.Close();
+        };
+        var settings = AppSettings.InMemory(new Dictionary<string, string> { ["llmProvider"] = "anthropic" });
+        var id = db.InsertMeeting(new Meeting { SourceFilename = "錄音 2026-12-05 14:00", MeetingDate = "2026-12-05", Source = "recording",
+                                                UserNotes = "[00:02] 預算再確認" }, null).Id!.Value;
+        db.AddBookmark(id, 4);
+        var ask = new AskService(db, settings, Llm());
+        // 還在變的那一句不在 LiveLines 裡（Recorder 的 VolatileText），這裡只給定稿的句子；空的不送
+        var record = await ask.AskLive(id, "  剛剛決定什麼？ ", [new Recorder.LiveLine(1, 2, "我們先看預算"), new Recorder.LiveLine(2.5, 3, " "),
+            new Recorder.LiveLine(3, 5, "決定下週上線")], default);
+        Assert.Equal(("剛剛決定什麼？", "live"), (record.Question, record.Scope));
+        // 出處同單場的規則檢查：時間格式不對的拿掉
+        var answer = AskPrompt.Answer.Decode(record.Answer)!;
+        Assert.Equal(["00:03"], answer.Citations.Select(c => c.Time));
+        Assert.True(db.Questions(id).Single().IsLive);
+        static List<string> Strings(JsonNode? node) => node switch
+        {
+            JsonValue v when v.TryGetValue<string>(out var text) => [text],
+            JsonObject o => [.. o.SelectMany(p => Strings(p.Value))],
+            JsonArray a => [.. a.SelectMany(Strings)],
+            _ => [],
+        };
+        var sent = string.Join("\n", Strings(bodies.Single()));
+        Assert.Contains(AskPrompt.LiveSystem(MeetingLanguage.Zh), sent);
+        Assert.Contains("即時逐字稿（[時間] 內容；會議進行中，還沒分說話者）：\n[00:01] 我們先看預算\n[00:03] 決定下週上線\n", sent);
+        Assert.Contains("使用者筆記（[時間] 是做筆記時的錄音時間）：\n[00:02] 預算再確認", sent);
+        Assert.Contains("重點標記：00:04", sent);
+        Assert.DoesNotContain("會議紀錄（JSON）", sent);
+        // 錄完之後在提問分頁追問：照原本的規則（最近 3 組），包含錄音中問的
+        await ask.AskMeeting(id, "誰負責？", default);
+        var followUp = string.Join("\n", Strings(bodies[1]));
+        Assert.Contains("之前的問答（追問時參考）：\nQ：剛剛決定什麼？\nA：決定下週上線\n- 下週上線", followUp);
+        Assert.Contains(AskPrompt.MeetingSystem(MeetingLanguage.Zh), followUp);
+        Assert.Equal([true, false], db.Questions(id).Select(q => q.IsLive));
+    }
+
     [Fact]
     public void PrioritizeTranscriptionMovesQueuedMeetingsAhead()
     {
@@ -1036,6 +1185,19 @@ public sealed class AppTests : IDisposable
         Assert.Equal([a, b, c, d, e], controller.TranscribeQueue());
         Assert.Equal(a, db.ClaimNext(JobLane.Transcribe)!.MeetingId);
         Assert.Equal(b, db.ClaimNext(JobLane.Transcribe)!.MeetingId);
+    }
+
+    /// <summary>依回答修正進行中又送回答（M§31.2）：只有 revise 時可以接著排；還有別種工作（整理、壓縮…）時要擋（同 Mac）</summary>
+    [Fact]
+    public void ActiveJobsExceptRevise()
+    {
+        var id = db.InsertMeeting(new Meeting { Title = "週會" }, null).Id!.Value;
+        Assert.False(db.HasActiveJobs(id));
+        db.Enqueue(id, JobKind.Revise);
+        Assert.True(db.HasActiveJobs(id));
+        Assert.False(db.HasActiveJobs(id, except: JobKind.Revise));
+        db.Enqueue(id, JobKind.Summarize);
+        Assert.True(db.HasActiveJobs(id, except: JobKind.Revise));
     }
 
     [Fact]

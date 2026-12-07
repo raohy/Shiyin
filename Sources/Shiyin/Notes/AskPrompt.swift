@@ -305,6 +305,114 @@ enum AskPrompt {
         todayLine(today, l) + "\n" + l.prompt(zh: "问题：", en: "Question: ", ja: "質問：") + question
     }
 
+    // MARK: 录音中提问（design §129、R154）
+
+    /// 录音中提问：单场的版本，开头和规则 1 改成「到目前为止」，加一条说明实时逐字稿（规则 7）；参考文件、画面的规则照单场接在后面
+    static func liveSystem(_ l: MeetingLanguage, documents: Bool = false, screens: Bool = false) -> String {
+        var text = liveSystemBase(l)
+        if documents { text += "\n" + DocumentPrompt.askRule(l, number: ScreenPrompt.nextRuleNumber(after: text)) }
+        if screens { text += "\n" + ScreenPrompt.askRule(l, number: ScreenPrompt.nextRuleNumber(after: text)) }
+        return text
+    }
+
+    private static func liveSystemBase(_ l: MeetingLanguage) -> String {
+        l.prompt(zh: """
+        你是会议助理，这场会议还在进行中。只根据提供的这场会议到目前为止的内容（实时逐字稿和用户的笔记）回答用户的问题。
+
+        规则：
+        1. 只用提供的内容回答，不要推测，也不要补充外部知识。内容里没有提到，就说到目前为止还没提到，found 填 false。
+        2. answer 是结论：用一两句话直接回答问题，不要列点。
+        3. points 是支持结论的重点：每点一句（40 字以内），最多 6 点；sources 填这一点依据的 citations 序号（第一个是 1）。答案很简单、一句就说完时，points 可以是空的。
+        4. 每个重点都要有依据，放在 citations：time 照逐字稿的 [mm:ss] 或 [h:mm:ss] 写，quote 是那一段的原文（节录，60 字以内）。
+        5. 问题提到时间（上周、昨天、这个月…）时，照提供的今天日期算，回答里写出实际的日期。
+        6. 用提问的语言回答；中文回答一律用简体中文（大陆用语），citations 的 quote 保留原文。
+        7. 逐字稿是会议进行中的实时识别，可能有错字、没有分说话者，会议还没结束：只根据目前为止的内容回答；问到谁说的，就说逐字稿没有分说话者，不要猜。
+        """, en: """
+        You are a meeting assistant, and this meeting is still in progress. Answer the user's question using only the content provided from this meeting so far (the live transcript and the user's notes).
+
+        Rules:
+        1. Use only the provided content. Do not guess or add outside knowledge. If the content does not mention it, say it has not come up so far and set "found" to false.
+        2. "answer" is the conclusion: answer the question directly in one or two sentences, without a list.
+        3. "points" are the key points behind the conclusion: one sentence each (at most 25 words), at most 6 points; "sources" lists the numbers of the citations each point is based on (the first citation is 1). If the answer is simple and fits in one sentence, "points" can be empty.
+        4. Back every point with a citation: "time" as written in the transcript ([mm:ss] or [h:mm:ss]), "quote" the original words of that segment (an excerpt, at most 30 words).
+        5. If the question mentions a time (last week, yesterday, this month…), work it out from the date given as today and state the actual dates in the answer.
+        6. Answer in the language of the question.
+        7. The transcript is live speech recognition from a meeting that has not ended: it may contain recognition errors and does not identify speakers. Answer only from what has been said so far; if asked who said something, say the transcript does not identify speakers, and do not guess.
+        """, ja: """
+        あなたは会議アシスタントです。この会議はまだ進行中です。提供されたこの会議のここまでの内容（リアルタイムの文字起こしとユーザーのメモ）だけに基づいて、ユーザーの質問に答えてください。
+
+        ルール：
+        1. 提供された内容だけで答える。推測や外部の知識の補足はしない。内容に出てこない場合は、ここまでではまだ触れられていないと答え、found を false にする。
+        2. answer は結論：質問に一、二文で直接答える。箇条書きにしない。
+        3. points は結論を支える要点：一点一文（40 字以内）、最大 6 点。sources にはその要点の根拠になる citations の番号を入れる（最初が 1）。答えが簡単で一文で済む場合、points は空でもよい。
+        4. 要点ごとに根拠を citations に入れる：time は文字起こしの [mm:ss] または [h:mm:ss] のとおり、quote はその段落の原文（抜粋、60 字以内）。
+        5. 質問に時期（先週、昨日、今月…）が出てきたら、与えられた今日の日付をもとに考え、回答に実際の日付を書く。
+        6. 質問と同じ言語で答える。
+        7. 文字起こしは会議中のリアルタイム認識で、誤字があることがあり、話者は区別されておらず、会議はまだ終わっていない。ここまでの内容だけに基づいて答える。誰が言ったかを聞かれたら、文字起こしでは話者が区別されていないと答え、推測しない。
+        """)
+    }
+
+    /// 实时逐字稿的句子（已经定稿的）：「[时间] 内容」，没有说话者；时间从录音开始算。前后空白去掉、空的句子不送
+    static func liveLines(_ lines: [(start: Double, text: String)]) -> [String] {
+        lines.compactMap { line in
+            let text = line.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            return text.isEmpty ? nil : "[\(TimeFormat.string(line.start))] \(text)"
+        }
+    }
+
+    /// 录音中提问的内容（design §129.2）：没有会议记录；带用户的笔记、标记重点、到目前为止的实时逐字稿
+    static func livePrompt(meeting: Meeting, lines: [String], bookmarks: [Bookmark], history: [(question: String, answer: String)],
+                           question: String, today: String, documents: [DocumentText] = [], screens: [ScreenText] = []) -> String {
+        let l = meeting.meetingLanguage
+        let colon = l.prompt(zh: "：", en: ": ", ja: "：")
+        let separator = l.prompt(zh: "、", en: ", ", ja: "、")
+        var out: [String] = [todayLine(today, l), ""]
+        let title = meeting.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !title.isEmpty { out.append(l.prompt(zh: "会议标题", en: "Meeting title", ja: "会議タイトル") + colon + title) }
+        out.append(l.prompt(zh: "会议日期", en: "Meeting date", ja: "会議の日付") + colon + meeting.meetingDate)
+        let profile = l.profile
+        out.append(l.prompt(zh: "会议语言", en: "Meeting language", ja: "会議の言語") + colon
+                   + l.prompt(zh: profile.uiName.zh, en: profile.uiName.en, ja: profile.name))
+        if !meeting.participantList.isEmpty {
+            out.append(l.prompt(zh: "参加者", en: "Participants", ja: "参加者") + colon + meeting.participantList.joined(separator: separator))
+        }
+        let notes = meeting.userNotes.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !notes.isEmpty {
+            out.append("")
+            out.append(l.prompt(zh: "用户笔记（[时间] 是做笔记时的录音时间）", en: "User notes ([time] is the recording time when the note was taken)",
+                                ja: "ユーザーのメモ（[時刻] はメモを取ったときの録音時刻）") + colon)  // l10n-skip
+            out.append(notes)
+        }
+        if !bookmarks.isEmpty {
+            out.append("")
+            out.append(l.prompt(zh: "重点标记", en: "Bookmarks", ja: "ブックマーク") + colon
+                       + bookmarks.map { TimeFormat.string($0.time) + ($0.label.isEmpty ? "" : " \($0.label)") }.joined(separator: separator))
+        }
+        if !screens.isEmpty {
+            out.append("")
+            out.append(ScreenPrompt.block(screens, language: l))
+        }
+        if !documents.isEmpty {
+            out.append("")
+            out.append(DocumentPrompt.block(documents, language: l))
+        }
+        out.append("")
+        out.append(l.prompt(zh: "实时逐字稿（[时间] 内容；会议进行中，还没分说话者）", en: "Live transcript ([time] text; the meeting is in progress, no speaker labels)",
+                            ja: "リアルタイムの文字起こし（[時刻] 内容。会議中で、話者は区別されていない）") + colon)  // l10n-skip
+        out += lines
+        if !history.isEmpty {
+            out.append("")
+            out.append(l.prompt(zh: "之前的问答（追问时参考）", en: "Earlier questions and answers (for follow-ups)", ja: "これまでの質問と回答（追加の質問の参考）") + colon)
+            for item in history {
+                out.append("Q" + colon + item.question)
+                out.append("A" + colon + item.answer)
+            }
+        }
+        out.append("")
+        out.append(l.prompt(zh: "问题", en: "Question", ja: "質問") + colon + question)
+        return out.joined(separator: "\n")
+    }
+
     // MARK: 送出
 
     @MainActor

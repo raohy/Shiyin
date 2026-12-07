@@ -1,4 +1,5 @@
 import Foundation
+import os
 import GRDB
 
 /// 资料表对应（design §3）。字段名称在数据库是 snake_case。
@@ -67,9 +68,11 @@ struct Meeting: SnakeCaseRecord, Identifiable, Hashable {
         return (sourceFilename as NSString).deletingPathExtension
     }
 
+    /// 解开的会议记录。同一场、同一份 JSON 只解一次（`NotesCache`）：清单每次重读都要每一场的待确认题数，
+    /// 几百场各解一次要几十毫秒，而且都在主线程（design §118.1）
     var decodedNotes: MeetingNotes? {
-        guard let notes, let data = notes.data(using: .utf8) else { return nil }
-        return try? JSONDecoder().decode(MeetingNotes.self, from: data)
+        guard let notes else { return nil }
+        return NotesCache.decode(notes, meetingId: id)
     }
 
     var audioURL: URL { Paths.audioDir.appendingPathComponent(audioFile) }
@@ -291,6 +294,17 @@ struct Folder: SnakeCaseRecord, Identifiable, Hashable {
     var id: Int64?
     var name: String
     var createdAt: String = Clock.now()
+    /// 云端记录的文件夹 id（design §117.2）；共用文件夹的 id 也是它（design §126）
+    var cloudId: String? = nil
+    /// 共用文件夹（migration v28、design §126.2）：0 一般、1 我建立的、2 我加入的
+    var shared: Int = 0
+    /// 同事放的场数（显示用，GET shared 的 meetings.others）
+    var sharedOthers: Int = 0
+    /// 上层（migration v29、design §128）：nil 是第一层
+    var parentId: Int64? = nil
+
+    /// 我加入的共用文件夹（不进自己的文件夹清单、不能改名）
+    var isJoined: Bool { shared == 2 }
 
     mutating func didInsert(_ inserted: InsertionSuccess) { id = inserted.rowID }
 }
@@ -350,5 +364,29 @@ struct MeetingDocument: SnakeCaseRecord, Identifiable, Hashable {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.withoutEscapingSlashes]
         return String(data: (try? encoder.encode(pages)) ?? Data(), encoding: .utf8) ?? "[]"
+    }
+}
+
+/// 会议记录 JSON 解开后的结果，每场会议留最近的一份（design §118.1）。JSON 一个字都没变才用留着的
+enum NotesCache {
+    private struct Entry {
+        var json: String
+        var notes: MeetingNotes?
+    }
+
+    private static let entries = OSAllocatedUnfairLock<[Int64: Entry]>(initialState: [:])
+    /// 留几场：超过就整个清掉重来（用得到的马上又会放回来）
+    private static let limit = 3000
+
+    static func decode(_ json: String, meetingId: Int64?) -> MeetingNotes? {
+        if let meetingId, let cached = entries.withLock({ $0[meetingId] }), cached.json == json { return cached.notes }
+        let notes = json.data(using: .utf8).flatMap { try? JSONDecoder().decode(MeetingNotes.self, from: $0) }
+        if let meetingId {
+            entries.withLock {
+                if $0.count >= limit { $0.removeAll() }
+                $0[meetingId] = Entry(json: json, notes: notes)
+            }
+        }
+        return notes
     }
 }

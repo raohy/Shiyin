@@ -10,6 +10,16 @@ extension EnvironmentValues {
     @Entry var textScale: CGFloat = 1
 }
 
+/// DEBUG 截屏（ImageRenderer）画不出 AppKit 的 view（画成黄底的禁止符号）：拖动把手、右键、菜单的位置这些看不见的 view 截屏时不放
+struct NotInSnapshot<Content: View>: View {
+    @Environment(\.snapshotMode) private var snapshotMode
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        if !snapshotMode { content }
+    }
+}
+
 /// 会议内容的文字大小（design §38.5、R59、D131）：设置存 −1～5，0 是 100%
 enum TextSize {
     static let levels = -1...5
@@ -45,6 +55,12 @@ extension Color {
     static let celadon = Color(nsColor: .dynamic(light: 0x2D6A5D, dark: 0x6DB2A1))
     /// VU 琥珀：低信心、待确认、进行中
     static let signal = Color(nsColor: .dynamic(light: 0xB97F06, dark: 0xE2AD3B))
+}
+
+extension View {
+    /// 填色的主要按钮：一律青瓷绿，不看外面的 tint（design §102.5）。会议页整个是 `.tint(.primary)`，直接用
+    /// `.borderedProminent` 的话窗口在最前面时是黑底、字看不见（GitHub #39）；要别的颜色（停止录音的红）不要用这个
+    func primaryActionStyle() -> some View { buttonStyle(.borderedProminent).tint(.celadon) }
 }
 
 extension Color {

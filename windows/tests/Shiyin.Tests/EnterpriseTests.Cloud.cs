@@ -25,10 +25,16 @@ public sealed partial class EnterpriseTests
         public List<(string Id, string Kind, string Name)> Workspaces = [("12", "personal", "Amy"), ("34", "team", "設計部")];
         /// <summary>每個請求帶的 X-Shiyin-Workspace（「方法 路徑 工作區」，沒帶是 -）</summary>
         public readonly List<string> WorkspaceHeaders = [];
+        /// <summary>整理的請求帶的「種類 會議編號」（X-Shiyin-Purpose、X-Shiyin-Meeting，M§109.7）；沒帶是 -</summary>
+        public readonly List<string> UseHeaders = [];
         /// <summary>建轉錄工作、整理回 403 quota_exceeded</summary>
         public bool QuotaTranscribe;
+        /// <summary>建轉錄工作回 403 quota_exceeded 的 maxMeetingMinutes（比方案的單場上限長）</summary>
+        public bool TooLongTranscribe;
         public bool QuotaSummarize;
         public int AccountRequests;
+        /// <summary>account 的 usage.records（雲端紀錄的空間，R144.10）；null 是伺服器沒給</summary>
+        public JsonObject? AccountRecords;
 
         async Task<bool> HandleCloud(HttpListenerContext c, string method, string path)
         {
@@ -40,6 +46,7 @@ public sealed partial class EnterpriseTests
                 var header = c.Request.Headers["X-Shiyin-Workspace"];
                 var current = Workspaces.FirstOrDefault(w => w.Id == header) is { Id: not null } found ? found : Workspaces[0];
                 var team = current.Kind == "team";
+                var records = AccountRecords?.DeepClone();
                 await Json(c, 200, new JsonObject
                 {
                     ["email"] = "amy@example.com", ["name"] = "Amy",
@@ -51,6 +58,7 @@ public sealed partial class EnterpriseTests
                         ["resetsAt"] = "2026-12-01T00:00:00+08:00",
                         ["transcribeMinutes"] = new JsonObject { ["used"] = 12, ["limit"] = team ? null : 60 },
                         ["summaries"] = new JsonObject { ["used"] = 3, ["limit"] = 10 },
+                        ["records"] = records,
                     },
                     ["links"] = new JsonObject { ["pricing"] = Server.Url + "/pricing", ["account"] = Server.Url + "/account" },
                 });
@@ -59,6 +67,11 @@ public sealed partial class EnterpriseTests
             if (QuotaTranscribe && method == "POST" && path == "/api/v1/transcriptions")
             {
                 await Quota(c, "transcribeMinutes", 60, 60);
+                return true;
+            }
+            if (TooLongTranscribe && method == "POST" && path == "/api/v1/transcriptions")
+            {
+                await Quota(c, "maxMeetingMinutes", 31, 30);
                 return true;
             }
             if (QuotaSummarize && method == "POST" && path == "/api/v1/llm/chat/completions")
@@ -122,6 +135,8 @@ public sealed partial class EnterpriseTests
                         ["workspaces"] = new JsonArray([.. a.Workspaces.Select(w => (JsonNode)new JsonObject { ["id"] = w.Id, ["kind"] = w.Kind, ["name"] = w.Name, ["role"] = w.Role })]),
                         ["resetsAt"] = a.ResetsAt, ["transcribeMinutes"] = Meter(a.TranscribeMinutes), ["summaries"] = Meter(a.Summaries),
                         ["pricing"] = a.PricingUrl, ["accountPage"] = a.AccountUrl,
+                        ["records"] = Meter(a.Records), ["recordsExpiresAt"] = a.RecordsExpiresAt, ["recordsPage"] = a.RecordsUrl,
+                        ["planHasNoRecords"] = a.PlanHasNoRecords,
                     },
                 };
             })]),
@@ -251,8 +266,8 @@ public sealed partial class EnterpriseTests
             Stage = stage => { lock (stages) stages.Add(stage); },
             QuotaRetry = TimeSpan.FromMilliseconds(100), PollQueued = TimeSpan.FromMilliseconds(10), PollRunning = TimeSpan.FromMilliseconds(10),
         };
-        var task = transcriber.Transcribe(wav, bytes, sha, new TranscriptionOptions { Language = MeetingLanguage.Zh }, null, CancellationToken.None);
-        for (var i = 0; i < 200 && !notes.ToArray().Any(n => n?.Quota == true); i++) await Task.Delay(20);
+        var task = transcriber.Transcribe(wav, bytes, sha, new TranscriptionOptions { Language = MeetingLanguage.Zh }, null, Deadline);
+        await Eventually(() => { lock (notes) return notes.Any(n => n?.Quota == true); }, 10);
         ServerNote waiting;
         lock (notes) waiting = notes.First(n => n?.Quota == true)!;
         Assert.True(waiting.Waiting);
@@ -266,6 +281,61 @@ public sealed partial class EnterpriseTests
         lock (stages) Assert.Contains("拾音雲端轉錄", stages);
     }
 
+    /// <summary>
+    /// 比雲端方案的單場上限長（R136.7、maxMeetingMinutes）：不停著等（不佔著轉錄線，後面的會議照常轉），工作直接失敗、
+    /// 種類是 ServerTranscriber.tooLong（同 Mac，會議頁給「改在這台電腦轉錄」「升級方案…」），不登出
+    /// </summary>
+    [Fact]
+    public async Task MeetingLongerThanThePlanFailsWithoutWaiting()
+    {
+        var server = await CloudSignedIn();
+        fake.TooLongTranscribe = true;
+        var (wav, bytes, sha) = Wav(4);
+        var notes = new List<ServerNote?>();
+        var transcriber = new ServerTranscriber(server)
+        {
+            OnServer = note => { lock (notes) notes.Add(note); },
+            QuotaRetry = TimeSpan.FromSeconds(30), PollQueued = TimeSpan.FromMilliseconds(10), PollRunning = TimeSpan.FromMilliseconds(10),
+        };
+        var started = DateTime.UtcNow;
+        var failure = await Assert.ThrowsAsync<ServerTranscriber.TooLongException>(() =>
+            transcriber.Transcribe(wav, bytes, sha, new TranscriptionOptions { Language = MeetingLanguage.Zh }, null, Deadline));
+        Assert.True(DateTime.UtcNow - started < TimeSpan.FromSeconds(10), "沒有等額度");
+        Assert.Equal("ServerTranscriber.tooLong", failure.LogSummary());
+        Assert.Equal("這場會議比方案的單場上限（30 分鐘）長。可以升級方案，或改在這台電腦轉錄。", failure.Message);
+        lock (notes) Assert.DoesNotContain(notes, n => n?.Waiting == true);
+        Assert.True(server.IsSignedIn);
+    }
+
+    /// <summary>整理的請求帶這是哪一場會議的哪一種工作（R136.11、M§109.7）：雲端一場會議只算一次；範圍外的請求不帶、巢狀的出來後回到外面的</summary>
+    [Fact]
+    public async Task LlmRequestsCarryMeetingAndPurpose()
+    {
+        var server = await CloudSignedIn();
+        var llm = new LLMClient(new MemoryKeys(), new NoTools(), new ProcessRunner(), http) { Enterprise = server };
+        var format = new OutputFormat("""{"type":"object","properties":{"answer":{"type":"string"}},"required":["answer"]}""", "answer", "answer");
+        Task Ask() => llm.GenerateJson(LLMProvider.Enterprise, "", "s", "p", format, Deadline);
+        await Ask();
+        using (LLMUse.Begin(7, "summarize"))
+        {
+            await Ask();
+            using (LLMUse.Begin(null, "test")) await Ask();
+            await Ask();
+        }
+        await Ask();
+        Assert.Equal(["- -", "summarize 7", "test -", "summarize 7", "- -"], fake.UseHeaders);
+        // 同時進行的兩個工作各帶各的
+        fake.UseHeaders.Clear();
+        async Task Job(long id, string purpose)
+        {
+            using var use = LLMUse.Begin(id, purpose);
+            await Task.Yield();
+            await Ask();
+        }
+        await Task.WhenAll(Job(1, "correct"), Job(2, "names"));
+        Assert.Equal(["correct 1", "names 2"], fake.UseHeaders.Order());
+    }
+
     /// <summary>雲端的整理次數用完（R136.7）：整理失敗、不是設定問題、不登出；整理的請求也帶工作區</summary>
     [Fact]
     public async Task SummarizerQuotaIsNotASetupProblem()
@@ -274,10 +344,10 @@ public sealed partial class EnterpriseTests
         await server.SelectWorkspace("34");
         var llm = new LLMClient(new MemoryKeys(), new NoTools(), new ProcessRunner(), http) { Enterprise = server };
         var format = new OutputFormat("""{"type":"object","properties":{"answer":{"type":"string"}},"required":["answer"]}""", "answer", "answer");
-        Assert.Contains("好", await llm.GenerateJson(LLMProvider.Enterprise, "", "s", "p", format, CancellationToken.None));
+        Assert.Contains("好", await llm.GenerateJson(LLMProvider.Enterprise, "", "s", "p", format, Deadline));
         Assert.Contains("POST /api/v1/llm/chat/completions 34", fake.WorkspaceHeaders);
         fake.QuotaSummarize = true;
-        var e = await Assert.ThrowsAsync<LLMException>(() => llm.GenerateJson(LLMProvider.Enterprise, "", "s", "p", format, CancellationToken.None));
+        var e = await Assert.ThrowsAsync<LLMException>(() => llm.GenerateJson(LLMProvider.Enterprise, "", "s", "p", format, Deadline));
         Assert.Equal((LLMErrorKind.Quota, "LLMError.quota", false), (e.Kind, e.LogSummary, e.IsSetupProblem));
         Assert.StartsWith("這個月的雲端整理用完了（10／10 次，", e.Message);
         Assert.Equal("limited", UsageStats.SummarizeFailureKind(e));
@@ -286,7 +356,7 @@ public sealed partial class EnterpriseTests
         fake.QuotaSummarize = false;
         fake.Workspaces.RemoveAt(1);
         fake.WorkspaceHeaders.Clear();
-        Assert.Contains("好", await llm.GenerateJson(LLMProvider.Enterprise, "", "s", "p", format, CancellationToken.None));
+        Assert.Contains("好", await llm.GenerateJson(LLMProvider.Enterprise, "", "s", "p", format, Deadline));
         Assert.Equal(["POST /api/v1/llm/chat/completions 34", "POST /api/v1/llm/chat/completions -"], fake.WorkspaceHeaders);
         Assert.True(server.IsSignedIn);
     }
@@ -314,6 +384,60 @@ public sealed partial class EnterpriseTests
         ServerUse.SetSummarizer(fresh, true);
         ServerUse.SetSummarizer(fresh, false);
         Assert.Equal(("breeze", (LLMProvider?)null), (fresh.TranscriptionEngine, fresh.ChosenProvider));
+    }
+
+    /// <summary>
+    /// 會議頁的「用拾音雲端整理」（R148.3、R148.4、M§125.1）：登入拾音雲端（而且雲端提供整理）才把整理工具改成雲端、排這場的整理（只排一個）；
+    /// 沒登入、登入公司、雲端不提供整理時什麼都不改
+    /// </summary>
+    [Fact]
+    public async Task UseCloudSummarizerOnlyForTheCloud()
+    {
+        EnterpriseServer? current = null;
+        settings.EnterpriseSignedIn = () => current?.IsSignedIn == true;
+        settings.EnterpriseHasModels = () => current?.Account?.Llm == true;
+        (bool Used, List<Job> Jobs) Offer(EnterpriseServer server, string name)
+        {
+            current = server;
+            var (controller, db, _, _) = Device(server, name);
+            settings.Remove(AppSettings.ProviderKey);   // 沒選過整理工具（R35.2）
+            Assert.True(settings.NeedsProviderSetup);
+            var id = db.InsertMeeting(new Meeting { Title = "週會" }, null).Id!.Value;
+            db.SaveTranscript(id, [new Segment { MeetingId = id, Start = 0, End = 2, Text = "大家好", Kind = "final" }], 2, 1);
+            db.InsertMeeting(new Meeting { Title = "沒整理的另一場" }, null);
+            return (controller.UseCloudSummarizer(id), db.ActiveJobs());
+        }
+        // 沒登入
+        var none = Offer(CloudServer(), "none");
+        Assert.False(none.Used);
+        Assert.Empty(none.Jobs);
+        Assert.Null(settings.ChosenProvider);
+        // 登入公司
+        var company = Server();
+        await company.DebugDevSignIn(fake.Server.Url, "amy@example.com");
+        Assert.Equal(EnterpriseKind.Company, company.Kind);
+        var used = Offer(company, "company");
+        Assert.False(used.Used);
+        Assert.Empty(used.Jobs);
+        Assert.Null(settings.ChosenProvider);
+        await company.SignOut();
+        // 拾音雲端不提供整理
+        fake.Llm = false;
+        var noLlm = await CloudSignedIn();
+        used = Offer(noLlm, "nollm");
+        Assert.False(used.Used);
+        Assert.Empty(used.Jobs);
+        Assert.Null(settings.ChosenProvider);
+        await noLlm.SignOut();
+        // 登入拾音雲端：整理工具改成雲端、只排這一場
+        fake.Llm = true;
+        var cloud = await CloudSignedIn();
+        used = Offer(cloud, "cloud");
+        Assert.True(used.Used);
+        Assert.Equal(LLMProvider.Enterprise, settings.ChosenProvider);
+        Assert.False(settings.NeedsProviderSetup);
+        var job = Assert.Single(used.Jobs);
+        Assert.Equal(JobKind.Summarize, job.Kind);
     }
 
     /// <summary>整理工具的名稱、回報問題照登入的是哪一種寫（R136.9）</summary>

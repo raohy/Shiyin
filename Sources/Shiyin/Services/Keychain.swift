@@ -4,7 +4,16 @@ import Security
 
 /// API key 存在 macOS 钥匙串（design §8.4、N6），不写进文件或 log
 enum Keychain {
-    static let service = "com.weiwei.shiyin.apikey"
+    /// 自签、ad-hoc 的拾音存的地方
+    static let legacyService = "com.weiwei.shiyin.apikey"
+    /// Developer ID 版存的地方（design §112.4）：旧的项目只信任自签证书，换了签名可能取代、删不掉，所以另开一个
+    static let newService = "com.weiwei.shiyin.keys"
+    /// 只有 Developer ID 签的拾音用新的；自签版不能先搬（自签版建的新项目，Developer ID 版一样可能取代不了）
+    static let usesNewService = CodeSignature.isDeveloperID
+    /// 这一版读写的地方
+    static var service: String { usesNewService ? newService : legacyService }
+    /// 不再读旧项目的账号（design §112.4）：搬过、存过、删过之后，旧的删不掉也不能又读回来
+    static let legacyRetiredKey = "keychainLegacyRetired"
 
     /// 读不到、存不进去的原因（design §22.1、R21.2、R21.4）
     enum AccessError: LocalizedError {
@@ -44,6 +53,14 @@ enum Keychain {
     /// DEBUG 版默认不读真的钥匙串：每次重建签名都不同，读用户存的 key 会跳出系统的访问确认（design §20.7）。
     /// 要测钥匙串时用启动参数 -debugRealKeychain YES
     static var usesRealKeychain: Bool { UserDefaults.standard.bool(forKey: "debugRealKeychain") }
+
+    /// shiyinctl keychainprobe：这个账号在新、旧的地方有没有、记成不再读了没、读不读得到（不含 key 本身，design §112.4 的验证）
+    static func debugProbe(_ account: String) -> [String: Any] {
+        var result: [String: Any] = ["usesNewService": usesNewService, "new": has(newService, account),
+                                     "legacy": has(legacyService, account), "retired": isRetired(account)]
+        do { result["read"] = try read(account) != nil ? "found" : "none" } catch { result["read"] = "\(error)" }
+        return result
+    }
     #endif
 
     /// 读出 key：没存回传 nil；macOS 没允许或其他错误丢出 AccessError
@@ -58,6 +75,25 @@ enum Keychain {
             return key
         }
         #endif
+        if let key = try copy(service, account) {
+            cache.withLock { $0[account] = key }
+            return key
+        }
+        // Developer ID 版：新的没有就读旧的（macOS 会问一次），读到就搬进新的、试着删旧的，之后不再读旧的
+        guard usesNewService, !isRetired(account), let key = try copy(legacyService, account) else { return nil }
+        let status = add(newService, account, key)
+        if status == errSecSuccess {
+            retire(account)
+            remove(legacyService, account)
+        } else {
+            // 搬不进去：这次照样用读到的，下次打开再搬（账号名称、状态码，不含 key）
+            log.error("keychain move to new service failed: \(account, privacy: .public) \(Int(status))")
+        }
+        cache.withLock { $0[account] = key }
+        return key
+    }
+
+    private static func copy(_ service: String, _ account: String) throws -> String? {
         var item: CFTypeRef?
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
@@ -69,9 +105,8 @@ enum Keychain {
         let status = SecItemCopyMatching(query as CFDictionary, &item)
         switch status {
         case errSecSuccess:
-            guard let data = item as? Data, let key = String(data: data, encoding: .utf8) else { return nil }
-            cache.withLock { $0[account] = key }
-            return key
+            guard let data = item as? Data else { return nil }
+            return String(data: data, encoding: .utf8)
         case errSecItemNotFound:
             return nil
         case errSecAuthFailed, errSecUserCanceled, errSecInteractionNotAllowed, errSecNoAccessForItem:
@@ -79,6 +114,15 @@ enum Keychain {
         default:
             throw AccessError.readFailed(status)
         }
+    }
+
+    private static func isRetired(_ account: String) -> Bool {
+        UserDefaults.standard.stringArray(forKey: legacyRetiredKey)?.contains(account) == true
+    }
+
+    private static func retire(_ account: String) {
+        let retired = UserDefaults.standard.stringArray(forKey: legacyRetiredKey) ?? []
+        if !retired.contains(account) { UserDefaults.standard.set(retired + [account], forKey: legacyRetiredKey) }
     }
 
     /// 不需要分辨原因的地方用：读不到就是 nil
@@ -97,6 +141,10 @@ enum Keychain {
         if debugKeys[account] != nil || debugSimulated[account] != nil { return true }
         guard usesRealKeychain else { return false }
         #endif
+        return has(service, account) || (usesNewService && !isRetired(account) && has(legacyService, account))
+    }
+
+    private static func has(_ service: String, _ account: String) -> Bool {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
@@ -123,15 +171,7 @@ enum Keychain {
         #endif
         delete(account)
         guard !trimmed.isEmpty else { return }
-        let attributes: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: account,
-            kSecAttrLabel as String: String(localized: "拾音 API key（\(account)）"),
-            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock,
-            kSecValueData as String: Data(trimmed.utf8),
-        ]
-        let status = SecItemAdd(attributes as CFDictionary, nil)
+        let status = add(service, account, trimmed)
         switch status {
         case errSecSuccess: cache.withLock { $0[account] = trimmed }
         case errSecDuplicateItem: throw AccessError.duplicate(account)
@@ -145,6 +185,27 @@ enum Keychain {
         #if DEBUG
         if !usesRealKeychain { debugKeys[account] = nil; return }
         #endif
+        remove(service, account)
+        // Developer ID 版：旧的也试着删（别的签名存的不一定删得掉），删不掉也不再读回来
+        if usesNewService {
+            retire(account)
+            remove(legacyService, account)
+        }
+    }
+
+    private static func add(_ service: String, _ account: String, _ value: String) -> OSStatus {
+        let attributes: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account,
+            kSecAttrLabel as String: String(localized: "拾音 API key（\(account)）"),
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock,
+            kSecValueData as String: Data(value.utf8),
+        ]
+        return SecItemAdd(attributes as CFDictionary, nil)
+    }
+
+    private static func remove(_ service: String, _ account: String) {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,

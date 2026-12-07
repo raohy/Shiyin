@@ -132,6 +132,12 @@ public sealed class App : Application, Microsoft.UI.Xaml.Markup.IXamlMetadataPro
             ShowMain();
             main?.ShowShared(id);
         };
+        // 點了公告的通知（R146.5、M§123.2）：打開主視窗和動態、展開那一則
+        host.ShowActivity = id =>
+        {
+            ShowMain();
+            main?.OpenActivity(id);
+        };
         // 倒數收起了（時間到、錄音先停了）：島上、小視窗的「會議好像結束了」跟著收起（R95）
         host.MeetingEnd.Ended += () => host.Post(() =>
         {
@@ -225,7 +231,8 @@ public sealed class App : Application, Microsoft.UI.Xaml.Markup.IXamlMetadataPro
 
     /// <summary>
     /// 瀏覽器登入完回到拾音：從設定頁、加入連結開始的拉到前面、打開設定的「帳號」，失敗時說明原因；
-    /// 從引導、「帳號」對話框開始的回到那裡（那一列換成已登入，失敗的原因寫在那一列，R136.3）
+    /// 從引導、「帳號」對話框開始的回到那裡（那一列換成已登入，失敗的原因寫在那一列，R136.3）；
+    /// 從會議頁的「用拾音雲端整理」開始的回到主視窗，成功就改用雲端、整理那場，失敗的原因寫在那一排，不打開設定（R148.3）
     /// </summary>
     public void EnterpriseSignedIn(string? error)
     {
@@ -236,6 +243,10 @@ public sealed class App : Application, Microsoft.UI.Xaml.Markup.IXamlMetadataPro
                 return;
             case AccountSignIn.Origin.Prompt:
                 ShowMain();
+                return;
+            case AccountSignIn.Origin.CloudOffer:
+                ShowMain();
+                if (error is null && host is not null) AccountSignIn.UseCloud(host);
                 return;
         }
         ShowSettings("enterprise");
@@ -441,9 +452,19 @@ public sealed class App : Application, Microsoft.UI.Xaml.Markup.IXamlMetadataPro
 
     ContentDialog? askDialog;
 
-    async Task AskToUpdate(string version, string? notes)
+#if DEBUG
+    /// <summary>
+    /// shiyinctl updateprompt：直接跳出更新詢問（開發版沒有更新器、也沒有真的新版；驗證它會排在開著的對話框後面）。
+    /// 按「下載並更新」什麼都不做
+    /// </summary>
+    internal Task DebugAskToUpdate(string version, string? notes) => AskToUpdate(version, notes, forDebug: true);
+#endif
+
+    async Task AskToUpdate(string version, string? notes, bool forDebug = false)
     {
-        if (main?.XamlRoot is null || host?.Updater is not { } updater || askDialog is not null) return;
+        if (main?.XamlRoot is null || host is null || askDialog is not null) return;
+        var updater = host.Updater;
+        if (updater is null && !forDebug) return;
         // 更新內容只列前幾項（R10.6、M§12）：tag 的說明中英各一段、每段好幾條，整段放進對話框太長
         var (items, more) = ReleaseNotes.Brief(notes ?? "", L.English);
         // 簡體介面：說明只有繁體、英文兩段，中文那段執行時轉（M§48.3）
@@ -453,11 +474,19 @@ public sealed class App : Application, Microsoft.UI.Xaml.Markup.IXamlMetadataPro
         {
             XamlRoot = main.XamlRoot, Title = Ui.DialogTitle(L.F("拾音 %@ 可以更新了", version)), Content = Ui.Text(text), PrimaryButtonText = L.T("下載並更新"), CloseButtonText = L.T("稍後"),
         };
-        Ui.InterfaceLanguage(dialog);
         askDialog = dialog;
-        var result = await dialog.ShowAsync();
-        askDialog = null;
-        if (result != ContentDialogResult.Primary) return;
+        // 匿名統計（R149、M§125.2）：跳出詢問、沒按「下載並更新」各記一次
+        host.Usage.UpdateEvent("prompted");
+        ContentDialogResult result;
+        // 走同一個閘門（同時只能開一個 ContentDialog）：主視窗有別的對話框開著時排在它後面。直接 ShowAsync 會丟例外，
+        // askDialog 沒清掉，這次執行之後就再也不會詢問更新
+        try { result = await Dialogs.Show(dialog); }
+        catch (Exception e) { Log.Error($"update dialog failed: {e.GetType().Name}"); return; }
+        finally { askDialog = null; }
+        // 設定頁開始下載時這裡的詢問被收起來（不是按了「稍後」）
+        if (result != ContentDialogResult.Primary && updater?.Current is not (Updater.State.Downloading or Updater.State.Installing))
+            host.Usage.UpdateEvent("later");
+        if (result != ContentDialogResult.Primary || updater is null) return;
         main.ShowNotice(L.T("正在下載更新，完成後拾音會自動重新打開"));
         if (await updater.Install(version) is { } reason) main.ShowError(L.F("更新失敗：%@", reason));
     }
@@ -618,7 +647,9 @@ public sealed class App : Application, Microsoft.UI.Xaml.Markup.IXamlMetadataPro
                 XamlRoot = main.XamlRoot, Title = Ui.DialogTitle(title),
                 Content = string.Join("\n", info), PrimaryButtonText = L.T("結束"), CloseButtonText = L.T("取消"),
             };
-            if (await Ui.InterfaceLanguage(dialog).ShowAsync() != ContentDialogResult.Primary) return;
+            // 走同一個閘門：主視窗有別的對話框開著時直接 ShowAsync 會丟例外，從系統匣按「結束拾音」就沒有反應
+            try { if (await Dialogs.Show(dialog) != ContentDialogResult.Primary) return; }
+            catch (Exception e) { Log.Error($"quit dialog failed: {e.GetType().Name}"); return; }
         }
         main?.Refresh();
         await Task.Run(host.StopWork);

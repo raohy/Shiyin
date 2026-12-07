@@ -21,11 +21,24 @@ struct MenuEntry: Identifiable {
     var destructive = false
     var enabled = true
     var kind: Kind
+    /// 缩进几格（子文件夹，R153.6）：一格 16 pt
+    var indent = 0
+    /// 滑过的说明（禁用的原因，例如「子文件夹、有子文件夹的文件夹不能共用」）
+    var help: String?
+    /// 辅助功能念的名字（子文件夹念完整路径）；nil 照标题
+    var accessibilityName: String?
 
     static func action(_ title: String, icon: String? = nil, shortcut: String? = nil, destructive: Bool = false,
-                       enabled: Bool = true, _ action: @escaping () -> Void) -> MenuEntry {
-        MenuEntry(title: title, icon: icon, shortcut: shortcut, destructive: destructive, enabled: enabled, kind: .action(action))
+                       enabled: Bool = true, indent: Int = 0, help: String? = nil, accessibilityName: String? = nil,
+                       _ action: @escaping () -> Void) -> MenuEntry {
+        MenuEntry(title: title, icon: icon, shortcut: shortcut, destructive: destructive, enabled: enabled, kind: .action(action),
+                  indent: indent, help: help, accessibilityName: accessibilityName)
     }
+
+    /// 系统菜单（菜单列、SwiftUI 的 Menu）的缩进：标题前面加全角空白（NSMenuItem 的 indentationLevel SwiftUI 拿不到）
+    var indentedTitle: String { Self.indented(title, indent) }
+
+    static func indented(_ title: String, _ indent: Int) -> String { String(repeating: "\u{3000}", count: max(0, indent)) + title }
 
     static func submenu(_ title: String, icon: String? = nil, _ items: [MenuEntry]) -> MenuEntry {
         MenuEntry(title: title, icon: icon, enabled: !items.isEmpty, kind: .submenu(items))
@@ -46,11 +59,25 @@ struct MenuEntry: Identifiable {
         options.map { option in .action(option.title, icon: option.value == selected ? "checkmark" : nil) { pick(option.value) } }
     }
 
+    #if DEBUG
+    /// DEBUG：菜单的项目一行一个（子菜单写「移到文件夹 ▸ 客户」，缩进是全角空白，禁用的加「（禁用）」、打勾的图标加「（✓）」）
+    static func debugTitles(_ entries: [MenuEntry], _ prefix: String = "") -> [String] {
+        entries.flatMap { e -> [String] in
+            if e.isDivider { return [prefix + "——"] }
+            if e.isHeader { return [prefix + "【\(e.title)】"] }   // l10n-skip
+            let line = prefix + e.indentedTitle + (e.shortcut.map { "（\($0)）" } ?? "") + (e.destructive ? "（紅）" : "")   // l10n-skip
+                + (e.icon == "checkmark" ? "（✓）" : "") + (e.enabled ? "" : "（停用）")   // l10n-skip
+            if case .submenu(let items) = e.kind { return [line] + debugTitles(items, prefix + e.title + " ▸ ") }
+            return [line]
+        }
+    }
+    #endif
+
     var isDivider: Bool { if case .divider = kind { true } else { false } }
     var isHeader: Bool { if case .header = kind { true } else { false } }
 }
 
-/// 开着的菜单：一个透明的面板（不抢焦点，跟系统菜单一样主窗口照样是作用中的），子菜单画在右边、面板跟着变宽。
+/// 开着的菜单：一个透明的面板（不抢焦点，跟系统菜单一样主窗口照样是作用中的），子菜单画在旁边、面板跟着变大。
 /// 点击单外面、按 Esc、选了一项、切到别的 app 就关
 @MainActor
 final class FloatingMenuController {
@@ -61,8 +88,12 @@ final class FloatingMenuController {
     /// 菜单开着时让作用中的窗口送鼠标移动事件（滑过靠它，见 installMonitors），关掉时改回原本的
     private var movedWindow: (window: NSWindow, accepted: Bool)?
     private var state: FloatingMenuState?
-    /// 菜单左上角（屏幕座标），面板变宽时固定这一点
-    private var topLeft: NSPoint = .zero
+    /// 看得到的第一层、子菜单（不含阴影的边）在屏幕上的位置，菜单所在屏幕可以用的范围（扣掉菜单列、Dock）
+    private var menuRect: NSRect = .zero
+    private var submenuRect: NSRect?
+    private var screenFrame: NSRect = .zero
+    /// 量过的子菜单大小（第一层的位置当键）
+    private var submenuSizes: [Int: CGSize] = [:]
 
     var isOpen: Bool { panel != nil }
 
@@ -71,31 +102,28 @@ final class FloatingMenuController {
     var ignoreOtherApps = false
 
     /// DEBUG：开着的菜单的项目（子菜单写「移到文件夹 ▸ 客户」）、选某一项
-    var debugTitles: [String] {
-        func titles(_ entries: [MenuEntry], _ prefix: String) -> [String] {
-            entries.flatMap { e -> [String] in
-                if e.isDivider { return [prefix + "——"] }
-                if e.isHeader { return [prefix + "【\(e.title)】"] }   // l10n-skip
-                let line = prefix + e.title + (e.shortcut.map { "（\($0)）" } ?? "") + (e.destructive ? "（红）" : "") + (e.enabled ? "" : "（禁用）")   // l10n-skip
-                if case .submenu(let items) = e.kind { return [line] + titles(items, prefix + e.title + " ▸ ") }
-                return [line]
-            }
-        }
-        return state.map { titles($0.entries, "") } ?? []
-    }
+    var debugTitles: [String] { state.map { MenuEntry.debugTitles($0.entries) } ?? [] }
 
     func debugPick(_ path: String) {
         guard let state else { return }
         var entries = state.entries
         let parts = path.components(separatedBy: " ▸ ")
         for (i, part) in parts.enumerated() {
-            guard let entry = entries.first(where: { $0.title == part }) else { return }
+            // 同名的子文件夹用完整路径（辅助功能的名字）指定
+            guard let entry = entries.first(where: { $0.title == part }) ?? entries.first(where: { $0.accessibilityName == part }) else { return }
             if i == parts.count - 1 { state.activate(entry) } else if case .submenu(let items) = entry.kind { entries = items }
         }
     }
 
-    var debugFrame: NSRect? { panel?.frame }
     var debugWindowNumber: Int { panel?.windowNumber ?? -1 }
+
+    /// DEBUG：面板、第一层、子菜单、屏幕可以用的范围（屏幕座标，左下原点）；比屏幕高的那一块在卷
+    var debugLayout: [String: Any] {
+        func rect(_ r: NSRect?) -> [Double] { r.map { [$0.minX, $0.minY, $0.width, $0.height].map { Double($0) } } ?? [] }
+        guard let panel, let state else { return [:] }
+        return ["panel": rect(panel.frame), "menu": rect(menuRect), "submenu": rect(submenuRect), "screen": rect(screenFrame),
+                "menuScrolls": state.scrolls(sub: false), "submenuScrolls": state.scrolls(sub: true)]
+    }
 
     var debugState: String {
         guard let state else { return "" }
@@ -104,15 +132,43 @@ final class FloatingMenuController {
     }
     #endif
 
-    /// 在屏幕上的一点打开（左上角对齐；超出屏幕时往上、往左挪）
+    /// 在屏幕上的一点打开（右键）：左上角对齐这一点
     func show(_ entries: [MenuEntry], at point: NSPoint, from parent: NSWindow? = nil) {
+        show(entries, anchor: NSRect(origin: point, size: .zero), gap: 0, from: parent)
+    }
+
+    /// 在一个 view 下面打开（「⋯」按钮）
+    func show(_ entries: [MenuEntry], below view: NSView) {
+        guard let window = view.window else { return }
+        let rect = window.convertToScreen(view.convert(view.bounds, to: nil))
+        show(entries, anchor: rect, gap: 4, from: window)
+    }
+
+    /// 菜单的左上角对齐 anchor 的左下（往下 gap）。同系统菜单（GitHub #44）：下面放不下、上面比较宽时开在 anchor 上面，
+    /// 右边放不下时右缘对齐 anchor 的右边（右键就是开在光标左边），还超出就挪进屏幕；比屏幕高的菜单滚动
+    private func show(_ entries: [MenuEntry], anchor: NSRect, gap: CGFloat, from parent: NSWindow?) {
         close()
         guard !entries.isEmpty else { return }
+        screenFrame = (NSScreen.screens.first { $0.frame.contains(anchor.origin) } ?? parent?.screen ?? NSScreen.main)?.visibleFrame ?? .zero
         let state = FloatingMenuState(entries: entries) { [weak self] in self?.close() }
+        state.placeSubmenu = { [weak self] index in self?.placeSubmenu(index) }
         self.state = state
-        let host = NSHostingView(rootView: FloatingMenuView(state: state) { [weak self] size in self?.resize(to: size) })
+        let host = NSHostingView(rootView: FloatingMenuView(state: state))
+        let size = Self.size(host, limit: screenFrame.height)
+        // 先量再清掉：sizingOptions 是空的时候 fittingSize 一律是 0×0（5.5.3 以前因此往上、往左挪从没作用过，菜单一律往下长）。
+        // 清掉是为了面板的大小由这里决定，不被内容的限制条件拉着跑
         host.sizingOptions = []
-        let size = host.fittingSize
+        state.mainSize = size
+        state.heightLimit = screenFrame.height
+
+        let below = anchor.minY - gap - screenFrame.minY, above = screenFrame.maxY - anchor.maxY - gap
+        var top = size.height <= below || below >= above ? anchor.minY - gap : anchor.maxY + gap + size.height
+        top = min(max(top, screenFrame.minY + size.height), screenFrame.maxY)
+        var left = anchor.minX
+        if left + size.width > screenFrame.maxX { left = anchor.maxX - size.width }
+        left = min(max(left, screenFrame.minX), screenFrame.maxX - size.width)
+        menuRect = NSRect(x: left, y: top - size.height, width: size.width, height: size.height)
+
         let panel = NSPanel(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless, .nonactivatingPanel],
                             backing: .buffered, defer: false)
         panel.isFloatingPanel = true
@@ -127,26 +183,10 @@ final class FloatingMenuController {
         panel.hasShadow = false   // 阴影画在内容里（圆角）
         panel.hidesOnDeactivate = true
         panel.contentView = host
-
-        // 内容外面留了 12 点画阴影，看得到的菜单左上角对齐这一点
-        let inset = FloatingMenuView.shadowInset
-        var origin = NSPoint(x: point.x - inset, y: point.y + inset - size.height)
-        if let screen = NSScreen.screens.first(where: { $0.frame.contains(point) })?.visibleFrame {
-            if origin.y < screen.minY { origin.y = min(point.y + 4, screen.maxY - size.height) }
-            if origin.x + size.width > screen.maxX { origin.x = screen.maxX - size.width }
-        }
-        topLeft = NSPoint(x: origin.x, y: origin.y + size.height)
-        panel.setFrame(NSRect(origin: origin, size: size), display: true)
-        panel.orderFront(nil)
         self.panel = panel
+        layout()
+        panel.orderFront(nil)
         installMonitors()
-    }
-
-    /// 在一个 view 下面打开（「⋯」按钮）
-    func show(_ entries: [MenuEntry], below view: NSView) {
-        guard let window = view.window else { return }
-        let rect = window.convertToScreen(view.convert(view.bounds, to: nil))
-        show(entries, at: NSPoint(x: rect.minX, y: rect.minY - 4), from: window)
     }
 
     func close() {
@@ -157,12 +197,49 @@ final class FloatingMenuController {
         panel?.orderOut(nil)
         panel = nil
         state = nil
+        submenuRect = nil
+        submenuSizes = [:]
     }
 
-    /// 子菜单打开、关上时面板跟着变宽变窄，左上角不动
-    private func resize(to size: CGSize) {
-        guard let panel, size.width > 0, size.height > 0 else { return }
-        panel.setFrame(NSRect(x: topLeft.x, y: topLeft.y - size.height, width: size.width, height: size.height), display: true)
+    /// 菜单画出来的大小（不含阴影的边），高度最多 limit（再高就卷）
+    private static func size(_ host: NSView, limit: CGFloat) -> CGSize {
+        let inset = FloatingMenuView.shadowInset, fitting = host.fittingSize
+        return CGSize(width: fitting.width - 2 * inset, height: min(fitting.height - 2 * inset, limit))
+    }
+
+    /// 子菜单打开、换、关上时排位置（state 换 openSubmenu 时叫）：跟它那一列同高，下面放不下就往上挪；
+    /// 右边放不下、左边比较宽时开在第一层的左边（同系统菜单）。第一层不动
+    private func placeSubmenu(_ index: Int?) {
+        guard let state, let panel, let index, state.entries.indices.contains(index),
+              case .submenu(let items) = state.entries[index].kind else {
+            submenuRect = nil
+            layout()
+            return
+        }
+        let size = submenuSizes[index] ?? Self.size(NSHostingView(rootView: FloatingMenuView(state: FloatingMenuState(entries: items) {})),
+                                                    limit: screenFrame.height)
+        submenuSizes[index] = size
+        state.subSize = size
+        // 那一列的上缘：照画面回报的框（第一层卷过也对），还没有的话照列数算。子菜单的面板比它的第一列高 5（内距）
+        let rowTop = state.rowFrames[index].map { panel.frame.maxY - $0.minY }
+            ?? menuRect.maxY - FloatingMenuView.padding - FloatingMenuView.height(of: Array(state.entries.prefix(index)), padded: false)
+        let top = min(max(rowTop + FloatingMenuView.padding, screenFrame.minY + size.height), screenFrame.maxY)
+        let spacing = FloatingMenuView.submenuSpacing
+        let right = screenFrame.maxX - menuRect.maxX - spacing, left = menuRect.minX - spacing - screenFrame.minX
+        let x = size.width <= right || right >= left ? menuRect.maxX + spacing : menuRect.minX - spacing - size.width
+        submenuRect = NSRect(x: x, y: top - size.height, width: size.width, height: size.height)
+        layout()
+    }
+
+    /// 面板＝第一层和子菜单合起来、往外留阴影的边；两块在面板里的位置交给画面（左上原点）
+    private func layout() {
+        guard let panel, let state else { return }
+        let union = submenuRect.map { menuRect.union($0) } ?? menuRect
+        func origin(_ r: NSRect) -> CGPoint { CGPoint(x: r.minX - union.minX, y: union.maxY - r.maxY) }
+        state.mainOrigin = origin(menuRect)
+        state.subOrigin = submenuRect.map(origin) ?? .zero
+        let inset = FloatingMenuView.shadowInset
+        panel.setFrame(union.insetBy(dx: -inset, dy: -inset), display: true)
     }
 
     private func installMonitors() {
@@ -211,8 +288,18 @@ final class FloatingMenuState {
     let dismiss: () -> Void
     /// 第一层亮着的那一项、开着的子菜单（第一层的位置）、子菜单里亮着的那一项
     var highlighted: Int?
-    var openSubmenu: Int?
+    private(set) var openSubmenu: Int?
     var subHighlighted: Int?
+
+    /// 排版（FloatingMenuController 照屏幕算好）：第一层、子菜单在面板里的位置（阴影的边以内，左上原点）和大小，
+    /// 比 heightLimit（屏幕可以用的高度）高的那一块滚动。nil 是照内容的大小（量大小的时候）
+    var mainOrigin: CGPoint = .zero
+    var subOrigin: CGPoint = .zero
+    var mainSize: CGSize?
+    var subSize: CGSize?
+    var heightLimit: CGFloat = .infinity
+    /// 换子菜单时请 controller 排位置
+    @ObservationIgnored var placeSubmenu: ((Int?) -> Void)?
 
     init(entries: [MenuEntry], dismiss: @escaping () -> Void) {
         self.entries = entries
@@ -222,6 +309,17 @@ final class FloatingMenuState {
     var submenuEntries: [MenuEntry] {
         guard let i = openSubmenu, case .submenu(let items) = entries[i].kind else { return [] }
         return items
+    }
+
+    func setOpenSubmenu(_ index: Int?) {
+        guard openSubmenu != index else { return }
+        openSubmenu = index
+        placeSubmenu?(index)
+    }
+
+    /// 这一块比屏幕高、在卷
+    func scrolls(sub: Bool) -> Bool {
+        FloatingMenuView.height(of: sub ? submenuEntries : entries) > heightLimit + 0.5
     }
 
     func activate(_ entry: MenuEntry) {
@@ -243,10 +341,10 @@ final class FloatingMenuState {
         let apply = { [weak self] in
             guard let self else { return }
             if case .submenu = self.entries[index].kind, self.entries[index].enabled {
-                if self.openSubmenu != index { self.openSubmenu = index; self.subHighlighted = nil; self.subRowFrames = [:] }
+                if self.openSubmenu != index { self.subHighlighted = nil; self.subRowFrames = [:]; self.setOpenSubmenu(index) }
             } else {
-                self.openSubmenu = nil
                 self.subRowFrames = [:]
+                self.setOpenSubmenu(nil)
             }
         }
         guard openSubmenu != nil, openSubmenu != index else { apply(); return }
@@ -291,30 +389,30 @@ final class FloatingMenuState {
     /// 回传有没有处理
     func handleKey(_ event: NSEvent) -> Bool {
         let inSub = openSubmenu != nil && subHighlighted != nil
-        let list = inSub ? submenuEntries : entries
-        func step(_ from: Int?, _ delta: Int) -> Int? {
-            let usable = list.indices.filter { !list[$0].isDivider && list[$0].enabled }
+        func step(_ from: Int?, _ delta: Int, in list: [MenuEntry]? = nil) -> Int? {
+            let list = list ?? (inSub ? submenuEntries : entries)
+            let usable = list.indices.filter { !list[$0].isDivider && !list[$0].isHeader && list[$0].enabled }
             guard !usable.isEmpty else { return nil }
             guard let from, let i = usable.firstIndex(of: from) else { return delta > 0 ? usable.first : usable.last }
             return usable[(i + delta + usable.count) % usable.count]
         }
         switch event.keyCode {
         case 53:   // Esc
-            if inSub { subHighlighted = nil; openSubmenu = nil } else { dismiss() }
+            if inSub { subHighlighted = nil; setOpenSubmenu(nil) } else { dismiss() }
         case 125, 126:   // ↓ ↑
             let delta = event.keyCode == 125 ? 1 : -1
-            if inSub { subHighlighted = step(subHighlighted, delta) } else { highlighted = step(highlighted, delta); openSubmenu = nil }
+            if inSub { subHighlighted = step(subHighlighted, delta) } else { highlighted = step(highlighted, delta); setOpenSubmenu(nil) }
         case 124:   // →
-            if !inSub, let i = highlighted, case .submenu = entries[i].kind, entries[i].enabled {
-                openSubmenu = i
-                subHighlighted = step(nil, 1)
+            if !inSub, let i = highlighted, case .submenu(let items) = entries[i].kind, entries[i].enabled {
+                setOpenSubmenu(i)
+                subHighlighted = step(nil, 1, in: items)
             }
         case 123:   // ←
-            if inSub { subHighlighted = nil; openSubmenu = nil }
+            if inSub { subHighlighted = nil; setOpenSubmenu(nil) }
         case 36, 76:   // Return、Enter
             if inSub, let j = subHighlighted { activate(submenuEntries[j]) }
             else if let i = highlighted {
-                if case .submenu = entries[i].kind { openSubmenu = i; subHighlighted = step(nil, 1) } else { activate(entries[i]) }
+                if case .submenu(let items) = entries[i].kind { setOpenSubmenu(i); subHighlighted = step(nil, 1, in: items) } else { activate(entries[i]) }
             }
         default:
             return false
@@ -326,36 +424,58 @@ final class FloatingMenuState {
 /// 菜单的样子：圆角 14 的面板（深色模式深灰、浅色白），每一项高 30：细线图标、字、右边灰色的快捷键或「›」
 struct FloatingMenuView: View {
     let state: FloatingMenuState
-    let onSize: (CGSize) -> Void
 
     var body: some View {
-        HStack(alignment: .top, spacing: 4) {
-            panel(state.entries, sub: false)
+        // 两块的位置由 FloatingMenuController 照屏幕算（子菜单可能在左边、比第一层高）。
+        // 用 padding 不用 offset：面板的大小要算到挪过的部分，不然被切掉
+        ZStack(alignment: .topLeading) {
+            panel(state.entries, sub: false, size: state.mainSize)
+                .padding(.leading, state.mainOrigin.x).padding(.top, state.mainOrigin.y)
             if state.openSubmenu != nil {
-                // 用 padding 不用 offset：面板的大小要算到子菜单往下挪的部分，不然下面被切掉
-                panel(state.submenuEntries, sub: true)
+                panel(state.submenuEntries, sub: true, size: state.subSize)
                     .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { state.submenuFrame = $0 }
-                    .padding(.top, submenuOffset)
+                    .padding(.leading, state.subOrigin.x).padding(.top, state.subOrigin.y)
             }
         }
         .padding(FloatingMenuView.shadowInset)   // 阴影的空间
         .fixedSize()
-        .onGeometryChange(for: CGSize.self) { $0.size } action: { onSize($0) }
-    }
-
-    /// 子菜单跟它那一项同高
-    private var submenuOffset: CGFloat {
-        guard let i = state.openSubmenu else { return 0 }
-        let before = state.entries.prefix(i)
-        return CGFloat(before.filter { !$0.isDivider }.count) * FloatingMenuView.rowHeight
-            + CGFloat(before.filter(\.isDivider).count) * FloatingMenuView.dividerHeight
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
     static let rowHeight: CGFloat = 30
     static let shadowInset: CGFloat = 12
     static let dividerHeight: CGFloat = 9
+    /// 面板的内距、子菜单和第一层的间隔
+    static let padding: CGFloat = 5
+    static let submenuSpacing: CGFloat = 4
 
-    private func panel(_ entries: [MenuEntry], sub: Bool) -> some View {
+    /// 这些项目画出来的高度（段落标题跟列一样高）；padded 加上面板上下的内距
+    static func height(of entries: [MenuEntry], padded: Bool = true) -> CGFloat {
+        let dividers = CGFloat(entries.filter(\.isDivider).count)
+        return (CGFloat(entries.count) - dividers) * rowHeight + dividers * dividerHeight + (padded ? 2 * padding : 0)
+    }
+
+    /// 一块菜单；比屏幕高（大小是量好再限高的）时滚动，键盘移到的那一项卷进来
+    @ViewBuilder
+    private func panel(_ entries: [MenuEntry], sub: Bool, size: CGSize?) -> some View {
+        if let size, state.scrolls(sub: sub) {
+            ScrollViewReader { proxy in
+                ScrollView(.vertical) { rows(entries, sub: sub) }
+                    .onChange(of: sub ? state.subHighlighted : state.highlighted) { _, index in
+                        if let index, entries.indices.contains(index) { proxy.scrollTo(entries[index].id) }
+                    }
+            }
+            .frame(width: size.width, height: size.height)
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .floatingPanelChrome()
+        } else {
+            rows(entries, sub: sub)
+                .fixedSize()
+                .floatingPanelChrome()
+        }
+    }
+
+    private func rows(_ entries: [MenuEntry], sub: Bool) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
                 if entry.isDivider {
@@ -381,15 +501,15 @@ struct FloatingMenuView: View {
                 }
             }
         }
-        .padding(5)
+        .padding(FloatingMenuView.padding)
         .frame(minWidth: 200, alignment: .leading)
-        .fixedSize()
-        .floatingPanelChrome()
     }
 
     private func row(_ entry: MenuEntry, highlighted: Bool) -> some View {
         let color: Color = entry.destructive ? .red : .primary
         return HStack(spacing: 10) {
+            // 子文件夹一层一格（R153.6）
+            if entry.indent > 0 { Color.clear.frame(width: CGFloat(entry.indent) * 16 - 10, height: 1) }
             Group {
                 if let icon = entry.icon { Image(systemName: icon) } else { Color.clear }
             }
@@ -410,8 +530,10 @@ struct FloatingMenuView: View {
         .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.primary.opacity(highlighted && entry.enabled ? 0.09 : 0)))
         .contentShape(Rectangle())
         .opacity(entry.enabled ? 1 : 0.35)
+        .help(entry.help ?? "")
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
+        .modifier(MenuEntryAccessibilityName(name: entry.accessibilityName))
     }
 }
 
@@ -555,7 +677,7 @@ struct FloatingMenuButton: View {
             Image(systemName: "ellipsis")
                 .frame(width: 22, height: 20)
                 .contentShape(Rectangle())
-                .background(MenuAnchor(box: box))
+                .background(NotInSnapshot { MenuAnchor(box: box) })
         }
         .buttonStyle(.borderless)
         .tint(.secondary)
@@ -610,7 +732,7 @@ private final class RightClickRegistry {
 extension View {
     /// 右键打开自己画的菜单（取代系统的 contextMenu）
     func floatingContextMenu(_ entries: @escaping () -> [MenuEntry]) -> some View {
-        overlay(RightClickCatcher(entries: entries))
+        overlay(NotInSnapshot { RightClickCatcher(entries: entries) })
     }
 
     /// 列右边的「⋯」（滑过或选到时显示）＋右键，同一份菜单
@@ -654,5 +776,14 @@ extension View {
                 .shadow(color: .black.opacity(0.28), radius: 10, y: 4)
         }
         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.primary.opacity(0.1)))
+    }
+}
+
+/// 有另外的辅助功能名字（子文件夹的完整路径）时换掉标题
+struct MenuEntryAccessibilityName: ViewModifier {
+    let name: String?
+
+    func body(content: Content) -> some View {
+        if let name { content.accessibilityLabel(Text(name)) } else { content }
     }
 }

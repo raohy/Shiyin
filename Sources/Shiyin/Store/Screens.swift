@@ -85,9 +85,8 @@ extension AppModel {
         }
     }
 
-    /// 截屏的反馈：音效、菜单列图标换成相机 1 秒、录音岛展开显示缩略图（design §83.2）
+    /// 截屏的反馈：菜单列图标换成相机 1 秒、录音岛展开显示缩略图（design §83.2）。不出声：用喇叭时提示音会被录进去（GitHub #47、D243）
     private func screenCaptured(_ image: CGImage, at: Double) {
-        NSSound(named: "Pop")?.play()
         screenFlash = true
         RecordingIsland.shared.flashScreen(NSImage(cgImage: image, size: .zero), at: at)
         Task { @MainActor in
@@ -132,14 +131,14 @@ extension AppModel {
     /// 改时间（共用的弹窗，design §80）
     func moveScreen(_ id: Int64, to seconds: Double) {
         guard let meetingId = detail?.meeting.id else { return }
-        perform(.detail([.documents])) { try db.setScreenTime(id, at: seconds) }
+        guard perform(.detail([.documents]), { try db.setScreenTime(id, at: seconds) }) else { return }
         noticeMessage = String(localized: "已改到 \(TimeFormat.string(seconds))")
         markScreensChanged(meetingId)
     }
 
     func deleteScreen(_ id: Int64) {
         guard let screen = detail?.screens.first(where: { $0.id == id }) else { return }
-        perform(.detail([.documents])) { try db.deleteDocument(id) }
+        guard perform(.detail([.documents]), { try db.deleteDocument(id) }) else { return }
         noticeMessage = String(localized: "已删除 \(TimeFormat.string(screen.at ?? 0)) 的画面")
         markScreensChanged(screen.meetingId)
     }

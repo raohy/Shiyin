@@ -60,7 +60,9 @@ public static partial class ControlPipe
                 if (result is JsonObject marker && marker.ContainsKey(LaterKey) && later is { } work)
                 {
                     later = null;
-                    result = work.Wait(TimeSpan.FromMinutes(10)) ? work.Result : new JsonObject { ["error"] = "timeout" };
+                    // 工作丟出沒接住的例外時回錯誤：Wait 丟的 AggregateException 在這個執行緒上沒人接，整個 app 會結束（2026-12-06）
+                    try { result = work.Wait(TimeSpan.FromMinutes(10)) ? work.Result : new JsonObject { ["error"] = "timeout" }; }
+                    catch (AggregateException e) { result = new JsonObject { ["error"] = e.InnerException?.Message ?? e.Message }; }
                 }
                 writer.WriteLine(result.ToJsonString());
             }
@@ -89,6 +91,14 @@ public static partial class ControlPipe
         if (Shares(host, main, args) is { } shared) return shared;
         // 紀錄的時間點、詞彙頁、聲紋（design-windows §11.60～§11.63）
         if (Polish(host, main, args) is { } polished) return polished;
+        // 雲端紀錄（M§117、design-windows §11.72）
+        if (Cloud(host, args) is { } cloud) return cloud;
+        // 本機只留最近的錄音（M§127、design-windows §11.75）
+        if (LocalAudioCommand(host, args) is { } localAudio) return localAudio;
+        // 共用資料夾（M§126.4、design-windows §11.75）
+        if (SharedFolderCommand(host, main, args) is { } sharedFolder) return sharedFolder;
+        // 動態、公告（M§123.5、design-windows §11.73）
+        if (Activity(host, main, args) is { } activity) return activity;
         switch (args.FirstOrDefault())
         {
             case "state": return State(host, main);
@@ -173,6 +183,10 @@ public static partial class ControlPipe
                 searching.Search(args.Length > 1 ? args[1] : "");
                 return new JsonObject { ["page"] = searching.CurrentPage, ["visible"] = new JsonArray([.. searching.VisiblePages.Select(x => (JsonNode)x)]) };
             case "quit": _ = app.Quit(confirmed: true); return Ok;
+            // updateprompt <版本> [說明]：直接跳出「拾音 x 可以更新了」的詢問（不檢查更新；開發版沒有更新器，按「下載並更新」什麼都不做）
+            case "updateprompt" when args.Length > 1:
+                { var (version, notes) = (args[1], args.Length > 2 ? args[2] : null); host.Post(() => _ = App.Current.DebugAskToUpdate(version, notes)); }
+                return Ok;
             // openlink <shiyin:…>：等於點了這個網址（AI 工具給的會議連結 shiyin://open?meeting=…&t=…，M§44.5）
             case "openlink" when args.Length > 1: { var link = args[1]; host.Post(() => App.Current.OpenLink(link)); } return Ok;
             // 待確認就地回答（R41，M§31.2）：reviewexpand <summary|decisions|actionItems|openQuestions|topic|custom|person> <位置> [第二個位置]（- 收合）；
@@ -239,6 +253,26 @@ public static partial class ControlPipe
                                                                             args.Length > 3 && args[3] == "3"),
                 };
             case "recordstop": host.Recorder.Stop(); return Ok;
+            // 錄音中提問（M§129.3，名稱同 Mac）：liveask <問題>（等於在錄音畫面的提問按送出；不能問時回原因，Mac 是跳錯誤訊息）；
+            // livejump <時間>（等於點回答裡出處的時間點）；recordingtab notes|ask（等於按右欄的分頁）；cancelask（等於按「取消」，Windows 只取消錄音中的提問）
+            case "liveask" when args.Length > 1 && main is not null:
+                return main.Recording.Ask.Send(string.Join(" ", args[1..])) is { } why ? new JsonObject { ["error"] = why } : Ok;
+            case "livejump" when args.Length > 1 && main is not null: main.Recording.Jump(args[1]); return Ok;
+            case "recordingtab" when args.Length > 1 && main is not null && args[1] is "notes" or "ask": main.Recording.SetPane(args[1] == "ask"); return Ok;
+            case "cancelask" when main is not null: main.LiveAsk.Cancel(); return Ok;
+            // questions <會議 id|all>：這場（或問所有會議）的問答（同 Mac 的 questions，Windows 直接回 JSON）：題目、scope（錄音中問的是 live）、回答
+            case "questions" when args.Length > 1:
+            {
+                var list = host.Db.Questions(args[1] == "all" ? null : long.TryParse(args[1], out var qid) ? qid : -1);
+                return new JsonObject
+                {
+                    ["askingLive"] = main?.LiveAsk.MeetingId is not null,
+                    ["questions"] = new JsonArray([.. list.Select(q => (JsonNode)new JsonObject
+                    {
+                        ["question"] = q.Question, ["scope"] = q.Scope, ["provider"] = q.Provider, ["answer"] = JsonNode.Parse(q.Answer.Length > 0 ? q.Answer : "{}"),
+                    })]),
+                };
+            }
             // stoptimer <秒數|off>：從現在起幾秒後定時停止（M§84）
             case "stoptimer" when args.Length > 1:
                 host.Recorder.SetStopTimer(args[1] != "off" && double.TryParse(args[1], out var after) ? DateTime.Now.AddSeconds(after) : null);
@@ -470,6 +504,7 @@ public static partial class ControlPipe
                             if (long.TryParse(value, out var mergeId) && host.Db.Meeting(mergeId) is { } mergeMeeting) view.MergeForDebug(mergeMeeting);
                             else e.Unmerge();
                             break;
+                        case "swap": e.SwapMergeOrder(); break;   // 合併時對調先後（R107.11）
                         case "play": view.TogglePlayForDebug(); break;
                         case "apply": _ = view.ConfirmApply(); break;
                         case "cancel": _ = view.Cancel(); break;
@@ -770,7 +805,11 @@ public static partial class ControlPipe
             ["sidebarOrder"] = new JsonArray([.. (main?.SidebarKeys() ?? []).Select(x => (JsonNode)x)]),
             ["showImportSheet"] = Dialogs.ImportOpen,
             // 側欄的資料夾（R104，同 Mac）：資料夾表裡的每一個和場數（名字，另外多 folderId，R118）
-            ["folders"] = new JsonArray([.. (main?.State.Folders ?? []).Select(f => (JsonNode)new JsonObject { ["name"] = f.Name, ["count"] = f.Count, ["folderId"] = f.Id })]),
+            // 子資料夾（R153）：上層的 id、完整路徑
+            ["folders"] = new JsonArray([.. (main?.State.Folders ?? []).Select(f => (JsonNode)new JsonObject
+            {
+                ["name"] = f.Name, ["count"] = f.Count, ["folderId"] = f.Id, ["parent"] = main!.State.FolderTree.Parent(f.Id), ["path"] = main.State.FolderPathText(f.Id),
+            })]),
             ["folderRuleDialog"] = Dialogs.EditingFolderRule is long editing ? main?.State.FolderName(editing) : null,
             // 會議結束的倒數（R95、M§69）：剩幾秒，沒在倒數是 -1（同 Mac 的 meetingprompts 的 countdown）
             ["meetingEndCountdown"] = host.MeetingEnd.Remaining(DateTime.UtcNow),
@@ -834,6 +873,13 @@ public static partial class ControlPipe
                 ["micPauses"] = new JsonArray([.. r.MicPauses.Select(p => (JsonNode)new JsonObject { ["start"] = p.Start, ["end"] = p.End })]),
                 ["micHotKey"] = host.HotKeys.MicRegistered, ["trayMicPaused"] = App.Current.TrayMicPaused,
                 ["language"] = r.Language.Code(), ["liveLines"] = r.LiveLines.Count, ["volatile"] = r.VolatileText, ["liveStatus"] = r.LiveStatus,
+                // 錄音中提問（M§129.3，同 Mac）：右欄的分頁、問答、捲到哪一句、不能問的原因（可以問是空字串）；
+                // followLatest（即時逐字稿有沒有跟著最新）是 Windows 多的
+                ["sideTab"] = main?.Recording.SideTab ?? "notes",
+                ["liveQuestions"] = LiveQuestions(host, main),
+                ["liveJump"] = main?.Recording.LiveJump ?? -1,
+                ["liveAskReason"] = host.Ask.LiveUnavailableReason(r.HasLiveLines) ?? "",
+                ["followLatest"] = main?.Recording.FollowLatest,
                 ["deviceWarning"] = r.DeviceWarning, ["hint"] = r.Hint?.ToString(), ["systemSilent"] = r.SystemSilent,
                 ["hintText"] = r.Hint is { } shown ? r.HintText(shown) : null, ["systemCulprit"] = r.SystemCulprit?.Name,
                 // 正在收音的麥克風、藍牙耳機的提醒（R58、M§38.7）
@@ -861,6 +907,27 @@ public static partial class ControlPipe
             ["notifications"] = host.Notifier.Enabled,
             ["lastToast"] = host.Notifier.LastShown is { } toast ? new JsonObject { ["title"] = toast.Title, ["body"] = toast.Body } : null,
         };
+    }
+
+    /// <summary>
+    /// state 的 recorder.liveQuestions（M§129.3，同 Mac 的 liveQuestionsInfo）：這場錄音中問的題數、狀態（none／answering／answered）、
+    /// 最後一題（題目、有沒有找到、結論、出處的時間點）
+    /// </summary>
+    static JsonObject LiveQuestions(AppHost host, MainWindow? main)
+    {
+        var list = main?.Recording.Ask.MeetingId is long id ? host.Db.Questions(id).Where(q => q.IsLive).ToList() : [];
+        var answering = main?.LiveAsk.MeetingId is not null;
+        var info = new JsonObject { ["count"] = list.Count, ["status"] = answering ? "answering" : list.Count == 0 ? "none" : "answered" };
+        if (list.LastOrDefault() is { } last)
+        {
+            var answer = last.Decoded;
+            info["last"] = new JsonObject
+            {
+                ["question"] = last.Question, ["found"] = answer?.Found ?? false, ["answer"] = answer?.Text ?? "",
+                ["citations"] = new JsonArray([.. (answer?.Citations ?? []).Select(c => (JsonNode)c.Time)]),
+            };
+        }
+        return info;
     }
 }
 #endif

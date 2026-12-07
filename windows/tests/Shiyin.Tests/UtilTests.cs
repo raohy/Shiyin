@@ -27,6 +27,38 @@ public class UtilTests
         Assert.Equal(3, settings.TextSize);
     }
 
+    /// <summary>主視窗合併重讀（MainState）：安靜 0.15 秒才重讀；一直有新的變動進來時，從第一個算起最多等 0.5 秒</summary>
+    [Fact]
+    public void ReloadDebounceHasAMaximumWait()
+    {
+        var debounce = new Shiyin.Services.ReloadDebounce(quietMs: 150, maxWaitMs: 500);
+        // 每 100 毫秒一個變動（比 quiet 密）：計時器最後一次重新開始是在第 300 毫秒，到的時間（450）不超過 500
+        var restarts = Enumerable.Range(0, 20).Select(i => i * 100L).Where(debounce.Extend).ToList();
+        Assert.Equal([0, 100, 200, 300], restarts);
+        Assert.True(restarts[^1] + 150 <= 500);
+        // 重讀之後重新算
+        debounce.Flushed();
+        Assert.True(debounce.Extend(5000));
+        Assert.True(debounce.Extend(5350));
+        Assert.False(debounce.Extend(5351));
+        // 只有一個變動：照 quiet
+        debounce.Flushed();
+        Assert.True(debounce.Extend(9000));
+    }
+
+    /// <summary>模型下載的進度往前只重畫側欄底部；開始、暫停、裝好、刪掉才重畫整個畫面（都不重讀資料庫）</summary>
+    [Fact]
+    public void ModelProgressIsNotAFullChange()
+    {
+        var downloading = new Shiyin.Services.ModelStore.State.Downloading(10, 100);
+        Assert.True(Shiyin.Services.ModelStore.IsProgressOnly(downloading, new Shiyin.Services.ModelStore.State.Downloading(20, 100)));
+        Assert.False(Shiyin.Services.ModelStore.IsProgressOnly(null, downloading));
+        Assert.False(Shiyin.Services.ModelStore.IsProgressOnly(new Shiyin.Services.ModelStore.State.Missing(), downloading));
+        Assert.False(Shiyin.Services.ModelStore.IsProgressOnly(downloading, new Shiyin.Services.ModelStore.State.Paused(20, 100)));
+        Assert.False(Shiyin.Services.ModelStore.IsProgressOnly(downloading, new Shiyin.Services.ModelStore.State.Verifying()));
+        Assert.False(Shiyin.Services.ModelStore.IsProgressOnly(new Shiyin.Services.ModelStore.State.Verifying(), new Shiyin.Services.ModelStore.State.Installed()));
+    }
+
     /// <summary>雙聲道的錄音混在一起（R73、M§49.1）：(L + R) × 0.7071、截在 ±1；其他聲道數取平均</summary>
     [Fact]
     public void ChannelMixSumsStereo()
@@ -376,7 +408,7 @@ public class UtilTests
         }
 
         // 精簡逐字稿的驗證（R96、M§70）：輸入同 Mac 的 GoldenDump（去頭尾空白、重複的留第一個、跟原文一樣的丟、空字串留、比原文長太多的丟、範圍外的丟）
-        var clean = new TranscriptCleanup.Context(MeetingLanguage.Zh, zh.Segments.Select(s => (s.Text, (string?)null)).ToList());
+        var clean = new TranscriptCleanup.Context(MeetingLanguage.Zh, zh.Segments.Select(s => s.Text).ToList());
         var first = zh.Segments[0].Text;
         TranscriptCleanup.Line[] cleanRaw =
         [
@@ -391,6 +423,41 @@ public class UtilTests
             Assert.Equal(expectedClean[i].Long("segment"), validClean[i].Segment);
             Assert.Equal(expectedClean[i].Str("text"), validClean[i].Text);
         }
+
+        // 精簡只能刪字、補標點（GitHub #42，輸入同 Mac 的 GoldenDump）：照抄的行首編號拿掉；加了原文沒有的字就丟（說話者的名字、只換一個字的都算）
+        string Shorter(int n) => SwiftText.Prefix(zh.Segments[n].Text, SwiftText.Count(zh.Segments[n].Text) - 1);
+        TranscriptCleanup.Line[] addedRaw =
+        [
+            new(0, "[0] " + Shorter(0)), new(1, "[1]\u3000" + zh.Segments[1].Text), new(2, "王小明：" + Shorter(2)), new(3, Shorter(3).Replace("沒變", "不變")),
+        ];
+        var validAdded = TranscriptCleanup.Validate(addedRaw, clean, 0, 4);
+        var expectedAdded = Items("util/validate-clean-added.json").ToList();
+        Assert.Equal(expectedAdded.Count, validAdded.Count);
+        for (var n = 0; n < validAdded.Count; n++)
+        {
+            Assert.Equal(expectedAdded[n].Long("segment"), validAdded[n].Segment);
+            Assert.Equal(expectedAdded[n].Str("text"), validAdded[n].Text);
+        }
+
+        // 簡體的會議（存的是簡體）模型照繁體寫回來：只差字形不算加字；真的加了字、只換字形沒精簡的照樣不用（R71，同 Mac 的 testValidateIgnoresScriptDifference）
+        var simplified = new TranscriptCleanup.Context(MeetingLanguage.Zh, ["嗯，我们讨论一下这个问题", "那个，预算大概一百万", "我们讨论一下这个问题"], Simplified: true);
+        var validScript = TranscriptCleanup.Validate([new(0, "我們討論一下這個問題"), new(1, "預算大概不到一百萬"), new(2, "我們討論一下這個問題")], simplified, 0, 3);
+        Assert.Equal([0], validScript.Select(l => l.Segment));
+        // 繁體的會議照字比：「週」改成「周」也是改字
+        var traditional = new TranscriptCleanup.Context(MeetingLanguage.Zh, ["那個，下週一再看"]);
+        Assert.Empty(TranscriptCleanup.Validate([new(0, "下周一再看")], traditional, 0, 1));
+        // 「加了幾個字」的算法：每一組照 Mac 算出來的數字
+        var pairs = Items("util/clean-added.json").ToList();
+        Assert.Equal(14, pairs.Count);
+        Assert.All(pairs, p => Assert.Equal(p.Long("added"), TranscriptCleanup.AddedCount(p.Str("cleaned")!, p.Str("original")!)));
+        // 原文本來就是「名字：」開頭的不動；英文的冒號、預設的說話者名字；已經存下來的整份一起處理（兩種寫法的名字都試）
+        Assert.Equal("王小明：我先說", TranscriptCleanup.StripEcho("王小明：我先說", "王小明", "王小明：我先說一下"));
+        Assert.Equal("Let's start.", TranscriptCleanup.StripEcho("Speaker 1: Let's start.", "Speaker 1", "Um, let's start."));
+        Assert.Equal("[重點] 先看時程", TranscriptCleanup.StripEcho("[重點] 先看時程", null, "嗯，[重點] 先看時程"));
+        Assert.Equal("劉先生說的對", TranscriptCleanup.StripEcho("劉先生說的對", "劉先生", "嗯，劉先生說的對"));
+        var stored = new Dictionary<long, string> { [1] = "刘先生：先看时程", [2] = "", [3] = "沒有說話者：照舊" };
+        var stripped = TranscriptCleanup.StripEchoes(stored, [(1L, "嗯，先看時程", (IReadOnlyList<string>)["劉先生", "刘先生"]), (2L, "嗯。", (IReadOnlyList<string>)["劉先生", "刘先生"])]);
+        Assert.Equal(["先看时程", "", "沒有說話者：照舊"], [stripped[1], stripped[2], stripped[3]]);
     }
 
     /// <summary>一次貼上好幾個詞彙（R94.1、M§68）：分隔、去空白、去重複同 Mac 的 GlossaryInput.split</summary>

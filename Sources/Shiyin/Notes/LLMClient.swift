@@ -312,6 +312,7 @@ extension Error {
             case .badAnswer: return "LLMError.badAnswer"
             }
         }
+        if self is ServerTranscriber.TooLong { return "ServerTranscriber.tooLong" }
         let error = self as NSError
         return "\(error.domain) \(error.code)"
     }
@@ -346,6 +347,24 @@ extension LLMProvider {
 }
 
 /// 产生会议记录的入口（design §8.4、§19）。
+/// 这次请求是哪一场会议的哪一种工作（R136.11、design §109.7）：送到拾音云端、公司的服务器时带在标头，
+/// 云端的整理次数一场会议一个月只算一次（校正、猜名字、提问、精简不另外算）。只有这台的会议编号和种类，没有内容
+struct LLMUse: Sendable, Equatable {
+    /// 这台电脑的会议编号；不是某一场的（问所有会议、连接测试）是 nil
+    var meeting: Int64?
+    /// summarize、draft、revise、review、people、correct、names、cleanup、ask、test
+    var purpose: String
+
+    @TaskLocal static var current: LLMUse?
+
+    static var headers: [String: String] {
+        guard let use = current else { return [:] }
+        var headers = ["X-Shiyin-Purpose": use.purpose]
+        if let meeting = use.meeting { headers["X-Shiyin-Meeting"] = String(meeting) }
+        return headers
+    }
+}
+
 /// 输出一律用 JSON schema 限制；逐字稿校正（design §17.4）用同一套调用方式，只是格式不同
 @MainActor
 enum LLMClient {

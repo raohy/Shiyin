@@ -157,8 +157,11 @@ enum SummarizerTest {
         let prompt = language.prompt(zh: "这是连接测试。逐字稿：\n[00:00] 说话者 1：大家好，今天只是测试一下。",
                                    en: "This is a connection test. Transcript:\n[00:00] Speaker 1: Hi everyone, this is just a test.",
                                    ja: "これは接続テストです。文字起こし：\n[00:00] 話者 1：皆さん、今日はテストだけです。")  // l10n-skip
-        _ = try await LLMClient.generate(provider: provider, model: model, thinkingEffort: thinkingEffort,
-                                         system: NotesPrompt.system(language), prompt: prompt, onStart: { _ in })
+        // 连接测试不算云端的整理次数（LLMUse）
+        _ = try await LLMUse.$current.withValue(LLMUse(meeting: nil, purpose: "test")) {
+            try await LLMClient.generate(provider: provider, model: model, thinkingEffort: thinkingEffort, system: NotesPrompt.system(language),
+                                         prompt: prompt, onStart: { _ in })
+        }
         SummarizerPause.clear()
         return Int(Date().timeIntervalSince(started).rounded())
     }

@@ -293,7 +293,7 @@ public sealed class OpenAICompatibleApi(LLMClient client, string model, string b
             if (Language is not null) r.Headers.AcceptLanguage.ParseAdd(Language);
             AddHeaders(r);
             return r;
-        }, provider, cancel);
+        }, provider, cancel, PlainServerErrors ? 1 : null);
     }
 
     void AddHeaders(HttpRequestMessage request)
@@ -577,7 +577,7 @@ public sealed class EnterpriseApi(LLMClient client, string model) : ILLMBackend
                 return token;
             },
             RequiresModel = false, Name = access.IsCloud ? L.T("拾音雲端") : L.T("公司的伺服器"), Language = access.Language, PlainServerErrors = true, Http = access.Http,
-            Headers = () => OpenAICompatibleApi.WorkspaceHeaders(access),
+            Headers = () => LLMUse.Headers(OpenAICompatibleApi.WorkspaceHeaders(access)),
         };
     }
 

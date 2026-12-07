@@ -18,10 +18,15 @@ struct FolderRuleSheet: View {
     }
 
     var body: some View {
-        let matching = (try? model.db.meetingsMatching(rule).count) ?? 0
+        // 用已经在内存的清单算（同 AppDatabase.meetingsMatching）：每打一个字都会重算，不能每次都去读整张表
+        let rule = self.rule
+        let matching = model.meetings.count { row in
+            row.meeting.folderId == nil
+                && rule.matches(title: row.meeting.displayTitle, attended: model.meetingPeople[row.id] ?? [], templateId: row.meeting.templateId)
+        }
         VStack(alignment: .leading, spacing: 16) {
             // 同其他弹窗的样子（R106、design §80）
-            SheetHeader(title: String(localized: "「\(model.folderName(folderId))」自动加入的条件"),
+            SheetHeader(title: String(localized: "「\(model.folderPathText(folderId))」自动加入的条件"),
                         subtitle: String(localized: "符合任一个条件的新会议，会自动放进这个文件夹。已经在别的文件夹的会议不会移动。"))
             VStack(alignment: .leading, spacing: 6) {
                 SheetFieldLabel(String(localized: "标题包含"))
@@ -99,7 +104,7 @@ struct FolderSuggestionBanner: View {
             Spacer(minLength: 8)
             Button("不用") { model.dismissFolderSuggestion(meetingId) }
             Button("放进去") { model.acceptFolderSuggestion(meetingId, folderId: suggestion.folderId) }
-                .buttonStyle(.borderedProminent)
+                .primaryActionStyle()
         }
         .font(.callout)
         .padding(.horizontal, 14)

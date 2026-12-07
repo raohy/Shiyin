@@ -2,10 +2,14 @@
 // 用詞跟 app 一致：整理工具、待確認、逐字稿、標記重點、不整理。
 
 export const GITHUB = 'https://github.com/juinwei7/Shiyin';
-export const KOFI = 'https://ko-fi.com/weiwei_chang';
 // 公司導入企業伺服器的洽詢（website.md §17）：Cloudflare Email Routing 轉到作者的信箱
 export const CONTACT = 'shiyin@weibuilds.com';
+// Discord 社群的邀請連結（永久）；網站上一律連 /discord（_redirects 轉過去），換邀請碼只改這裡
+export const DISCORD = 'https://discord.gg/bnZBUzWsEn';
 const AMI = 'https://groups.inf.ed.ac.uk/ami/corpus/';
+// Mac 版換成 Apple 認證的簽章之後（website.md §6.2、design §112.6）：site.yml 帶 repo 變數 SHIYIN_DEVELOPER_ID，
+// 安裝步驟剩兩步、不放被擋的示範
+export const NOTARIZED = process.env.SHIYIN_DEVELOPER_ID === '1';
 
 export const content = {
   zh: {
@@ -111,7 +115,7 @@ export const content = {
     organize: {
       h2: '會議多了，用資料夾整理',
       short: '會議多了也找得到：拖進資料夾，或讓它自動歸類。',
-      points: ['設好條件，新會議自動放進資料夾', '依日期、月份、資料夾分組排序', '只看待確認、有你待辦的會議'],
+      points: ['設好條件，新會議自動放進資料夾', '展開資料夾，就看得到哪一場在錄音、轉錄到哪裡', '依日期、月份、資料夾分組排序', '只看待確認、有你待辦的會議'],
       docs: 'organize',
       more: '了解資料夾的細節',
     },
@@ -137,15 +141,17 @@ export const content = {
         ['費用', '免費，AGPL-3.0 授權開源'],
       ],
       firstOpen: '第一次打開：',
-      starAsk: '拾音是個人的開源專案。覺得好用的話，到 GitHub 點一顆星，能讓更多人看到它；也可以請我喝杯咖啡。',
-      coffee: '請我喝杯咖啡',
-      steps: [
+      starAsk: '拾音是個人的開源專案。覺得好用的話，到 GitHub 點一顆星，能讓更多人看到它。',
+      steps: NOTARIZED ? [
+        '打開 DMG，把拾音拖進「應用程式」。',
+        '第一次打開時 macOS 會問「這是從網路下載的 app，確定要打開嗎？」，按「打開」就好（拾音經過 Apple 公證）。',
+      ] : [
         '打開 DMG，把拾音拖進「應用程式」。',
         '第一次打開時 macOS 會擋下來（拾音沒有 Apple 開發者簽章）：按「完成」，不要按「丟到垃圾桶」。',
         '到「系統設定 → 隱私權與安全性」，往下捲到「安全性」，按「強制打開」，再按一次「強制打開」並輸入密碼。',
       ],
-      // 第一次打開被擋時的示範（真的 macOS 26 畫面，只有中文版：警告和系統設定的字是中文）
-      gatekeeper: {
+      // 第一次打開被擋時的示範（真的 macOS 26 畫面，只有中文版：警告和系統設定的字是中文）；換成 Apple 認證的簽章之後不放
+      gatekeeper: NOTARIZED ? undefined : {
         label: '第一次打開被擋的時候',
         alt1: 'macOS 的警告「未打開『拾音』」，下面有「完成」和「丟到垃圾桶」兩個按鈕',
         alt2: '系統設定的「隱私權與安全性」：已阻擋「拾音」以保護你的 Mac，旁邊有「強制打開」按鈕',
@@ -181,7 +187,7 @@ export const content = {
         available: (href) => `有 Windows 版，Windows 11（x64 和 ARM）都能用，功能跟 Mac 版一樣，<a href="${href}">看 Windows 版</a>。沒有手機版。`,
       },
     },
-    footer: { tagline: '拾音 Shiyin，個人開源專案', sponsor: '贊助', windows: 'Windows 版', mac: 'Mac 版' },
+    footer: { tagline: '拾音 Shiyin，個人開源專案', windows: 'Windows 版', mac: 'Mac 版' },
     // Windows 版的頁面（docs/website.md §16）：有 Windows 版的 release 才產生
     windowsPage: {
       title: '拾音 Shiyin for Windows｜Windows 會議記錄、逐字稿 app，免費開源、錄音不上傳',
@@ -398,7 +404,7 @@ export const content = {
     organize: {
       h2: 'Lots of meetings? Keep them in folders',
       short: 'Find any meeting: drag it into a folder, or let folders file it for you.',
-      points: ['Rules file new meetings automatically', 'Group by month or folder, sort any way', 'Show only meetings that need you'],
+      points: ['Rules file new meetings automatically', 'Open a folder to see what’s recording or transcribing', 'Group by month or folder, sort any way', 'Show only meetings that need you'],
       docs: 'organize',
       more: 'More about folders',
     },
@@ -422,9 +428,11 @@ export const content = {
         ['Price', 'Free, open source under the GNU AGPL-3.0'],
       ],
       firstOpen: 'Opening it the first time:',
-      starAsk: 'Shiyin is a personal open-source project. If you find it useful, a star on GitHub helps more people find it, or you can buy me a coffee.',
-      coffee: 'Buy me a coffee',
-      steps: [
+      starAsk: 'Shiyin is a personal open-source project. If you find it useful, a star on GitHub helps more people find it.',
+      steps: NOTARIZED ? [
+        'Open the DMG and drag Shiyin to Applications.',
+        'The first time you open it, macOS asks whether to open an app downloaded from the internet: click Open (Shiyin is notarized by Apple).',
+      ] : [
         'Open the DMG and drag Shiyin to Applications.',
         'macOS blocks Shiyin the first time you open it, because it isn’t notarized by Apple: click Done, not Move to Trash.',
         'Go to System Settings → Privacy & Security, scroll down to Security and click Open Anyway, then click Open Anyway again and enter your password.',
@@ -455,7 +463,7 @@ export const content = {
         available: (href) => `There’s a Windows version for Windows 11 (x64 and ARM) with the same features: <a href="${href}">Shiyin for Windows</a>. There’s no phone version.`,
       },
     },
-    footer: { tagline: 'Shiyin, a personal open-source project', sponsor: 'Sponsor', windows: 'Windows', mac: 'Mac' },
+    footer: { tagline: 'Shiyin, a personal open-source project', windows: 'Windows', mac: 'Mac' },
     windowsPage: {
       title: 'Shiyin for Windows: Free Meeting Notes App, Transcribed Locally',
       description: 'Record Zoom, Meet and Teams without a bot, transcribe on your Windows 11 PC, and get meeting notes where every item has a timestamp that plays what was said. Faster with an NVIDIA graphics card. Recordings are never uploaded. Free and open source.',
@@ -670,7 +678,7 @@ export const content = {
     organize: {
       h2: '会議が増えたら、フォルダで整理',
       short: '会議が増えても迷わない。フォルダにドラッグ、または自動で振り分け。',
-      points: ['条件を付ければ新しい会議を自動で整理', '月やフォルダでまとめ、自由に並べ替え', '要確認や自分の ToDo がある会議だけ表示'],
+      points: ['条件を付ければ新しい会議を自動で整理', 'フォルダを開けば、録音中・文字起こし中の会議がわかる', '月やフォルダでまとめ、自由に並べ替え', '要確認や自分の ToDo がある会議だけ表示'],
       docs: 'organize',
       more: 'フォルダについて詳しく',
     },
@@ -695,9 +703,11 @@ export const content = {
         ['価格', '無料、AGPL-3.0 ライセンスのオープンソース'],
       ],
       firstOpen: '初めて開くとき：',
-      starAsk: '拾音は個人のオープンソースプロジェクトです。役に立ったら GitHub でスターを付けてください。もっと多くの人に届きます。コーヒーをおごっていただくこともできます。',
-      coffee: 'コーヒーをおごる',
-      steps: [
+      starAsk: '拾音は個人のオープンソースプロジェクトです。役に立ったら GitHub でスターを付けてください。もっと多くの人に届きます。',
+      steps: NOTARIZED ? [
+        'DMG を開き、拾音を「アプリケーション」フォルダにドラッグします。',
+        '初めて開くとき、インターネットからダウンロードしたアプリを開くか macOS に確認されるので、「開く」をクリックします（拾音は Apple の公証を受けています）。',
+      ] : [
         'DMG を開き、拾音を「アプリケーション」フォルダにドラッグします。',
         '拾音は Apple の公証を受けていないため、初めて開くときは macOS にブロックされます。「完了」をクリックしてください（「ゴミ箱に入れる」は押さないでください）。',
         '「システム設定」→「プライバシーとセキュリティ」の「セキュリティ」で「このまま開く」をクリックし、もう一度「このまま開く」を押してパスワードを入力します。',
@@ -728,7 +738,7 @@ export const content = {
         available: (href) => `Windows 版があります。Windows 11（x64 と ARM）で、Mac 版と同じ機能を使えます（<a href="${href}">Windows 版</a>）。スマートフォン版はありません。`,
       },
     },
-    footer: { tagline: '拾音 Shiyin、個人のオープンソースプロジェクト', sponsor: '支援する', windows: 'Windows 版', mac: 'Mac 版' },
+    footer: { tagline: '拾音 Shiyin、個人のオープンソースプロジェクト', windows: 'Windows 版', mac: 'Mac 版' },
     windowsPage: {
       title: '拾音 Shiyin for Windows｜Windows の議事録・文字起こしアプリ（無料、ローカル処理）',
       description: 'Windows 11 で録音して文字起こしし、議事録にまとめます。Zoom、Meet、Teams もボットなしで録音でき、録音はアップロードされません。NVIDIA のグラフィックスカードがあると文字起こしが速くなります。無料、オープンソース。',

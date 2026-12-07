@@ -51,8 +51,12 @@ public sealed class RecorderTests : IDisposable
         long fed;
         public bool Finished { get; private set; }
 
+        /// <summary>每次收音故意拖幾毫秒：把「寫檔執行緒正在交音訊給逐字稿」的時間拉長（測停止時的死結）</summary>
+        public int FeedDelay { get; init; }
+
         public void Feed(ReadOnlySpan<float> samples)
         {
+            if (FeedDelay > 0) Thread.Sleep(FeedDelay);
             var before = fed / 16000;
             fed += samples.Length;
             Volatile?.Invoke("說話中");
@@ -73,22 +77,16 @@ public sealed class RecorderTests : IDisposable
     }
 
     Recorder Make(AppSettings settings, List<FakeLive>? lives = null, Func<float[], Dictionary<MeetingLanguage, double>>? detect = null,
-                  long? available = 50_000_000_000, IAudioSource? source = null) =>
+                  long? available = 50_000_000_000, IAudioSource? source = null, int feedDelay = 0) =>
         new(settings, paths, NoPower.Instance, new Recorder.Hooks(
             (_, _) => source is null ? [] : [(0, source)],
             _ =>
             {
-                var live = new FakeLive();
+                var live = new FakeLive { FeedDelay = feedDelay };
                 lock (lives ?? []) lives?.Add(live);
                 return live;
             },
             detect, _ => available));
-
-    static async Task Until(Func<bool> condition, int seconds = 20)
-    {
-        for (var i = 0; i < seconds * 50 && !condition(); i++) await Task.Delay(20);
-        Assert.True(condition());
-    }
 
     static (int Channels, long Frames, float[][] Data) Read(string path)
     {
@@ -113,8 +111,8 @@ public sealed class RecorderTests : IDisposable
         recorder.StartSimulated(7, Wav(12), 8, both: true, MeetingLanguage.Zh, new WavDecoder());
         Assert.True(recorder.IsRecording);
         Assert.Equal("both", recorder.Source);
-        await Until(() => recorder.Elapsed >= 11.95);
-        await Until(() => recorder.LiveLines.Count >= 3);
+        await Eventually(() => recorder.Elapsed >= 11.95);
+        await Eventually(() => recorder.LiveLines.Count >= 3);
         recorder.Stop();
         Assert.False(recorder.IsRecording);
         Assert.NotNull(result);
@@ -130,6 +128,142 @@ public sealed class RecorderTests : IDisposable
         Assert.Contains("第 1 句", finals);
     }
 
+    /// <summary>
+    /// 錄音中提問（M§129.2，同 Mac 的 testVolatileNotSent）：送出時讀錄音的即時逐字稿，只有已定稿的句子，還在變的那一句（VolatileText）不送；
+    /// 有沒有句子（HasLiveLines）第一句定稿時才變
+    /// </summary>
+    [Fact]
+    public async Task LiveAskSendsOnlyFinishedLines()
+    {
+        var recorder = Make(AppSettings.InMemory(new Dictionary<string, string> { ["autoDetectLanguage"] = "NO" }), []);
+        Assert.False(recorder.HasLiveLines);
+        recorder.StartSimulated(8, Wav(12), 8, both: false, MeetingLanguage.Zh, new WavDecoder());
+        await Eventually(() => recorder.LiveLines.Count >= 2 && recorder.VolatileText.Length > 0);
+        Assert.True(recorder.HasLiveLines);
+        var live = recorder.LiveLines;
+        var volatileText = recorder.VolatileText;
+        recorder.Stop();
+        var lines = AskService.LiveTranscript(live);
+        Assert.Equal(live.Count, lines.Count);
+        Assert.Equal("[00:00] 第 1 句", lines[0]);
+        // 之後每一句都是「[時間] 第 n 句」：CI 忙的時候切句的時間會差一點（2026-12-06 第二句變成 [00:02] 第 3 句），不比對確切的秒數和句號
+        Assert.All(lines, l => Assert.Matches(@"^\[\d\d:\d\d\] 第 \d+ 句$", l));
+        Assert.Equal("說話中", volatileText);
+        var prompt = Shiyin.Notes.AskPrompt.LivePrompt(new Meeting { MeetingDate = "2026-12-05" }, lines, [], [], "剛剛說了什麼？", "2026-12-05");
+        Assert.Contains("[00:00] 第 1 句", prompt);
+        Assert.DoesNotContain(volatileText, prompt);
+    }
+
+    [Fact]
+    public async Task StopWhileLiveTranscriptIsFedDoesNotDeadlock()
+    {
+        // 即時逐字稿還在收音的時候按停止：寫檔執行緒正把音訊交給逐字稿（事件要拿 Recorder 的鎖），Stop 不能拿著同一把鎖等它收尾。
+        // 以前會互等到永遠（win-v5.5.2 的 CI 在 x64 卡了兩次，整個測試程序沒有輸出）。
+        // 逐字稿每次收音拖 95 毫秒（寫檔的週期是 100 毫秒），停止時幾乎一定正好在交音訊；整段放在背景跑、給 60 秒，
+        // 再壞掉時是這個測試失敗，不是整個測試程序卡住
+        var settings = AppSettings.InMemory(new Dictionary<string, string> { ["autoDetectLanguage"] = "NO" });
+        await Task.Run(async () =>
+        {
+            for (var round = 0; round < 5; round++)
+            {
+                var recorder = Make(settings, [], feedDelay: 95);
+                recorder.StartSimulated(100 + round, Wav(30), 20, both: true, MeetingLanguage.Zh, new WavDecoder());
+                await Eventually(() => recorder.LiveLines.Count >= 1);
+                await Task.Delay(round * 23 % 100);   // 每一輪停在寫檔週期裡不同的地方
+                recorder.Stop();
+                Assert.False(recorder.IsRecording);
+            }
+        }).WaitAsync(TimeSpan.FromSeconds(60));
+    }
+
+    /// <summary>
+    /// 停的時候等收音的執行緒結束的音源（真的 WASAPI 音源也是這樣）。那條執行緒結束前還會回報「裝置變了」（InterruptsOnStop 次，
+    /// 回報要拿 Recorder 的鎖）；SlowRestart：重新開始要這麼久（藍牙裝置）
+    /// </summary>
+    sealed class JoiningSource : IAudioSource
+    {
+        public Action<float[]>? OnSamples { get; set; }
+        public Action? OnInterruption { get; set; }
+        public int InterruptsOnStop;
+        public TimeSpan SlowRestart;
+        public int Starts => Volatile.Read(ref starts);
+        public bool Running => thread is { IsAlive: true };
+        int starts;
+        CancellationTokenSource? cancel;
+        volatile Thread? thread;
+
+        public void Start()
+        {
+            if (Interlocked.Increment(ref starts) > 1 && SlowRestart > TimeSpan.Zero) Thread.Sleep(SlowRestart);
+            var cts = cancel = new CancellationTokenSource();
+            var capture = new Thread(() =>
+            {
+                while (!cts.Token.WaitHandle.WaitOne(20)) OnSamples?.Invoke(new float[320]);
+                if (Interlocked.Decrement(ref InterruptsOnStop) >= 0) OnInterruption?.Invoke();
+            }) { IsBackground = true };
+            thread = capture;
+            capture.Start();
+        }
+
+        public void Stop()
+        {
+            cancel?.Cancel();
+            thread?.Join();
+            thread = null;
+        }
+    }
+
+    [Fact]
+    public async Task RestartWhileTheSourceThreadReportsBackDoesNotDeadlock()
+    {
+        // 重新連接要等音源收音的執行緒結束，那條執行緒這時正好回報「裝置變了」（要拿 Recorder 的鎖）：重新連接不能拿著同一把鎖等它，
+        // 不然互等到永遠（design-windows §6：鎖裡不等別的執行緒）。整段放在背景跑、給 60 秒：再壞掉時是這個測試失敗，不是整個測試程序卡住
+        await Task.Run(async () =>
+        {
+            var source = new JoiningSource { InterruptsOnStop = 2 };
+            var recorder = Make(Quiet(), source: source);
+            recorder.Start(11, MeetingLanguage.Zh, "mic");
+            await Eventually(() => recorder.Elapsed > 0.2);
+            // 換麥克風：在呼叫的執行緒上重新連接，回來時已經接上
+            recorder.SwitchMicrophone("");
+            Assert.Equal(2, source.Starts);
+            // 收音的執行緒回報的「裝置變了」排的兩次重新連接也做得完
+            await Eventually(() => source.Starts >= 4, 10);
+            var before = recorder.Elapsed;
+            await Eventually(() => recorder.Elapsed > before + 0.2);
+            recorder.Stop();
+            Assert.False(recorder.IsRecording);
+            Assert.False(source.Running);
+        }).WaitAsync(TimeSpan.FromSeconds(60));
+    }
+
+    [Fact]
+    public async Task SlowRestartDoesNotHoldTheRecorderLockAndStopWaitsForIt()
+    {
+        // 重新開始很慢的音源（藍牙）：重新連接的那 1.5 秒裡讀狀態不用等（畫面不會凍住）；這時候按停止，等重新連接做完才停音源，
+        // 停止回來之後音源沒有在收音，之後也不會又被開起來
+        await Task.Run(async () =>
+        {
+            var source = new JoiningSource { SlowRestart = TimeSpan.FromSeconds(1.5) };
+            var recorder = Make(Quiet(), source: source);
+            recorder.Start(12, MeetingLanguage.Zh, "mic");
+            await Eventually(() => recorder.Elapsed > 0.2);
+            recorder.SimulateInterruption(0, 1);
+            // 0.3 秒後開始重新連接：音源停了、還沒開起來
+            await Eventually(() => source.Starts == 2 && !source.Running, 5);
+            var reading = System.Diagnostics.Stopwatch.StartNew();
+            _ = recorder.LiveLines;
+            _ = recorder.StopAt;
+            Assert.True(reading.ElapsedMilliseconds < 500, $"讀狀態等了 {reading.ElapsedMilliseconds} 毫秒");
+            recorder.Stop();
+            Assert.False(recorder.IsRecording);
+            Assert.False(source.Running);
+            await Task.Delay(500);
+            Assert.False(source.Running);
+            Assert.Equal(2, source.Starts);
+        }).WaitAsync(TimeSpan.FromSeconds(60));
+    }
+
     [Fact]
     public async Task PauseDropsAudio()
     {
@@ -141,7 +275,7 @@ public sealed class RecorderTests : IDisposable
         Assert.False(recorder.CanPauseMic);
         recorder.SetMicPaused(true);
         Assert.False(recorder.MicPaused);
-        await Until(() => recorder.Elapsed >= 1);
+        await Eventually(() => recorder.Elapsed >= 1);
         recorder.Pause();
         Assert.True(recorder.IsPaused);
         var paused = recorder.Elapsed;
@@ -163,23 +297,25 @@ public sealed class RecorderTests : IDisposable
         Recorder.Result? result = null;
         recorder.Finished += r => result = r;
         // 兩聲道是同一個音檔（同 Mac 的 record-sim）：沒暫停的地方兩邊一樣
-        recorder.StartSimulated(1, Wav(8), 4, both: true, MeetingLanguage.Zh, new WavDecoder());
+        // 2 倍速、檢查的區段離切換的時間點至少 1 秒（實際 0.5 秒）：Elapsed 是計時器更新的，機器忙的時候會比實際送到哪裡晚，
+        // 靜音是照樣本送到的時間算的。4 倍速、只留 0.5 秒時，在慢的 CI（macOS）上暫停前就多送了一塊進去
+        recorder.StartSimulated(1, Wav(8), 2, both: true, MeetingLanguage.Zh, new WavDecoder());
         Assert.True(recorder.CanPauseMic);
-        await Until(() => recorder.Elapsed >= 2);
+        await Eventually(() => recorder.Elapsed >= 2);
         recorder.SetMicPaused(true);
         Assert.True(recorder.MicPaused);
         // 暫停的時段（R116.7）：還沒繼續時沒有結束時間
         var open = Assert.Single(recorder.MicPauses);
         Assert.InRange(open.Start, 2, 2.5);
         Assert.Null(open.End);
-        await Until(() => recorder.Elapsed >= 5);
+        await Eventually(() => recorder.Elapsed >= 5.5);
         recorder.SetMicPaused(false);
         var closed = Assert.Single(recorder.MicPauses);
-        Assert.InRange(closed.End!.Value, 5, 5.5);
+        Assert.InRange(closed.End!.Value, 5.5, 6);
         // 第二次暫停到停止都沒繼續：結束時間是錄音長度
-        await Until(() => recorder.Elapsed >= 7);
+        await Eventually(() => recorder.Elapsed >= 7.4);
         recorder.SetMicPaused(true);
-        await Until(() => recorder.Elapsed >= 7.95);
+        await Eventually(() => recorder.Elapsed >= 7.95);
         recorder.Stop();
         Assert.Equal(2, result!.MicPauses!.Count);
         Assert.Equal(closed, result.MicPauses[0]);
@@ -187,11 +323,11 @@ public sealed class RecorderTests : IDisposable
         var (_, frames, data) = Read(result!.File!);
         // 長度不變：暫停麥克風時那一聲道寫 0，不是丟掉（R116.1）
         Assert.Equal(8 * 16000, frames);
-        // 暫停的那段（3～4 秒，離切換的時間點遠一點）麥克風全是 0、電腦聲音照常
-        Assert.All(data[0][(3 * 16000)..(4 * 16000)], s => Assert.Equal(0f, s));
-        Assert.Contains(data[1][(3 * 16000)..(4 * 16000)], s => s != 0);
+        // 暫停的那段（3.5～4.5 秒，離切換的時間點遠一點）麥克風全是 0、電腦聲音照常
+        Assert.All(data[0][(7 * 8000)..(9 * 8000)], s => Assert.Equal(0f, s));
+        Assert.Contains(data[1][(7 * 8000)..(9 * 8000)], s => s != 0);
         Assert.Equal(data[1][..16000], data[0][..16000]);
-        Assert.Equal(data[1][(6 * 16000)..(7 * 16000)], data[0][(6 * 16000)..(7 * 16000)]);
+        Assert.Equal(data[1][(13 * 8000)..(14 * 8000)], data[0][(13 * 8000)..(14 * 8000)]);
     }
 
     [Fact]
@@ -207,14 +343,15 @@ public sealed class RecorderTests : IDisposable
         var changes = new List<MeetingLanguage>();
         recorder.LanguageChanged += (_, l) => { lock (changes) changes.Add(l); };
         recorder.StartSimulated(3, Wav(30, blockSeconds: 1, loud: 0.2f, quiet: 0.002f), 20, both: false, MeetingLanguage.Zh, new WavDecoder());
-        await Until(() => recorder.LanguageSwitch is not null);
+        await Eventually(() => recorder.LanguageSwitch is not null);
         Assert.Equal((MeetingLanguage.Zh, MeetingLanguage.En), recorder.LanguageSwitch);
         Assert.Equal(MeetingLanguage.En, recorder.Language);
         Assert.Equal([MeetingLanguage.En], changes);
-        // 湊滿 10 秒有聲音的片段才交出去；20 倍速時寫檔一次送 2 秒，會多一點
-        Assert.InRange(detected!.Length / 16000.0, 9.9, 12.1);
+        // 湊滿 10 秒有聲音的片段才交出去；20 倍速時寫檔一次送 2 秒，會多一點。機器忙的時候一次送得更多（CI 偶發 12 秒多），
+        // 上限只擋明顯不對的
+        Assert.InRange(detected!.Length / 16000.0, 9.9, 20);
         // 新的即時辨識從錄到的秒數接著算
-        await Until(() => lives.Count == 2 && lives[1].Offset > 0);
+        await Eventually(() => lives.Count == 2 && lives[1].Offset > 0);
         recorder.Stop();
     }
 
@@ -247,7 +384,7 @@ public sealed class RecorderTests : IDisposable
         Assert.Equal(new Recorder.MicHintInfo("AirPods Pro", BuiltIn), recorder.MicHint);
         Assert.Contains("AirPods Pro", recorder.MicHint!.Text);
         Assert.Single(appeared);
-        await Until(() => recorder.Elapsed > 0.5);
+        await Eventually(() => recorder.Elapsed > 0.5);
         // 「改用」：存成設定、換成內建、提醒收起來，錄音不中斷
         recorder.SwitchMicrophone(BuiltIn.Id);
         Assert.Equal("in", settings.InputDevice);
@@ -294,11 +431,11 @@ public sealed class RecorderTests : IDisposable
     {
         var recorder = Make(AppSettings.InMemory(new Dictionary<string, string> { ["liveTranscription"] = "NO", ["autoDetectLanguage"] = "NO" }));
         recorder.StartSimulated(4, Wav(20), 1, both: false, MeetingLanguage.Zh, new WavDecoder());
-        await Until(() => recorder.Elapsed > 0.3);
+        await Eventually(() => recorder.Elapsed > 0.3);
         recorder.SimulateStall(0, 4.5);
-        await Until(() => recorder.DeviceWarning is not null, 6);
+        await Eventually(() => recorder.DeviceWarning is not null, 6);
         Assert.Contains("麥克風", recorder.DeviceWarning);
-        await Until(() => recorder.DeviceWarning is null, 6);
+        await Eventually(() => recorder.DeviceWarning is null, 6);
         // 換裝置的通知連續來好幾次，只重新開始一次（之後照常收到資料）
         recorder.SimulateInterruption(0);
         await Task.Delay(600);
@@ -399,7 +536,7 @@ public sealed class RecorderTests : IDisposable
         ];
         var recorder = MakeBoth(settings, mic, system, () => apps);
         recorder.Start(11, MeetingLanguage.Zh, "both");
-        await Until(() => recorder.Hint == Recorder.LevelHint.SystemElsewhere);
+        await Eventually(() => recorder.Hint == Recorder.LevelHint.SystemElsewhere);
         Assert.Equal("Microsoft Teams", recorder.SystemCulprit?.Name);
         var text = recorder.HintText(Recorder.LevelHint.SystemElsewhere);
         Assert.Contains("Microsoft Teams", text);
@@ -407,7 +544,7 @@ public sealed class RecorderTests : IDisposable
         Assert.Contains("「Speakers」", text);
         // 電腦聲音恢復就收起來（R75.1）
         system.Loud = true;
-        await Until(() => recorder.Hint is null);
+        await Eventually(() => recorder.Hint is null);
         recorder.Stop();
     }
 
@@ -424,12 +561,12 @@ public sealed class RecorderTests : IDisposable
         recorder.Start(14, MeetingLanguage.Zh, "both");
         await Task.Delay(500);
         mic.Loud = false;
-        await Until(() => mic.Starts >= 2, 5);
+        await Eventually(() => mic.Starts >= 2, 5);
         // 還是 0：2 秒內不再重新連接，之後再試一次
         var first = mic.Starts;
         await Task.Delay(800);
         Assert.Equal(first, mic.Starts);
-        await Until(() => mic.Starts > first, 5);
+        await Eventually(() => mic.Starts > first, 5);
         // 自己暫停麥克風：寫進去的 0 不算，不重新連接
         recorder.SetMicPaused(true);
         await Task.Delay(300);
@@ -457,10 +594,10 @@ public sealed class RecorderTests : IDisposable
         var playing = true;
         var recorder = MakeBoth(settings, new ToneSource { Loud = true }, new ToneSource(), () => playing ? apps : []);
         recorder.Start(12, MeetingLanguage.Zh, "both");
-        await Until(() => recorder.Hint == Recorder.LevelHint.SystemMissing);
+        await Eventually(() => recorder.Hint == Recorder.LevelHint.SystemMissing);
         Assert.Contains("Zoom", recorder.HintText(Recorder.LevelHint.SystemMissing));
         playing = false;
-        await Until(() => recorder.Hint is null);
+        await Eventually(() => recorder.Hint is null);
         recorder.Stop();
 
         var quiet = MakeBoth(settings, new ToneSource { Loud = true }, new ToneSource(), () => []);
@@ -484,7 +621,7 @@ public sealed class RecorderTests : IDisposable
         var recorder = Make(Quiet(), source: source);
         recorder.Start(9, MeetingLanguage.Zh, "mic");
         // 開始 + 5 次重新開始：0.3、0.3、0.3 秒之後是 2、4 秒（加上每次開始後 0.2 秒才送通知）
-        await Until(() => source.Count >= 6, 15);
+        await Eventually(() => source.Count >= 6, 15);
         var gaps = source.Gaps();
         Assert.All(gaps[..3], g => Assert.InRange(g, 0.4, 1.5));
         Assert.InRange(gaps[3], 2.1, 3.5);
@@ -503,11 +640,11 @@ public sealed class RecorderTests : IDisposable
         var source = new FlappingSource { Flaps = 1, SilentAfterRestart = 4.5 };
         var recorder = Make(Quiet(), source: source);
         recorder.Start(10, MeetingLanguage.Zh, "mic");
-        await Until(() => source.Count >= 2, 5);
+        await Eventually(() => source.Count >= 2, 5);
         // 3 秒沒有資料時照舊提示，但不重新開始；資料來了提示收起
-        await Until(() => recorder.DeviceWarning is not null, 6);
+        await Eventually(() => recorder.DeviceWarning is not null, 6);
         Assert.Contains("正在重新連接", recorder.DeviceWarning);
-        await Until(() => recorder.DeviceWarning is null, 6);
+        await Eventually(() => recorder.DeviceWarning is null, 6);
         Assert.Equal(2, source.Count);
         recorder.Stop();
     }
@@ -585,10 +722,10 @@ public sealed class RecorderTests : IDisposable
         recorder.IdlePromptAppeared += () => Interlocked.Increment(ref prompts);
         recorder.Finished += r => result = r;
         recorder.StartSimulated(5, SpeechThenQuiet(2, 30), 4, both: false, MeetingLanguage.Zh, new WavDecoder());
-        await Until(() => recorder.IdlePrompt);
+        await Eventually(() => recorder.IdlePrompt);
         Assert.InRange(recorder.LastSpeechAt, 1, 3);
         Assert.Equal(1, prompts);
-        await Until(() => result is not null);
+        await Eventually(() => result is not null);
         Assert.False(recorder.IsRecording);
         Assert.InRange(result!.IdleSince!.Value, 1, 3);
         Assert.InRange(result.Duration, result.IdleSince.Value + 7.5, result.IdleSince.Value + 9.5);
@@ -613,10 +750,10 @@ public sealed class RecorderTests : IDisposable
         recorder.SetStopTimer(DateTime.Now.AddSeconds(0.5));
         recorder.Pause();
         // StopTimerDue 在鎖外面、倒數設好之後才發：等事件，不是等 StopCountdown（CI 的機器慢時兩者之間有空檔，win-v5.1.0 第一次建置失敗在這裡）
-        await Until(() => Volatile.Read(ref due) == 1, 10);
+        await Eventually(() => Volatile.Read(ref due) == 1, 10);
         Assert.NotNull(recorder.StopCountdown);
         Assert.True(recorder.IsRecording);   // 倒數中還在錄
-        await Until(() => result is not null, 10);
+        await Eventually(() => result is not null, 10);
         Assert.True(result!.Scheduled);
         Assert.Null(result.IdleSince);
         Assert.Equal(1, due);
@@ -638,7 +775,7 @@ public sealed class RecorderTests : IDisposable
         recorder.StopCountdownSeconds = 1;
         recorder.StartSimulated(11, Wav(30), 1, both: false, MeetingLanguage.Zh, new WavDecoder());
         recorder.SetStopTimer(DateTime.Now.AddSeconds(0.3));
-        await Until(() => recorder.StopCountdown is not null, 10);
+        await Eventually(() => recorder.StopCountdown is not null, 10);
         recorder.SetStopTimer(null);
         Assert.Null(recorder.StopCountdown);
         Assert.Null(recorder.StopAt);
@@ -646,7 +783,7 @@ public sealed class RecorderTests : IDisposable
         Assert.True(recorder.IsRecording);
         // 倒數中換成新的時間：倒數收起、等新的時間
         recorder.SetStopTimer(DateTime.Now.AddSeconds(0.3));
-        await Until(() => recorder.StopCountdown is not null, 10);
+        await Eventually(() => recorder.StopCountdown is not null, 10);
         recorder.SetStopTimer(DateTime.Now.AddMinutes(30));
         Assert.Null(recorder.StopCountdown);
         await Task.Delay(1500);
@@ -661,7 +798,7 @@ public sealed class RecorderTests : IDisposable
         recorder.IdleRemindSeconds = 3;
         recorder.IdleStopSeconds = 60;
         recorder.StartSimulated(6, SpeechThenQuiet(1, 30), 4, both: false, MeetingLanguage.Zh, new WavDecoder());
-        await Until(() => recorder.IdlePrompt);
+        await Eventually(() => recorder.IdlePrompt);
         recorder.ContinueAfterIdle();
         Assert.False(recorder.IdlePrompt);
         Assert.InRange(recorder.IdleSeconds, 0, 1);
@@ -676,7 +813,7 @@ public sealed class RecorderTests : IDisposable
         off.IdleRemindSeconds = 2;
         off.IdleStopSeconds = 4;
         off.StartSimulated(7, SpeechThenQuiet(1, 40), 8, both: false, MeetingLanguage.Zh, new WavDecoder());
-        await Until(() => off.Elapsed >= 10);
+        await Eventually(() => off.Elapsed >= 10);
         Assert.False(off.IdlePrompt);
         Assert.True(off.IsRecording);
         off.Stop();
@@ -685,8 +822,8 @@ public sealed class RecorderTests : IDisposable
         talking.IdleRemindSeconds = 3;
         talking.IdleStopSeconds = 6;
         talking.StartSimulated(8, SpeechThenQuiet(0, 40), 4, both: false, MeetingLanguage.Zh, new WavDecoder());
-        await Until(() => talking.LiveActive);
-        await Until(() => talking.Elapsed >= 10);
+        await Eventually(() => talking.LiveActive);
+        await Eventually(() => talking.Elapsed >= 10);
         Assert.False(talking.IdlePrompt);
         Assert.True(talking.IsRecording);
         talking.Stop();

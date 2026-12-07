@@ -6,6 +6,8 @@ enum RenameTarget: Identifiable, Equatable {
     case folder(Int64)
     /// 新文件夹：建立后把这几场会议移进去
     case newFolder([Int64])
+    /// 添加子文件夹（R153.1）：放在这个文件夹里
+    case newSubfolder(Int64)
     case person(Int64)
     case bookmark(Int64)
     /// 词汇表的群组（design §100.3）；新群组建立后把这几个词加进去（空的就是只建群组）
@@ -23,7 +25,7 @@ extension AppModel {
             guard let meeting = (meetings + trash).first(where: { $0.id == id })?.meeting ?? (try? db.meeting(id)) else { return "" }
             return meeting.title.isEmpty ? meeting.displayTitle : meeting.title
         case .folder(let id): return folderName(id)
-        case .newFolder: return ""
+        case .newFolder, .newSubfolder: return ""
         case .person(let id):
             // 人物总览只在打开过人物列表后才有；没有时从数据库读
             return peopleOverview.first { $0.id == id }?.name ?? ((try? db.peopleSummaries()) ?? people).first { $0.id == id }?.name ?? ""
@@ -38,10 +40,14 @@ extension AppModel {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { return nil }
         switch target {
+        // 名字只要同一层里不重复（R153.2）
         case .folder(let id):
-            return folders.contains { $0.name == name && $0.id != id } ? name : nil
+            guard folderTree.folder(id) != nil else { return nil }
+            return folderTree.sibling(named: name, parent: folderTree.parent(id), excluding: id) != nil ? name : nil
         case .newFolder:
-            return folders.contains { $0.name == name } ? name : nil
+            return folderTree.sibling(named: name, parent: nil) != nil ? name : nil
+        case .newSubfolder(let parent):
+            return folderTree.sibling(named: name, parent: parent) != nil ? name : nil
         case .glossaryGroup(let id):
             return glossaryGroups.first { $0.id != id && $0.name.caseInsensitiveCompare(name) == .orderedSame }?.name
         case .newGlossaryGroup:
@@ -52,6 +58,19 @@ extension AppModel {
         default:
             return nil
         }
+    }
+
+    /// 不能用这个名字的原因（共用文件夹不能跟别的文件夹合并，design §126.2；有子文件夹的不能合并，R153.2）；可以的是 nil
+    func renameBlocked(for target: RenameTarget, name: String) -> String? {
+        guard case .folder(let id) = target, let other = renameConflict(for: target, name: name),
+              let otherId = folderTree.sibling(named: other, parent: folderTree.parent(id), excluding: id) else { return nil }
+        if folderSharing(id) != 0 || folderSharing(otherId) != 0 {
+            return String(localized: "已经有「\(other)」。共用文件夹不能跟别的文件夹合并，换一个名字。")
+        }
+        if folderTree.hasChildren(id) || folderTree.hasChildren(otherId) {
+            return AppDatabase.FolderError.cannotMerge(other).localizedDescription
+        }
+        return nil
     }
 
     /// 弹窗按「保存」（或「建立并移入」）
@@ -66,6 +85,7 @@ extension AppModel {
         case .newFolder(let ids):
             // 「+」建的是空的文件夹（R104），从会议的菜单建的会把会议移进去
             if ids.isEmpty { createFolder(name) } else { moveToNewFolder(ids, name: name) }
+        case .newSubfolder(let parent): createFolder(name, parent: parent)
         case .person(let id):
             renamePerson(id, to: name)
             // 改成已经有的名字时合并过去，选那个人

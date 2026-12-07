@@ -7,7 +7,7 @@ struct LiveTranscriptDisplay {
         var start: Double
         var end: Double
         var text: String
-        var reviewed: Bool
+        var reviewed: Bool = false
     }
 
     private struct Coverage {

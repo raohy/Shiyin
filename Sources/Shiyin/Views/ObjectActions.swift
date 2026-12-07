@@ -29,6 +29,35 @@ extension View {
     func menuIcons() -> some View { labelStyle(.titleAndIcon).tint(.primary) }
 }
 
+/// 菜单列（系统菜单）里放同一份「⋯」的内容（R100：选到文件夹时的「文件夹」菜单，design §126.2）
+struct MenuEntryItems: View {
+    let entries: [MenuEntry]
+
+    var body: some View {
+        ForEach(entries) { entry in
+            switch entry.kind {
+            case .divider: Divider()
+            case .header: Text(verbatim: entry.title)
+            case .submenu(let items):
+                Menu { MenuEntryItems(entries: items) } label: { label(entry) }
+                    .disabled(!entry.enabled)
+            case .action(let action):
+                if entry.destructive {
+                    DestructiveMenuButton(entry.title, systemImage: entry.icon ?? "trash", action: action).disabled(!entry.enabled)
+                } else {
+                    Button(action: action) { label(entry) }.disabled(!entry.enabled)
+                        .help(entry.help ?? "")
+                        .modifier(MenuEntryAccessibilityName(name: entry.accessibilityName))
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func label(_ entry: MenuEntry) -> some View {
+        if let icon = entry.icon { Label { Text(verbatim: entry.indentedTitle) } icon: { Image(systemName: icon) } } else { Text(verbatim: entry.indentedTitle) }
+    }
+}
+
 // MARK: - 记录的条目（R100、design §74）
 
 /// 一条记录的动作：双击就地改、右键、滑过时行尾的「⋯」。ref 是 nil（不是这场会议的记录）时什么都不加

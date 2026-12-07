@@ -233,7 +233,7 @@ enum GoldenDump {
                 w.text(dir + "correction-prompt-range.txt", TranscriptCorrection.prompt(correction, range: r[0]..<r[1]))
             }
             // 精简逐字稿（R96、design §70）：跟 JobRunner.clean 一样组 Context
-            let cleanup = TranscriptCleanup.Context(language: l, segments: fx.segments.map { ($0.text, speakerName($0.speaker)) })
+            let cleanup = TranscriptCleanup.Context(language: l, segments: fx.segments.map(\.text))
             w.text(dir + "clean-system.txt", TranscriptCleanup.system(l))
             w.text(dir + "clean-prompt.txt", TranscriptCleanup.prompt(cleanup, range: 0..<fx.segments.count))
 
@@ -301,6 +301,21 @@ enum GoldenDump {
                     meeting: meeting, notes: meeting.decodedNotes, lines: lines, history: Array(fx.history.suffix(3)), question: fx.question,
                     today: today, screens: fx.screens))
                 w.json(dir + "screen-image-labels.json", fx.screens.map { ScreenPrompt.imageLabel($0.at, language: l) })
+            }
+
+            // 录音中提问（design §129.2）：这场的段落当成实时逐字稿（只有开始时间和文字，没有说话者）、笔记、标记重点、追问；
+            // 有参考文件、画面时另外一份（文件名接 -documents、-screens）
+            let liveLines = AskPrompt.liveLines(fx.segments.map { ($0.start, $0.text) })
+            func livePrompt(documents: [DocumentText] = [], screens: [ScreenText] = []) -> String {
+                AskPrompt.livePrompt(meeting: fx.meeting, lines: liveLines, bookmarks: fx.bookmarks, history: Array(fx.history.suffix(3)),
+                                     question: fx.question, today: today, documents: documents, screens: screens)
+            }
+            w.text(dir + "ask-live-system.txt", AskPrompt.liveSystem(l))
+            w.text(dir + "ask-live-prompt.txt", livePrompt())
+            if !fx.documents.isEmpty || !fx.screens.isEmpty {
+                let suffix = (fx.documents.isEmpty ? "" : "-documents") + (fx.screens.isEmpty ? "" : "-screens")
+                w.text(dir + "ask-live-system\(suffix).txt", AskPrompt.liveSystem(l, documents: !fx.documents.isEmpty, screens: !fx.screens.isEmpty))
+                w.text(dir + "ask-live-prompt\(suffix).txt", livePrompt(documents: fx.documents.map(DocumentText.init), screens: fx.screens))
             }
         }
 
@@ -481,7 +496,8 @@ enum GoldenDump {
             let info = MeetingPackage.MeetingJSON(
                 title: m.title, titleLocked: m.titleLocked, meetingDate: m.meetingDate, participants: m.participants,
                 sourceFilename: m.sourceFilename, durationSeconds: m.durationSeconds, templateId: m.templateId,
-                userNotes: m.userNotes, channels: m.channels, folder: fx.folderName, language: m.language, notes: fx.notes, notesBy: "claude",
+                userNotes: m.userNotes, channels: m.channels, folder: fx.folderName, folderPath: fx.folderName.isEmpty ? nil : [fx.folderName],
+                language: m.language, notes: fx.notes, notesBy: "claude",
                 speakers: bundle.speakers.map { MeetingPackage.SpeakerJSON(idx: $0.key, name: $0.value) }.sorted { $0.idx < $1.idx },
                 bookmarks: fx.bookmarks.map { MeetingPackage.BookmarkJSON(time: $0.time, label: $0.label) })
             if let data = try? encoder.encode(info) { w.text("package/\(fx.key)/meeting.json", String(decoding: data, as: UTF8.self)) }
@@ -750,6 +766,10 @@ enum GoldenDump {
                 return String(decoding: encoded, as: UTF8.self)
             })
         }
+        // 录音中提问的实时逐字稿（design §129.2）：[时间] 内容，前后空白去掉、空的句子不送
+        if let lines = f["liveAskLines"] as? [Object] {
+            w.json("util/live-ask-lines.json", AskPrompt.liveLines(lines.map { (double($0["start"]), $0["text"] as? String ?? "") }))
+        }
         if let item = f["validateAnswers"] as? Object, let answer = item["answer"],
            let data = try? JSONSerialization.data(withJSONObject: answer),
            let decoded = try? JSONDecoder().decode(AskPrompt.Answer.self, from: data) {
@@ -780,7 +800,7 @@ enum GoldenDump {
                                  suggestion: $0["suggestion"] as? String ?? "", reason: $0["reason"] as? String ?? "")
         }
         // 精简逐字稿的验证（R96）：编号不在这一批、重复、跟原文一样、比原文长太多的丢掉；空字符串留着（整句都是赘字）
-        let cleanContext = TranscriptCleanup.Context(language: .zh, segments: zh.segments.map { ($0.text, nil) })
+        let cleanContext = TranscriptCleanup.Context(language: .zh, segments: zh.segments.map(\.text))
         let cleanRaw = [TranscriptCleanup.Line(segment: 0, text: "  " + String(zh.segments[0].text.dropLast()) + " "),
                         TranscriptCleanup.Line(segment: 0, text: "重复的第二个"), TranscriptCleanup.Line(segment: 1, text: zh.segments[1].text),  // l10n-skip
                         TranscriptCleanup.Line(segment: 2, text: ""), TranscriptCleanup.Line(segment: 3, text: zh.segments[3].text + String(repeating: "补", count: 40)),  // l10n-skip
@@ -788,6 +808,24 @@ enum GoldenDump {
         w.json("util/validate-clean.json", TranscriptCleanup.validate(cleanRaw, context: cleanContext, range: 0..<4).map {
             ["segment": $0.segment, "text": $0.text] as Object
         })
+        // 精简只能删字、补标点（GitHub #42）：照抄的行首编号拿掉（拿掉后跟原文一样的照样丢）；加了原文没有的字就丢
+        // （说话者的名字、只换一个字的都算）
+        let shorter = { (i: Int) in String(zh.segments[i].text.dropLast()) }
+        let addedRaw = [TranscriptCleanup.Line(segment: 0, text: "[0] " + shorter(0)), TranscriptCleanup.Line(segment: 1, text: "[1]\u{3000}" + zh.segments[1].text),
+                        TranscriptCleanup.Line(segment: 2, text: "王小明：" + shorter(2)),  // l10n-skip
+                        TranscriptCleanup.Line(segment: 3, text: shorter(3).replacingOccurrences(of: "沒變", with: "不變"))]  // l10n-skip
+        w.json("util/validate-clean-added.json", TranscriptCleanup.validate(addedRaw, context: cleanContext, range: 0..<4).map {
+            ["segment": $0.segment, "text": $0.text] as Object
+        })
+        // 「加了几个字」的算法：标点、空白、符号不算，英文不分大小写，照顺序对
+        let addedPairs: [(String, String)] = [
+            ("那個我們下週三上線", "嗯，那個，我們就是下週三，下週三上線。"), ("我們下週三上線。", "我們下週三上線"), ("", "嗯。"), ("好", ""),  // l10n-skip
+            ("王小明：我們下週三上線", "我們下週三上線"), ("我們下周三上線", "我們下週三上線"), ("預算是 100 萬", "預算是一百萬"),  // l10n-skip
+            ("We ship on Wednesday.", "um, we, we ship on wednesday"), ("We will ship on Wednesday", "we ship on wednesday"),
+            ("Kubernetes の デプロイ は 来週 です", "えーと、kubernetesのデプロイは、来週です"), ("来週リリースします", "来週、リリースする予定です"),  // l10n-skip
+            ("We launch next Wednesday.", "我們下週三上線"), ("café", "cafe\u{301}"), ("ＡＢＣ", "abc"),  // l10n-skip
+        ]
+        w.json("util/clean-added.json", addedPairs.map { ["cleaned": $0.0, "original": $0.1, "added": TranscriptCleanup.addedCount($0.0, original: $0.1)] as Object })
         let valid = TranscriptCorrection.validate(raw, context: correctionContext, range: 0..<4)
         w.json("util/validate-corrections.json", valid.map { s -> Object in
             let text = zh.segments[s.segment].text
@@ -894,6 +932,20 @@ enum GoldenDump {
                 return ["error": error is WhisperError ? "empty" : "\(error)"]
             }
         })
+        // 这一场走不走服务器、是不是只去拿（R50.1、R50.5、R50.9）：每一种组合的答案，Windows 的 JobRunner.ServerDecision 照这份对（design §119.1）。
+        // 服务器有提供转录一定有账号，没有账号又有提供的组合不列
+        var decisions: [Object] = []
+        for settingIsServer in [false, true] { for hasAccount in [false, true] { for transcribes in [false, true] where hasAccount || !transcribes {
+            for local in [false, true] { for uploaded in [false, true] {
+                let choice = TranscriptionOptions.resolve(.init(
+                    setting: settingIsServer ? "server" : "breeze", wanted: .breeze, engineSetting: true, wantedDownloaded: true, breezeDownloaded: true,
+                    hasAccount: hasAccount, serverTranscribes: transcribes, local: local, uploaded: uploaded))
+                decisions.append(["input": ["settingIsServer": settingIsServer, "hasAccount": hasAccount, "serverTranscribes": transcribes,
+                                            "local": local, "uploaded": uploaded] as Object,
+                                  "server": choice.engine == .server, "collectOnly": choice.collectOnly])
+            } }
+        } } }
+        w.json("server/decisions.json", decisions)
     }
 
     /// 分享会议（design §99.6）：建分享送的本体、服务器回应的检查（不合理的数字、日期、名单超过 500 人）、shiyin://share 链接
@@ -911,6 +963,9 @@ enum GoldenDump {
                     "workspaces": a.workspaces.map { ["id": $0.id, "kind": $0.kind, "name": $0.name, "role": $0.role] as Object },
                     "resetsAt": optional(a.resetsAt), "transcribeMinutes": meter(a.transcribeMinutes), "summaries": meter(a.summaries),
                     "pricing": optional(a.pricingURL?.absoluteString), "accountPage": optional(a.accountURL?.absoluteString),
+                    // 云端记录的空间（字节，R144.10）：上限 0 是方案没有
+                    "records": meter(a.records), "recordsExpiresAt": optional(a.recordsExpiresAt), "recordsPage": optional(a.recordsURL?.absoluteString),
+                    "planHasNoRecords": a.planHasNoRecords,
                 ] as Object]
             },
             "errors": (c["errors"] as? [Object] ?? []).map { input -> Object in

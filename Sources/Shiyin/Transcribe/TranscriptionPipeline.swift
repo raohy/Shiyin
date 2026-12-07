@@ -68,6 +68,42 @@ struct TranscriptionOptions: Codable {
     /// 写进 meetings.transcribed_with（design §21.17）
     var transcribedWith: String { engine == .system ? "system" : engine == .qwen ? "qwen" : language.usesTurbo ? "japanese" : "breeze" }
 
+    /// 选引擎要看的东西，都是值（design §119.1）：规则是纯函数 `resolve`，可以一格一格测
+    struct EngineInputs: Equatable {
+        /// 设置的正式转录引擎（AppSettings.transcriptionEngine）：breeze、qwen、system、server
+        var setting: String
+        /// 这个语言要用的模型（ModelStore.transcription(for:)：日文、韩文是 japanese，粤语是 qwen，中文、英文照设置）
+        var wanted: ModelStore.Model
+        /// 这个语言可以在 Breeze、Qwen3-ASR 之间选（中文、英文）
+        var engineSetting: Bool
+        var wantedDownloaded: Bool
+        var breezeDownloaded: Bool
+        /// 企业服务器登录过（登录失效也算）
+        var hasAccount: Bool
+        /// 服务器有提供转录（有账号，而且公司没有关掉，R50.9）
+        var serverTranscribes: Bool
+        /// 这一场按了「改在这台电脑转录」（R50.5）
+        var local = false
+        /// 这一场已经送到服务器、还没拿到结果（工作有 remoteId）
+        var uploaded = false
+    }
+
+    /// 这一场用哪个引擎（R50.1、R50.5、R50.9；design §21.17、§32.3、§41.3）：
+    /// 1. 企业服务器：设置是服务器而且公司有提供；或公司后来关掉了、这场已经送出去（只去拿，`collectOnly`）。按了「改在这台电脑」就不算。
+    ///    登录失效时也照样选它，工作停着等重新登录（R49.4）
+    /// 2. 设置是 macOS 内置
+    /// 3. 这个语言的模型下载好了：Qwen3-ASR 或 whisper（Breeze、large-v3-turbo）
+    /// 4. 选了 Qwen3-ASR 还没下载好、已经有 Breeze（中文、英文才有得选）：先用 Breeze（R43.7）；粤语固定 Qwen3-ASR，不用 Breeze
+    /// 5. 都没有：这一场先用 macOS 内置（D35）
+    nonisolated static func resolve(_ inputs: EngineInputs) -> (engine: Engine, collectOnly: Bool) {
+        let collect = inputs.uploaded && inputs.hasAccount && !inputs.serverTranscribes
+        if ((inputs.setting == "server" && inputs.serverTranscribes) || collect) && !inputs.local { return (.server, collect) }
+        if inputs.setting == "system" { return (.system, false) }
+        if inputs.wantedDownloaded { return (inputs.wanted == .qwen ? .qwen : .breeze, false) }
+        if inputs.wanted == .qwen && inputs.engineSetting && inputs.breezeDownloaded { return (.breeze, false) }
+        return (.system, false)
+    }
+
     /// local：用户在这一场按了「改在这台电脑转录」（R50.5），不用企业服务器。
     /// uploaded：已经送到服务器、还没拿到结果的工作（有 remoteId）：公司后来关掉服务器转录时照样去拿、不再上传，服务器的消息照 R50.5 显示（R50.9）。
     /// 公司照样提供、用户自己改成这台电脑时照本机转
@@ -76,20 +112,14 @@ struct TranscriptionOptions: Codable {
                         local: Bool = false, uploaded: Bool = false) -> TranscriptionOptions {
         var options = TranscriptionOptions()
         options.minSpeakers = minSpeakers
-        // 这个语言的模型还没下载好时，这一场先用 macOS 内置识别（design §21.17、D35）；
-        // 中文、英文选了 Qwen3-ASR（design §32.3）而还没下载好、已经有 Breeze 时先用 Breeze（R43.7）；
-        // 固定用 Qwen3-ASR 的语言（粤语）不用 Breeze，先用内置（design §41.3）
         let wanted = ModelStore.transcription(for: language)
-        // 企业服务器（R50.1）：登录失效时也照样选它，工作停着等重新登录（R49.4）
-        let collect = uploaded && EnterpriseServer.shared.hasAccount && !EnterpriseServer.shared.transcribes
-        if (AppSettings.usesEnterpriseTranscription || collect) && !local {
-            options.engine = .server
-            options.collectOnly = collect
-        }
-        else if AppSettings.useSystemTranscriber { options.engine = .system }
-        else if ModelStore.isDownloaded(wanted) { options.engine = wanted == .qwen ? .qwen : .breeze }
-        else if wanted == .qwen && language.profile.transcription.engineSetting && ModelStore.isDownloaded(.breeze) { options.engine = .breeze }
-        else { options.engine = .system }
+        let choice = resolve(EngineInputs(
+            setting: AppSettings.transcriptionEngine, wanted: wanted, engineSetting: language.profile.transcription.engineSetting,
+            wantedDownloaded: ModelStore.isDownloaded(wanted), breezeDownloaded: ModelStore.isDownloaded(.breeze),
+            hasAccount: EnterpriseServer.shared.hasAccount, serverTranscribes: EnterpriseServer.shared.transcribes,
+            local: local, uploaded: uploaded))
+        options.engine = choice.engine
+        options.collectOnly = choice.collectOnly
         options.language = language
         options.glossary = glossary
         options.diarize = AppSettings.diarize
@@ -134,6 +164,8 @@ struct TranscriptionResult {
     var diarizationQuality: Diarizer.Quality? = nil
     /// 企业服务器用的引擎（breeze、qwen、japanese）：写进 transcribed_with，取代 options.transcribedWith（design §36.3）
     var transcribedWith: String? = nil
+    /// 企业服务器上的工作：逐字稿存好了由 JobRunner 删掉（design §36.3）
+    var serverJob: String? = nil
 }
 
 struct SpeakerVoice {
@@ -240,25 +272,27 @@ struct TranscriptionPipeline {
     /// 录音解成 16 kHz 单声道、写成 16-bit WAV 上传；服务器转录的同时，Mac 在本机识别说话者（声纹跟本机一样，D122）
     private func runServer(_ audio: URL) async throws -> TranscriptionResult? {
         stage(String(localized: "读取录音"))
-        let samples = try await AudioDecoder.decode(audio)
+        // 整段样本只留到 WAV 写好、说话者识别做完（design §36.3）：服务器可能排队排很久，不能整段时间都占着内存；
+        // 逐字稿回来、要标说话者时再解一次
+        var samples = try await AudioDecoder.decode(audio)
         guard shouldContinue() else { return nil }
         let duration = Double(samples.count) / AudioDecoder.sampleRate
         let folder = try Paths.makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: folder) }
         let wav = folder.appendingPathComponent("upload.wav")
-        let samplesForWAV = samples
-        let (bytes, sha256) = try await Task.detached(priority: .userInitiated) { try ServerTranscriber.writeWAV(samplesForWAV, to: wav) }.value
+        let (bytes, sha256) = try await Task.detached(priority: .userInitiated) { [samples] in try ServerTranscriber.writeWAV(samples, to: wav) }.value
         guard shouldContinue() else { return nil }
         progress(0)
 
         // 说话者识别不用等逐字稿，跟服务器同时做
         let diarize = options.diarize && duration > 5
         let minSpeakers = options.minSpeakers
-        let diarization: Task<Diarizer.Output?, Never>? = diarize ? Task {
+        let diarization: Task<Diarizer.Output?, Never>? = diarize ? Task { [samples] in
             do { return try await Diarizer.diarize(samples: samples, minSpeakers: minSpeakers) { _ in } }
             catch { log.error("diarization failed: \(error.localizedDescription, privacy: .public)"); return nil }
         } : nil
         defer { diarization?.cancel() }
+        samples = []
 
         let transcriber = ServerTranscriber(options: options, stage: stage, progress: progress, shouldContinue: shouldContinue,
                                             switchToLocal: switchToLocal, onServer: onServer, onRemoteId: onRemoteId)
@@ -269,15 +303,18 @@ struct TranscriptionPipeline {
         if let diarization {
             stage(String(localized: "识别说话者"))
             if let output = await diarization.value {
-                guard shouldContinue() else { return nil }
+                // 在这里被取消的，服务器上那份也删掉（存好逐字稿才删的是 JobRunner）
+                guard shouldContinue() else { await ServerTranscriber.remove(remote.id); return nil }
+                samples = try await AudioDecoder.decode(audio)
                 (speakers, voices) = await assignSpeakers(output, to: remote.segments, in: samples, source: options.audioSource)
                 quality = output.quality
             }
         }
         progress(1)
-        guard shouldContinue() else { return nil }
+        guard shouldContinue() else { await ServerTranscriber.remove(remote.id); return nil }
         return TranscriptionResult(segments: remote.segments, speakers: speakers, channels: remote.segments.map { _ in nil }, duration: duration,
-                                   voices: voices, seams: remote.seams, diarizationQuality: quality, transcribedWith: remote.engine)
+                                   voices: voices, seams: remote.seams, diarizationQuality: quality, transcribedWith: remote.engine,
+                                   serverJob: remote.id)
     }
 
     // MARK: whisper 从文件依序读（design §21.16）

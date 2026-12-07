@@ -54,7 +54,11 @@
   "meetings" : [
     {
       "audio_file" : "1.m4a",
+      "audio_used_at" : null,
       "channels" : "both",
+      "cloud_edited_at" : null,
+      "cloud_excluded" : 0,
+      "cloud_version" : null,
       "created_at" : "<time>",
       "deleted_at" : null,
       "duration_seconds" : 3912,
@@ -85,7 +89,11 @@
     },
     {
       "audio_file" : "2.m4a",
+      "audio_used_at" : null,
       "channels" : "mic",
+      "cloud_edited_at" : null,
+      "cloud_excluded" : 0,
+      "cloud_version" : null,
       "created_at" : "<time>",
       "deleted_at" : null,
       "duration_seconds" : 125,
@@ -116,7 +124,11 @@
     },
     {
       "audio_file" : "",
+      "audio_used_at" : null,
       "channels" : "mic",
+      "cloud_edited_at" : null,
+      "cloud_excluded" : 0,
+      "cloud_version" : null,
       "created_at" : "<time>",
       "deleted_at" : "<time>",
       "duration_seconds" : 9,

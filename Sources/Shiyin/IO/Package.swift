@@ -21,8 +21,10 @@ enum MeetingPackage {
         var templateId: String
         var userNotes: String
         var channels: String
-        /// 文件夹名称（R9.2）；旧封包没有这个字段
+        /// 文件夹名称（R9.2）；旧封包没有这个字段。子文件夹照旧只写自己的名称（旧版看得懂）
         var folder: String?
+        /// 文件夹的完整路径（名称数组，第一层到这一层；R153.8、design §128.4）；旧封包没有这个字段
+        var folderPath: [String]? = nil
         /// 会议语言（design §16.3）；旧封包没有这个字段，当成中文
         var language: String?
         var notes: MeetingNotes?
@@ -65,14 +67,15 @@ enum MeetingPackage {
 
     /// progress：完成的比例（R120、design §94）：复制录音 0～10%，压缩时照写出来的大小估 10～99%；
     /// 在 Task 里跑时每一步看取消，压缩中取消就停掉 ditto、删掉写到一半的文件
-    static func export(_ b: ExportBundle, to url: URL, progress: ((Double) -> Void)? = nil) throws {
+    /// includeAudio：云端记录的内容封包不带录音（录音另外传，design §117）
+    static func export(_ b: ExportBundle, to url: URL, includeAudio: Bool = true, progress: ((Double) -> Void)? = nil) throws {
         let dir = try Paths.makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: dir) }
         let m = b.meeting
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
         var audioName: String?
-        if m.hasAudio {
+        if m.hasAudio && includeAudio {
             audioName = "audio.\(m.audioURL.pathExtension.lowercased())"
             try FileManager.default.copyItem(at: m.audioURL, to: dir.appendingPathComponent(audioName!))
         }
@@ -82,7 +85,8 @@ enum MeetingPackage {
         try encoder.encode(MeetingJSON(
             title: m.title, titleLocked: m.titleLocked, meetingDate: m.meetingDate, participants: m.participants,
             sourceFilename: m.sourceFilename, durationSeconds: m.durationSeconds, templateId: m.templateId,
-            userNotes: m.userNotes, channels: m.channels, folder: b.folderName, language: m.language, notes: b.notes, notesBy: m.notesBy,
+            userNotes: m.userNotes, channels: m.channels, folder: b.folderName, folderPath: b.folderPath.isEmpty ? nil : b.folderPath,
+            language: m.language, notes: b.notes, notesBy: m.notesBy,
             speakers: b.speakers.map { SpeakerJSON(idx: $0.key, name: $0.value) }.sorted { $0.idx < $1.idx },
             bookmarks: b.bookmarks.map { BookmarkJSON(time: $0.time, label: $0.label) }))
             .write(to: dir.appendingPathComponent("meeting.json"))
@@ -110,14 +114,96 @@ enum MeetingPackage {
         progress?(1)
     }
 
-    /// folder：封包没带文件夹时放进的文件夹（目前正在看的那个）。封包带的是名字（R118），找同名的、没有就建一个。在背景执行（design §21.13）
+    /// folder：封包没带文件夹时放进的文件夹（目前正在看的那个）。封包带的是名字（R118）：有完整路径（folderPath）的照路径一层一层找、
+    /// 没有就建（超过三层的放在第三层），只有名字的（旧封包）放第一层的同名文件夹（R153.8）。在背景执行（design §21.13）
     /// shared：从企业服务器的分享导入时，分享者和分享 id（design §99.4），跟会议一起写进去
-    static func importPackage(_ url: URL, db: AppDatabase, folder: Int64? = nil, shared: (from: String, id: String)? = nil) throws -> Meeting {
+    /// 解开、检查过的封包（导入、云端记录的套用共用）
+    struct Unpacked {
+        var dir: URL
+        var info: MeetingJSON
+        var segments: [SegmentJSON]
+        var audioName: String?
+        var documents: [DocumentJSON]
+    }
+
+    /// folderFromPackage：false 时不照封包里的文件夹名字建文件夹（云端记录用云端的文件夹 id，名字可能是改名前的，design §117.3）
+    /// inTransaction：整场的写入包成一个交易，最后在同一个交易里叫它（云端记录记下文件夹、垃圾桶、云端的版本，design §117.3）；
+    /// 中途失败、app 被结束都是整场没进来，不会留下半场会议
+    static func importPackage(_ url: URL, db: AppDatabase, folder: Int64? = nil, shared: (from: String, id: String)? = nil,
+                              folderFromPackage: Bool = true, inTransaction: ((Int64) throws -> Void)? = nil) throws -> Meeting {
         let accessing = url.startAccessingSecurityScopedResource()
         defer { if accessing { url.stopAccessingSecurityScopedResource() } }
         let dir = try Paths.makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: dir) }
+        let unpacked = try unpack(url, into: dir)
+        guard let inTransaction else { return try insert(unpacked, db: db, folder: folder, shared: shared, folderFromPackage: folderFromPackage) }
+        // 交易退回时数据库里什么都没有，但复制好的文件源文件要自己清
+        var created: [String] = []
+        do {
+            return try db.transaction {
+                let meeting = try insert(unpacked, db: db, folder: folder, shared: shared, folderFromPackage: folderFromPackage) { created.append($0) }
+                try inTransaction(meeting.id!)
+                return try db.meeting(meeting.id!) ?? meeting
+            }
+        } catch {
+            created.forEach(db.removeDocumentFile)
+            throw error
+        }
+    }
+
+    /// 封包带的文件夹（R153.8、design §128.4）：有 folderPath 照路径放，只有 folder 的放第一层的同名文件夹；没有是 nil。
+    /// 同名的是共用文件夹时不放进去（createOwnFolder；放进共用文件夹要经过确认，design §126.2）
+    static func packageFolder(_ info: MeetingJSON, db: AppDatabase) throws -> Int64? {
+        if let path = info.folderPath, let id = try db.folderId(creatingPath: path) { return id }
+        guard let name = info.folder?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else { return nil }
+        return try db.createOwnFolder(name)
+    }
+
+    /// 解开的封包写成新的一场。created：每放好一份文件的源文件就回报它的位置（documents 底下）
+    private static func insert(_ unpacked: Unpacked, db: AppDatabase, folder: Int64?, shared: (from: String, id: String)?, folderFromPackage: Bool,
+                               created: (String) -> Void = { _ in }) throws -> Meeting {
+        let dir = unpacked.dir
+        let (info, segments, audioName, documents) = (unpacked.info, unpacked.segments, unpacked.audioName, unpacked.documents)
+
+        let audioExt = audioName.map { Importer.safeExtension(URL(fileURLWithPath: $0)) }
+
+        var meeting = try db.insertMeeting(Meeting(
+            title: info.title, titleLocked: info.titleLocked, meetingDate: info.meetingDate, participants: info.participants,
+            sourceFilename: info.sourceFilename, durationSeconds: info.durationSeconds, notesBy: info.notesBy,
+            templateId: info.templateId, userNotes: info.userNotes, source: "package", channels: info.channels,
+            folderId: try (folderFromPackage ? packageFolder(info, db: db) : nil) ?? folder,
+            language: info.language ?? "zh",
+            sharedFrom: shared?.from, sharedId: shared?.id),
+            audioExtension: audioExt)
+        do {
+            if let audioName {
+                try FileManager.default.copyItem(at: dir.appendingPathComponent(audioName), to: meeting.audioURL)
+            }
+            let id = meeting.id!
+            try db.saveTranscript(id, segments: segments.enumerated().map { i, s in
+                // 封包是别人给的：时间先限在合理的范围（TimeFormat.sane）
+                Segment(meetingId: id, seq: i, start: TimeFormat.sane(s.start), end: TimeFormat.sane(s.end), text: s.text,
+                        lowConfidence: s.lowConfidence, speaker: s.speaker, kind: "final")
+            }, duration: info.durationSeconds ?? 0, speakerCount: 0)
+            for speaker in info.speakers { try db.renameSpeaker(id, idx: speaker.idx, name: speaker.name) }
+            for bookmark in info.bookmarks { try db.addBookmark(id, time: TimeFormat.sane(bookmark.time), label: bookmark.label) }
+            if let notes = info.notes { try db.saveNotes(id, notes: notes, by: info.notesBy, reason: String(localized: "导入")) }
+            try db.updateUserNotes(id, info.userNotes)
+            for entry in documents { created(try addDocument(entry, from: dir, to: id, db: db)) }
+            meeting = try db.meeting(id) ?? meeting
+        } catch {
+            try? db.deleteMeeting(meeting.id!)
+            // 没带录音的封包（只有文字的、云端记录的内容封包）audioFile 是空的，audioURL 就是整个录音文件夹：不能删
+            if audioName != nil { try? FileManager.default.removeItem(at: meeting.audioURL) }
+            throw error
+        }
+        return meeting
+    }
+
+    /// 解开封包、检查内容（design §20.10）：manifest、meeting、逐字稿、录音档的名字、参考文件都检查过才回传
+    static func unpack(_ url: URL, into dir: URL) throws -> Unpacked {
         try ditto(["-x", "-k", url.path, dir.path])
+
         let decoder = JSONDecoder()
         guard let manifestData = try? Data(contentsOf: dir.appendingPathComponent("manifest.json")),
               let manifest = try? decoder.decode(Manifest.self, from: manifestData) else { throw PackageError.invalid(String(localized: "缺少 manifest.json")) }
@@ -156,51 +242,76 @@ enum MeetingPackage {
             else { throw PackageError.invalid(String(localized: "封包里的文档不正确")) }
             documents = decoded
         }
-
-        let audioExt = audioName.map { Importer.safeExtension(URL(fileURLWithPath: $0)) }
-        var meeting = try db.insertMeeting(Meeting(
-            title: info.title, titleLocked: info.titleLocked, meetingDate: info.meetingDate, participants: info.participants,
-            sourceFilename: info.sourceFilename, durationSeconds: info.durationSeconds, notesBy: info.notesBy,
-            templateId: info.templateId, userNotes: info.userNotes, source: "package", channels: info.channels,
-            folderId: try info.folder.flatMap { $0.isEmpty ? nil : $0 }.map { try db.createFolder($0) } ?? folder, language: info.language ?? "zh",
-            sharedFrom: shared?.from, sharedId: shared?.id),
-            audioExtension: audioExt)
-        do {
-            if let audioName {
-                try FileManager.default.copyItem(at: dir.appendingPathComponent(audioName), to: meeting.audioURL)
-            }
-            let id = meeting.id!
-            try db.saveTranscript(id, segments: segments.enumerated().map { i, s in
-                Segment(meetingId: id, seq: i, start: s.start, end: s.end, text: s.text, lowConfidence: s.lowConfidence,
-                        speaker: s.speaker, kind: "final")
-            }, duration: info.durationSeconds ?? 0, speakerCount: 0)
-            for speaker in info.speakers { try db.renameSpeaker(id, idx: speaker.idx, name: speaker.name) }
-            for bookmark in info.bookmarks { try db.addBookmark(id, time: bookmark.time, label: bookmark.label) }
-            if let notes = info.notes { try db.saveNotes(id, notes: notes, by: info.notesBy, reason: String(localized: "导入")) }
-            try db.updateUserNotes(id, info.userNotes)
-            for entry in documents {
-                if let at = entry.at {
-                    // 会议中的画面：照原本的时间和读出来的文字放回去
-                    let screen = try db.addScreen(id, at: at)
-                    let destination = Paths.documentsDir.appendingPathComponent(screen.file)
-                    try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
-                    try FileManager.default.copyItem(at: dir.appendingPathComponent(entry.file), to: destination)
-                    try db.setScreenText(screen.id!, text: entry.pages.joined(separator: "\n"))
-                    continue
-                }
-                _ = try DocumentStore.save(dir.appendingPathComponent(entry.file), name: entry.name, kind: DocumentKind(rawValue: entry.kind)!,
-                                           pages: entry.pages, ocr: entry.ocr, meetingId: id, db: db)
-            }
-            meeting = try db.meeting(id) ?? meeting
-        } catch {
-            try? db.deleteMeeting(meeting.id!)
-            try? FileManager.default.removeItem(at: meeting.audioURL)
-            throw error
-        }
-        return meeting
+        return Unpacked(dir: dir, info: info, segments: segments, audioName: audioName, documents: documents)
     }
 
-    /// watching：每 0.2 秒回报这个文件写了多大（导出封包的进度）；在 Task 里跑时取消就停掉 ditto、删掉这个文件
+    /// 封包里的一份文件或画面放进这场：写数据库、复制源文件。回传源文件的位置（documents 底下）
+    private static func addDocument(_ entry: DocumentJSON, from dir: URL, to id: Int64, db: AppDatabase) throws -> String {
+        if let at = entry.at {
+            // 会议中的画面：照原本的时间和读出来的文字放回去
+            let screen = try db.addScreen(id, at: TimeFormat.sane(at))
+            let destination = Paths.documentsDir.appendingPathComponent(screen.file)
+            try? FileManager.default.removeItem(at: destination)   // 同 DocumentStore.save：退回的交易留下的
+            try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try FileManager.default.copyItem(at: dir.appendingPathComponent(entry.file), to: destination)
+            try db.setScreenText(screen.id!, text: entry.pages.joined(separator: "\n"))
+            return screen.file
+        }
+        return try DocumentStore.save(dir.appendingPathComponent(entry.file), name: entry.name, kind: DocumentKind(rawValue: entry.kind)!,
+                                      pages: entry.pages, ocr: entry.ocr, meetingId: id, db: db).file
+    }
+
+    /// 云端记录（design §117.3）：把别台的版本套用到这台已经有的那场。会议的信息、段落、说话者的名字、重点、笔记、会议记录、
+    /// 参考文件和画面换成封包的；这台才有的（说话者连到的认识的人、声纹）照旧。录音由调用的人处理。
+    /// 整个是一个交易，also 在同一个交易的最后叫（记下文件夹、垃圾桶、云端的版本）：中途失败、app 被结束，数据库就是套用前的样子，下一轮重来。
+    /// 文件：新的文件源文件在交易里复制（退回时清掉），旧的等交易成功才删（documents 的 id 是 AUTOINCREMENT，新的不会用到旧的 id）
+    static func apply(_ url: URL, into id: Int64, db: AppDatabase, also: (() throws -> Void)? = nil) throws {
+        let dir = try Paths.makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let unpacked = try unpack(url, into: dir)   // 解压缩、检查在交易外面（慢）
+        let info = unpacked.info
+        var created: [String] = [], removed: [String] = []
+        do {
+            try db.transaction {
+                guard var meeting = try db.meeting(id) else { return }
+                meeting.title = info.title
+                meeting.titleLocked = info.titleLocked
+                meeting.meetingDate = info.meetingDate
+                meeting.participants = info.participants
+                meeting.sourceFilename = info.sourceFilename
+                meeting.durationSeconds = info.durationSeconds
+                meeting.templateId = info.templateId
+                meeting.userNotes = info.userNotes
+                meeting.channels = info.channels
+                meeting.language = info.language ?? "zh"
+                try db.updateMeeting(meeting)
+                // 段落：说话者的名字、连到的人照编号保留，再换成封包的名字
+                let speakerCount = max(info.speakers.map(\.idx).max() ?? 0, unpacked.segments.compactMap(\.speaker).max() ?? 0)
+                try db.saveTranscript(id, segments: unpacked.segments.enumerated().map { i, s in
+                    Segment(meetingId: id, seq: i, start: TimeFormat.sane(s.start), end: TimeFormat.sane(s.end), text: s.text,
+                            lowConfidence: s.lowConfidence, speaker: s.speaker, kind: "final")
+                }, duration: info.durationSeconds ?? 0, speakerCount: speakerCount)
+                for speaker in info.speakers { try db.renameSpeaker(id, idx: speaker.idx, name: speaker.name) }
+                for bookmark in try db.bookmarks(id) { try db.deleteBookmark(bookmark.id!) }
+                for bookmark in info.bookmarks { try db.addBookmark(id, time: TimeFormat.sane(bookmark.time), label: bookmark.label) }
+                // 会议记录一样就不存（不多一个版本记录）
+                if let notes = info.notes, notes != meeting.decodedNotes {
+                    try db.saveNotes(id, notes: notes, by: info.notesBy, reason: String(localized: "从其他设备同步"))
+                }
+                // 参考文件、画面：整份换掉（旧的只先删数据库的列）
+                for document in try db.documents(id) + db.screens(id) {
+                    if let gone = try db.deleteDocumentRow(document.id!) { removed.append(gone.file) }
+                }
+                for entry in unpacked.documents { created.append(try addDocument(entry, from: dir, to: id, db: db)) }
+                try also?()
+            }
+        } catch {
+            created.forEach(db.removeDocumentFile)
+            throw error
+        }
+        removed.forEach(db.removeDocumentFile)
+    }
+
     private static func ditto(_ arguments: [String], watching output: URL? = nil, written: ((Int64) -> Void)? = nil) throws {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
@@ -256,7 +367,8 @@ enum TranscriptImporter {
     /// 00:01:02,345 或 00:01:02.345 或 01:02.345
     static func seconds(_ text: String) -> Double? {
         let parts = text.replacingOccurrences(of: ",", with: ".").split(separator: ":").map { Double($0) }
-        guard !parts.isEmpty, parts.allSatisfy({ $0 != nil }) else { return nil }
-        return parts.compactMap { $0 }.reduce(0) { $0 * 60 + $1 }
+        // Double("inf")、Double("nan") 也解得出来：不是有限的数字、负的都不算时间
+        guard !parts.isEmpty, parts.allSatisfy({ $0?.isFinite == true && $0! >= 0 }) else { return nil }
+        return TimeFormat.sane(parts.compactMap { $0 }.reduce(0) { $0 * 60 + $1 })
     }
 }

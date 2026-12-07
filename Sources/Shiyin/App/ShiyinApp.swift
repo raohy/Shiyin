@@ -192,6 +192,15 @@ struct AppCommands: Commands {
                 .keyboardShortcut(.delete)
                 .disabled(model.detail == nil || model.showTrash)
         }
+        // 选到文件夹时的键盘菜单（R100、design §126.2）：同文件夹的「⋯」、右键那一组（重命名、共用、条件、删除…）
+        CommandMenu("文件夹") {
+            if let folder = model.folderFilter, model.sidebarMode == .meetings, !model.showTrash, model.folderRecord(folder) != nil {
+                MenuEntryItems(entries: model.folderMenu(folder))
+                    .menuIcons()
+            } else {
+                Button("在侧栏选一个文件夹") {}.disabled(true)
+            }
+        }
     }
 }
 

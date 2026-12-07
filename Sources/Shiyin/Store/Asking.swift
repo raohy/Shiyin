@@ -12,6 +12,12 @@ struct QuestionRecord: SnakeCaseRecord, Identifiable, Hashable {
     var provider: String
     var createdAt: String = Clock.now()
 
+    /// 录音中问的（design §129.2、R154）：scope 是这个字；单场是空字符串、跨会议是范围
+    static let liveScope = "live"
+    var isLive: Bool { scope == Self.liveScope }
+    /// 会议页「提问」标签页里录音中问的，结论上方一行灰字（R154.4）
+    var liveCaption: String? { isLive ? String(localized: "录音中问的") : nil }
+
     var decoded: AskPrompt.Answer? { try? JSONDecoder().decode(AskPrompt.Answer.self, from: Data(answer.utf8)) }
 
     mutating func didInsert(_ inserted: InsertionSuccess) { id = inserted.rowID }
@@ -19,7 +25,17 @@ struct QuestionRecord: SnakeCaseRecord, Identifiable, Hashable {
 
 enum AskTarget: Equatable {
     case meeting(Int64)
+    /// 录音中对这场会议提问（design §129）
+    case live(Int64)
     case all
+
+    /// 问的是哪一场会议（问所有会议没有）
+    var meetingId: Int64? {
+        switch self {
+        case .meeting(let id), .live(let id): id
+        case .all: nil
+        }
+    }
 }
 
 /// 提交后立即显示的问题；完成前不把空回答写入历史记录。
@@ -117,16 +133,15 @@ extension AppModel {
         if let meetingId { loadMeetingQuestions(meetingId) } else { loadAllQuestions() }
     }
 
-    /// 不能问时的原因（还没设置整理工具、设置为不整理、正在问别的）
+    /// 不能问时的原因（还没设置整理工具、设置为不整理、没登录…）。读观察得到的 `summarizerProblem`（设置改了、登录了、回到 app 时重算），
+    /// 开着的「问所有会议」、会议页的提问、录音中的提问区才会跟着更新；原本直接读 AppSettings，画面一直写打开时的原因、「提问」禁用（2026-12-06）
     var askUnavailableReason: String? {
-        if AppSettings.provider == .none {
-            return AppSettings.needsProviderSetup
-                ? String(localized: "还没设置整理工具，没办法提问；请到设置选择 Claude、Codex 或 API")
-                : String(localized: "整理工具设置为「不整理」，没办法提问；请到设置改成 Claude、Codex 或 API")
+        switch summarizerProblem {
+        case nil: return nil
+        case .notChosen?: return String(localized: "还没设置整理工具，没办法提问；请到设置选择 Claude、Codex 或 API")
+        case .off?: return String(localized: "整理工具设置为「不整理」，没办法提问；请到设置改成 Claude、Codex 或 API")
+        case let problem?: return problem.message   // 没登录、没有 key…（R45.4）
         }
-        // 没登录、没有 key…（R45.4）
-        if let problem = AppSettings.summarizerProblem { return problem.message }
-        return nil
     }
 
     func cancelAsk() {
@@ -140,6 +155,12 @@ extension AppModel {
         guard asking == nil, let request = askRequest else { return }
         switch request.target {
         case .meeting(let id): askMeeting(request.question, meetingId: id)
+        case .live(let id):
+            if recorder.isRecording && recorder.meetingId == id {
+                askLive(request.question)
+            } else {
+                askMeeting(request.question, meetingId: id)
+            }
         case .all: askAll(request.question, scope: request.scope, folder: request.folder)
         }
     }
@@ -149,6 +170,7 @@ extension AppModel {
     func askMeeting(_ question: String, meetingId: Int64? = nil) {
         let question = question.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !question.isEmpty, asking == nil, let id = meetingId ?? selection, let meeting = try? db.meeting(id) else { return }
+        refreshSummarizerProblem()   // 送出前照当下的设置再算一次
         if let reason = askUnavailableReason { errorMessage = reason; return }
         let provider = AppSettings.provider, model = AppSettings.model, effort = AppSettings.thinkingEffort
         let language = meeting.meetingLanguage
@@ -174,6 +196,57 @@ extension AppModel {
         }
     }
 
+    // MARK: 录音中（design §129、R154）
+
+    /// 这场录音中问过的问答（录音开始、回答回来时读）
+    func loadLiveQuestions() {
+        guard let id = recorder.meetingId else { liveQuestions = []; return }
+        liveQuestions = ((try? db.questions(meetingId: id)) ?? []).filter(\.isLive)
+    }
+
+    /// 录音中不能问的原因（R154.3）
+    var liveAskUnavailableReason: String? {
+        LiveAsk.unavailableReason(liveTranscription: AppSettings.liveTranscription, hasLines: recorder.hasLiveLines, provider: askUnavailableReason)
+    }
+
+    /// 录音中提问（R154.1）：用到目前为止定稿的实时逐字稿（还在变的那一句不送）、我的笔记、标记重点、参考文件、画面的文字
+    /// 回发送出了没；没送出（不能问、正在问别的）时输入框的字要留着
+    @discardableResult
+    func askLive(_ question: String) -> Bool {
+        let question = question.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !question.isEmpty, asking == nil, recorder.isRecording, let id = recorder.meetingId, let meeting = try? db.meeting(id) else { return false }
+        refreshSummarizerProblem()   // 送出前照当下的设置再算一次
+        if let reason = liveAskUnavailableReason { errorMessage = reason; return false }
+        let provider = AppSettings.provider, model = AppSettings.model, effort = AppSettings.thinkingEffort
+        let lines = LiveAsk.transcript(recorder.liveLines)
+        let history = liveQuestions.suffix(3).compactMap { q in q.decoded.map { (q.question, AskPrompt.historyText($0)) } }
+        let documents = ((try? db.documents(id)) ?? []).map(DocumentText.init)
+        let screens = ((try? db.screens(id)) ?? []).map(ScreenText.init)
+        let prompt = AskPrompt.livePrompt(meeting: meeting, lines: lines, bookmarks: (try? db.bookmarks(id)) ?? [], history: history,
+                                          question: question, today: AskPrompt.today, documents: documents, screens: screens)
+        let system = AskPrompt.liveSystem(meeting.meetingLanguage, documents: !documents.isEmpty, screens: !screens.isEmpty)
+        run(.live(id), question: question, providerLabel: provider.shortLabel) {
+            self.askRequest?.phase = .answering
+            let raw = try await AskPrompt.generate(AskPrompt.Answer.self, provider: provider, model: model, thinkingEffort: effort, system: system,
+                                                   prompt: prompt, format: AskPrompt.meetingFormat, onStart: { self.askProcess = $0 })
+            return QuestionRecord(meetingId: id, scope: QuestionRecord.liveScope, question: question,
+                                  answer: Self.json(AskPrompt.validate(raw, meetingIds: nil, documentCitations: !documents.isEmpty)),
+                                  provider: provider.rawValue)
+        }
+        return true
+    }
+
+    /// 点了录音中回答的出处（R154.2）：实时逐字稿卷到那一句、不再跟着最新，那一句亮一下
+    func jumpLive(to time: String) {
+        guard let seconds = TimeFormat.seconds(time), let line = LiveAsk.line(at: seconds, in: recorder.liveLines) else { return }
+        liveJump = LiveJump(line: line, serial: (liveJump?.serial ?? 0) + 1)
+        liveHighlight = line
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(3))
+            if liveHighlight == line { liveHighlight = nil }
+        }
+    }
+
     // MARK: 所有会议
 
     func askAll(_ question: String, scope: AskScope) {
@@ -183,6 +256,7 @@ extension AppModel {
     private func askAll(_ question: String, scope: AskScope, folder: Int64?) {
         let question = question.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !question.isEmpty, asking == nil else { return }
+        refreshSummarizerProblem()   // 送出前照当下的设置再算一次
         if let reason = askUnavailableReason { errorMessage = reason; return }
         let provider = AppSettings.provider, model = AppSettings.model, effort = AppSettings.thinkingEffort
         let language = MeetingLanguage.interface
@@ -236,11 +310,13 @@ extension AppModel {
             for hit in (try? db.search(keyword, limit: 300)) ?? [] { hits[hit.meetingId, default: []].append(hit) }
         }
         let cutoff = DateText.string(Date().addingTimeInterval(-30 * 86_400))
+        // 「目前的文件夹」包含所有子文件夹（R153.3）
+        let folders = folder.map(folderScope) ?? []
         func inScope(_ meeting: Meeting) -> Bool {
             guard meeting.deletedAt == nil else { return false }
             switch scope {
             case .all: return true
-            case .folder: return folder != nil && meeting.folderId == folder
+            case .folder: return meeting.folderId.map(folders.contains) == true
             case .recent: return meeting.meetingDate >= cutoff
             }
         }
@@ -308,14 +384,23 @@ extension AppModel {
             do {
                 await Task.yield()
                 try Task.checkCancellation()
-                let record = try await work()
+                // 送到云端时带这是哪一场的提问（LLMUse）；问所有会议没有会议编号
+                let record = try await LLMUse.$current.withValue(LLMUse(meeting: target.meetingId, purpose: "ask")) { try await work() }
                 try Task.checkCancellation()
                 askRequest?.phase = .saving
                 try db.saveQuestion(record)
                 UsageStats.shared.asked()
-                if case .meeting(let id) = target {
+                // 等回答的时候可能已经换到别场：只在还看着这一场时重读（meetingQuestions 整个 app 只有一份；回到这一场时标签页出现会再读）
+                switch target {
+                case .meeting(let id):
                     if selection == id { loadMeetingQuestions(id) }
-                } else { loadAllQuestions() }
+                case .live(let id):
+                    // 录音中问的：录音画面的清单；已经停止录音、在看这场时是会议页的「提问」标签页
+                    if recorder.meetingId == id { loadLiveQuestions() }
+                    if selection == id { loadMeetingQuestions(id) }
+                case .all:
+                    loadAllQuestions()
+                }
                 askRequest = nil
             } catch is CancellationError {
                 askRequest?.phase = .cancelled
@@ -358,4 +443,38 @@ enum AskPhase: Equatable {
     case keywords
     /// 用这些词找到几场，正在整理回答
     case answering(keywords: [String], count: Int)
+}
+
+/// 点了录音中回答的出处（design §129.1）：卷到哪一句；序号让同一句点第二次也卷
+struct LiveJump: Equatable {
+    var line: UUID
+    var serial: Int
+}
+
+/// 录音中提问的规则（design §129、R154）
+enum LiveAsk {
+    /// 送出的实时逐字稿：只有定稿的句子（liveLines；还在变的那一句在 volatileText，不送），「[时间] 内容」
+    static func transcript(_ lines: [Recorder.LiveLine]) -> [String] {
+        AskPrompt.liveLines(lines.map { ($0.start, $0.text) })
+    }
+
+    /// 不能问的原因：实时逐字稿关着（而且没有句子）→ 整理工具还没设置好 → 还没有定稿的句子；可以问是 nil
+    static func unavailableReason(liveTranscription: Bool, hasLines: Bool, provider: String?) -> String? {
+        if !liveTranscription && !hasLines { return String(localized: "实时逐字稿关着，录完才能提问") }
+        if let provider { return provider }
+        if !hasLines { return String(localized: "开始说话后才能提问") }
+        return nil
+    }
+
+    /// 出处的时间点对到实时逐字稿的哪一句（R154.2）：画面上的时间刚好是它的那一句优先，
+    /// 再来是时间落在 start～end 里的（start 照画面上的写法取整数秒），都没有就最接近的
+    static func line(at seconds: Double, in lines: [Recorder.LiveLine]) -> UUID? {
+        let second = Int(TimeFormat.sane(seconds))
+        if let exact = lines.first(where: { Int(TimeFormat.sane($0.start)) == second }) { return exact.id }
+        if let inside = lines.last(where: { $0.start.rounded(.down) <= seconds && seconds <= $0.end }) { return inside.id }
+        func distance(_ line: Recorder.LiveLine) -> Double {
+            seconds < line.start ? line.start - seconds : seconds > line.end ? seconds - line.end : 0
+        }
+        return lines.min { distance($0) < distance($1) }?.id
+    }
 }

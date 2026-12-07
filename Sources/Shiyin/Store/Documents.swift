@@ -66,7 +66,7 @@ extension AppModel {
     /// 移除：不另外确认（重新加入就回来了）
     func removeDocument(_ document: MeetingDocument) {
         guard let id = document.id else { return }
-        perform(.detail([.documents])) { try db.deleteDocument(id) }
+        guard perform(.detail([.documents]), { try db.deleteDocument(id) }) else { return }
         noticeMessage = String(localized: "已移除「\(document.name)」")
         markDocumentsChanged(document.meetingId)
     }
@@ -113,6 +113,8 @@ enum DocumentStore {
         let document = try db.addDocument(meetingId, name: safeName(name), kind: kind, pages: pages, ocr: ocr)
         do {
             let destination = Paths.documentsDir.appendingPathComponent(document.file)
+            // 这个 id 是刚拿到的，那个位置不该有东西；有的话是之前写到一半退回的交易留下的（id 会被重新发出来），先清掉
+            try? FileManager.default.removeItem(at: destination)
             try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
             try FileManager.default.copyItem(at: source, to: destination)
         } catch {

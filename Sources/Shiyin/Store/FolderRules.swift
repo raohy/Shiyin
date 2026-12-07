@@ -120,7 +120,7 @@ enum FolderSuggester {
     struct Input: Hashable {
         var id: Int64
         var folderId: Int64?
-        /// 文件夹的名字：好几个文件夹都像时照名字挑（同以前）
+        /// 文件夹的完整路径：好几个文件夹都像时照它挑（同以前照名字），也是说明里的名字
         var folder: String
         var title: String
         var people: Set<Int64>
@@ -184,12 +184,12 @@ extension AppDatabase {
         try pool.write { db in try db.execute(sql: "UPDATE meetings SET folder_decided = 1 WHERE id = ?", arguments: [id]) }
     }
 
-    /// 自动放进文件夹（design §72）：不在文件夹、还没决定过、不在垃圾桶；符合好几个时放名称排第一的。回传文件夹 id
+    /// 自动放进文件夹（design §72）：不在文件夹、还没决定过、不在垃圾桶；符合好几个时放完整路径排第一的（R153.6）。回传文件夹 id
     func autoFile(_ meetingId: Int64) throws -> Int64? {
         guard let meeting = try meeting(meetingId), meeting.folderId == nil, !meeting.folderDecided, meeting.deletedAt == nil else { return nil }
         let attended = try meetingPeople()[meetingId] ?? []
-        let names = Dictionary(uniqueKeysWithValues: try folders().compactMap { f in f.id.map { ($0, f.name) } })
-        let rules = try folderRules().sorted { (names[$0.folderId] ?? "").localizedStandardCompare(names[$1.folderId] ?? "") == .orderedAscending }
+        let order = Dictionary(uniqueKeysWithValues: try folderTree().sortedByPath().enumerated().map { ($1, $0) })
+        let rules = try folderRules().sorted { (order[$0.folderId] ?? .max) < (order[$1.folderId] ?? .max) }
         guard let rule = rules.first(where: {
             $0.matches(title: meeting.displayTitle, attended: attended, templateId: meeting.templateId)
         }) else { return nil }

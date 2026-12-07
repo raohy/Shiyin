@@ -13,16 +13,26 @@ namespace Shiyin.Services;
 
 /// <summary>伺服器的 /api/v1/info（M§36.2）</summary>
 /// <summary>Mcp：公司讓不讓 AI 工具讀取會議（本地 MCP，R69.6）；沒有 = 允許。Sharing：分享會議（R125、M§99.2），關著、舊的伺服器是 null。
-/// Cloud：拾音雲端（R136、M§109.2 的 "cloud": true），公司版沒有這個欄位。TranscriptionEnabled：公司關掉伺服器轉錄時是 false（R50.9），舊的伺服器沒有 = 有提供</summary>
+/// Cloud：拾音雲端（R136、M§109.2 的 "cloud": true），公司版沒有這個欄位。TranscriptionEnabled：公司關掉伺服器轉錄時是 false（R50.9），舊的伺服器沒有 = 有提供。
+/// Branding、Retention、Watermark：公司伺服器的模組（R142、M§114.1），模組沒開是 null。External：伺服器用外部服務轉錄（R143、M§116），在伺服器自己轉是 null。
+/// Records：雲端紀錄的模組打開了（R144、M§117.1）；SharedFolders：共用資料夾（雲端紀錄和模組 archive 都打開，R151、M§126.1）</summary>
 public sealed record EnterpriseInfo(string Name, string Version, int ApiVersion, int MinAppApi, int? MaxAudioSeconds, string Engine, bool Llm, bool? Mcp = null,
-    EnterpriseShares.Sharing? Sharing = null, bool Cloud = false, bool? TranscriptionEnabled = null);
+    EnterpriseShares.Sharing? Sharing = null, bool Cloud = false, bool? TranscriptionEnabled = null,
+    CompanyBranding? Branding = null, DeviceRetention? Retention = null, CompanyWatermark? Watermark = null, ExternalTranscription? External = null,
+    bool Records = false, bool SharedFolders = false);
 
 /// <summary>登入的帳號（不含密鑰），存在 settings.json</summary>
 /// <summary>登入的帳號（不含密鑰）；ServerVersion 是伺服器的版本（回報問題用，R52.3），4.2 以前存的帳號沒有</summary>
 /// Mcp 是公司關掉本地 MCP 時的 false（R69.6）；Sharing 是公司開了分享會議（R125），沒開是 null；Cloud 是登入了拾音雲端（R136.1）；
-/// Transcription 是公司關掉伺服器轉錄時的 false（R50.9），有提供是 null
+/// Transcription 是公司關掉伺服器轉錄時的 false（R50.9），有提供是 null；SharedFolders 是公司打開了共用資料夾（R151）
 public sealed record EnterpriseAccount(string Email, string Name, string ServerName, string Engine, bool Llm, string? ServerVersion = null, bool? Mcp = null,
-    EnterpriseShares.Sharing? Sharing = null, bool Cloud = false, bool? Transcription = null);
+    EnterpriseShares.Sharing? Sharing = null, bool Cloud = false, bool? Transcription = null,
+    CompanyBranding? Branding = null, DeviceRetention? Retention = null, CompanyWatermark? Watermark = null, ExternalTranscription? External = null,
+    bool Records = false, bool SharedFolders = false)
+{
+    /// <summary>頁面、選項上的公司名稱：品牌打開時是公司設定的名稱（R142.1）</summary>
+    public string CompanyName => Branding?.Name ?? ServerName;
+}
 
 /// <summary>帳號的種類（R136.1、M§109.1）：同時只能登入一個</summary>
 public enum EnterpriseKind { None, Company, Cloud }
@@ -66,8 +76,9 @@ public sealed class EnterpriseException(EnterpriseFailure kind, string message, 
             EnterpriseFailure.NotShiyin => L.T("這個網址不是拾音的企業伺服器"),
             EnterpriseFailure.ServerTooOld => isCloud ? L.T("拾音雲端暫時不能用，請稍後再試") : L.T("企業伺服器的版本太舊，請通知公司的管理者更新"),
             EnterpriseFailure.AppTooOld => L.T("拾音的版本太舊，請先更新拾音"),
-            EnterpriseFailure.Unreachable => isCloud ? L.F("連不到拾音雲端（%@）。請確認網路連線。", detail ?? "")
-                : L.F("連不到企業伺服器（%@）。請確認網址，在公司外面要先連 VPN。", detail ?? ""),
+            // 系統的錯誤說明自己有句號，放進括號會變成「（….）。」（同 Mac）
+            EnterpriseFailure.Unreachable => isCloud ? L.F("連不到拾音雲端（%@）。請確認網路連線。", (detail ?? "").TrimEnd('。', '.', ' '))
+                : L.F("連不到企業伺服器（%@）。請確認網址，在公司外面要先連 VPN。", (detail ?? "").TrimEnd('。', '.', ' ')),
             EnterpriseFailure.Untrusted => isCloud ? L.T("拾音雲端的憑證不受這台電腦信任：所在的網路可能攔截了連線，換一個網路再試")
                 : L.T("企業伺服器的憑證不受這台電腦信任，請公司的管理者協助安裝憑證"),
             EnterpriseFailure.LoginExpired => isCloud ? L.T("拾音雲端的登入已失效，請重新登入") : L.T("企業伺服器的登入已失效，請重新登入"),
@@ -116,6 +127,8 @@ public sealed class EnterpriseServer : IEnterpriseAccess
     string? expiredMessage;
     CloudAccount? cloudAccount;
     DateTime cloudAccountFetched = DateTime.MinValue;
+    /// <summary>第幾次拿帳號資料：比較早送出的比較晚回來時（強制重拿、換工作區），不要用舊的蓋掉新的</summary>
+    int cloudAccountRequest;
 
     /// <summary>登入狀態、帳號改了（在呼叫的執行緒上觸發）</summary>
     public event Action? Changed;
@@ -160,13 +173,17 @@ public sealed class EnterpriseServer : IEnterpriseAccess
                 var o = JsonNode.Parse(json) as JsonObject;
                 return o is null ? null : new EnterpriseAccount(Str(o, "email"), Str(o, "name"), Str(o, "serverName"), Str(o, "engine"),
                     o["llm"]?.GetValue<bool>() ?? false, o["serverVersion"]?.GetValue<string>(), OptionalBool(o["mcp"]), EnterpriseShares.ParseSharing(o["sharing"]),
-                    OptionalBool(o["cloud"]) == true, OptionalBool(o["transcription"]) == false ? false : null);
+                    OptionalBool(o["cloud"]) == true, OptionalBool(o["transcription"]) == false ? false : null,
+                    CompanyPolicy.ParseBranding(o["branding"]), CompanyPolicy.ParseRetention(o["deviceRetention"]), CompanyPolicy.ParseWatermark(o["watermark"]),
+                    CompanyPolicy.ParseExternal(o["transcriptionExternal"]), OptionalBool(o["records"]) == true, OptionalBool(o["sharedFolders"]) == true);
             }
             catch (JsonException) { return null; }
         }
     }
 
     public bool HasAccount => Account is not null;
+    /// <summary>登出了（不是登入失效）：等伺服器的轉錄改回這台電腦（R49.5，同 Mac 的 isSignedOut）</summary>
+    public bool IsSignedOut => !DebugUnreachable && !HasAccount;
 
     /// <summary>伺服器有提供轉錄（R50.9）：有帳號，而且公司沒有關掉</summary>
     public bool Transcribes => Account is { Transcription: not false };
@@ -179,7 +196,59 @@ public sealed class EnterpriseServer : IEnterpriseAccess
     public string Named(string company, string cloud) => IsCloud ? cloud : company;
 
     /// <summary>選項、設定裡的名稱：「拾音雲端」或「企業伺服器（公司名稱）」</summary>
-    public string DisplayName => Account is not { } account ? L.T("企業伺服器") : account.Cloud ? L.T("拾音雲端") : L.F("企業伺服器（%@）", account.ServerName);
+    public string DisplayName => Account is not { } account ? L.T("企業伺服器") : account.Cloud ? L.T("拾音雲端") : L.F("企業伺服器（%@）", account.CompanyName);
+
+    // MARK: 公司的 logo（R142.1、M§114.2）
+
+    /// <summary>logo 的快取資料夾（SHIYIN_HOME/cache）；null 時不下載（測試）</summary>
+    public string? LogoDirectory { get; init; }
+
+    /// <summary>快取的檔名帶 logo 網址的版本（v=）：公司換了 logo 就是另一個檔</summary>
+    public string? LogoFile(string logo)
+    {
+        if (LogoDirectory is null) return null;
+        var version = ParseQuery(logo.IndexOf('?') is var i and >= 0 ? logo[(i + 1)..] : "").GetValueOrDefault("v");
+        return version is { Length: > 0 } && version.All(char.IsAsciiLetterOrDigit) ? Path.Combine(LogoDirectory, "company-logo-" + version) : null;
+    }
+
+    /// <summary>帳號頁顯示的公司 logo（已經下載的）；沒有是 null</summary>
+    public string? CompanyLogoPath => Account is { Cloud: false, Branding.Logo: { } logo } && LogoFile(logo) is { } file && File.Exists(file) ? file : null;
+
+    /// <summary>只收 PNG、JPEG，1 MB 以內</summary>
+    public static bool IsLogoImage(byte[] data) =>
+        data.Length is > 8 and <= 1_000_000 && (data.AsSpan(0, 8).SequenceEqual(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A }) || data.AsSpan(0, 3).SequenceEqual(new byte[] { 0xFF, 0xD8, 0xFF }));
+
+    /// <summary>照帳號的 branding 更新 logo：沒有就刪掉快取；有新的版本就下載（失敗保留原本的圖示）</summary>
+    public async Task RefreshLogo(Uri baseUrl, CancellationToken cancel = default)
+    {
+        if (Account?.Branding?.Logo is not { } logo || LogoFile(logo) is not { } file)
+        {
+            RemoveLogos(null);
+            return;
+        }
+        if (!File.Exists(file))
+        {
+            try
+            {
+                using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(baseUrl, logo.TrimStart('/')));
+                var response = await SendRaw(request, TimeSpan.FromSeconds(15), cancel);
+                if (response.Status != 200 || !IsLogoImage(response.Body)) return;
+                Directory.CreateDirectory(LogoDirectory!);
+                await File.WriteAllBytesAsync(file + ".tmp", response.Body, cancel);
+                File.Move(file + ".tmp", file, overwrite: true);
+            }
+            catch (Exception e) when (e is EnterpriseException or HttpRequestException or OperationCanceledException or IOException) { return; }
+        }
+        RemoveLogos(file);
+        Changed?.Invoke();
+    }
+
+    void RemoveLogos(string? keep)
+    {
+        if (LogoDirectory is null || !Directory.Exists(LogoDirectory)) return;
+        foreach (var file in Directory.GetFiles(LogoDirectory, "company-logo-*"))
+            if (file != keep) try { File.Delete(file); } catch (IOException) { }
+    }
 
     /// <summary>錯誤訊息用雲端的說法：登入的是雲端，或是正在連雲端的網址（登入雲端時還沒有帳號）</summary>
     bool CloudTarget(Uri? target) => IsCloud || (target is not null && CloudAvailable
@@ -263,7 +332,10 @@ public sealed class EnterpriseServer : IEnterpriseAccess
                     info = new EnterpriseInfo(Str(o, "name"), Str(o, "version"), o["apiVersion"]?.GetValue<int>() ?? 0, o["minAppApi"]?.GetValue<int>() ?? 0,
                         o["maxAudioSeconds"]?.GetValue<int>(), o["transcription"]?["engine"]?.GetValue<string>() ?? "breeze", o["llm"]?.GetValue<bool>() ?? false,
                         OptionalBool(o["mcp"]), EnterpriseShares.ParseSharing(o["sharing"]), OptionalBool(o["cloud"]) == true,
-                        OptionalBool(o["transcription"]?["enabled"]));
+                        OptionalBool(o["transcription"]?["enabled"]), CompanyPolicy.ParseBranding(o["branding"]),
+                        CompanyPolicy.ParseRetention(o["deviceRetention"]), CompanyPolicy.ParseWatermark(o["watermark"]),
+                        CompanyPolicy.ParseExternal(o["transcription"]?["external"]), OptionalBool(o["records"]?["enabled"]) == true,
+                        OptionalBool(o["sharedFolders"]?["enabled"]) == true);
             }
             catch (Exception e) when (IsMalformed(e)) { }
         }
@@ -371,6 +443,7 @@ public sealed class EnterpriseServer : IEnterpriseAccess
             Log.Info("enterprise server switched");
         }
         Changed?.Invoke();
+        await RefreshLogo(attempt.Base, cancel);
         await RefreshGlossary(cancel);
     }
 
@@ -385,12 +458,17 @@ public sealed class EnterpriseServer : IEnterpriseAccess
         if (Account is not { } current || current.Email != before.Email || SavedUrl is not { } saved || !SameServer(saved, url)) return;
         var transcription = info.TranscriptionEnabled == false ? false : (bool?)null;
         if (current.ServerName != info.Name || current.Engine != info.Engine || current.Llm != info.Llm || current.ServerVersion != info.Version
-            || current.Mcp != info.Mcp || current.Sharing != info.Sharing || current.Cloud != info.Cloud || current.Transcription != transcription)
+            || current.Mcp != info.Mcp || current.Sharing != info.Sharing || current.Cloud != info.Cloud || current.Transcription != transcription
+            || current.Branding != info.Branding || current.Retention != info.Retention || current.Watermark != info.Watermark || current.External != info.External
+            || current.Records != info.Records || current.SharedFolders != info.SharedFolders)
         {
             SaveAccount(current.Email, current.Name, info);
+            // logo 換了：下載新的（M§114.2）
+            if (current.Branding != info.Branding) await RefreshLogo(url, cancel);
             Changed?.Invoke();
             settings.NotifySummarizerChanged();
         }
+        else if (info.Branding?.Logo is not null && CompanyLogoPath is null) await RefreshLogo(url, cancel);
         await RefreshGlossary(cancel);
     }
 
@@ -430,6 +508,16 @@ public sealed class EnterpriseServer : IEnterpriseAccess
         if (info.TranscriptionEnabled == false) account["transcription"] = false;
         // 拾音雲端（R136.1）：照 info 的 cloud 記，公司的伺服器不寫
         if (info.Cloud) account["cloud"] = true;
+        // 公司伺服器的模組（R142）：打開了才記
+        if (info.Branding is { } branding) account["branding"] = CompanyPolicy.Save(branding);
+        if (info.Retention is { } retention) account["deviceRetention"] = CompanyPolicy.Save(retention);
+        if (info.Watermark is { } watermark) account["watermark"] = CompanyPolicy.Save(watermark);
+        // 伺服器用外部服務轉錄（R143）
+        if (info.External is { } external) account["transcriptionExternal"] = CompanyPolicy.Save(external);
+        // 雲端紀錄（R144）：模組打開了才記
+        if (info.Records) account["records"] = true;
+        // 共用資料夾（R151）：公司打開了才記
+        if (info.SharedFolders) account["sharedFolders"] = true;
         // 分享會議（R125）：公司開了才記（同 Mac 的 Account.sharing）；連結的權限、只能看（R137）照伺服器給的原樣記
         if (info.Sharing is { Enabled: true } sharing)
         {
@@ -477,6 +565,7 @@ public sealed class EnterpriseServer : IEnterpriseAccess
         }
         ForgetLogin();
         Glossary.Clear();
+        RemoveLogos(null);
         settings.Remove(AccountKey);
         settings.Remove(CloudService.WorkspaceKey);
         lock (gate)
@@ -500,10 +589,12 @@ public sealed class EnterpriseServer : IEnterpriseAccess
     public async Task RefreshCloudAccount(bool force = false, CancellationToken cancel = default)
     {
         if (!IsCloud || !IsSignedIn) return;
+        int request;
         lock (gate)
         {
             if (!force && DateTime.UtcNow - cloudAccountFetched < TimeSpan.FromSeconds(30)) return;
             cloudAccountFetched = DateTime.UtcNow;
+            request = ++cloudAccountRequest;
         }
         try
         {
@@ -512,6 +603,7 @@ public sealed class EnterpriseServer : IEnterpriseAccess
             bool changed;
             lock (gate)
             {
+                if (request != cloudAccountRequest) return;
                 changed = cloudAccount != parsed;
                 cloudAccount = parsed;
             }
@@ -790,7 +882,8 @@ public sealed class EnterpriseServer : IEnterpriseAccess
             var quota = CloudQuota.Parse(error);
             return new EnterpriseException(EnterpriseFailure.QuotaExceeded, quota.Text, kind) { Quota = quota };
         }
-        if (status == 403 && kind is "workspace_forbidden" or "password_required" or "wrong_password" or "view_only")
+        // 不是登入失效的 403（D221）：照種類處理。共用資料夾（M§126.1）：不是成員、不是建立的人
+        if (status == 403 && kind is "workspace_forbidden" or "password_required" or "wrong_password" or "view_only" or "not_member" or "not_owner")
             return new EnterpriseException(EnterpriseFailure.Server, message, kind);
         if (status == 403 || kind == "forbidden") return new EnterpriseException(EnterpriseFailure.Forbidden, message, kind);
         return new EnterpriseException(EnterpriseFailure.Server, message, kind);

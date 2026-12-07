@@ -38,6 +38,12 @@ public sealed class AppHost
     public JobRunner Runner { get; }
     public Recorder Recorder { get; }
     public AppController Controller { get; }
+    /// <summary>雲端紀錄的同步（R144、M§117）</summary>
+    public CloudRecords Cloud { get; }
+    /// <summary>動態（鈴鐺，R146、M§123、design-windows §11.73）：SHIYIN_HOME\activity.json</summary>
+    public ActivityLog Activity { get; }
+    /// <summary>伺服器的公告（R146.5、M§123.2）</summary>
+    public Announcements Announcements { get; }
     public MeetingDetector Detector { get; }
     /// <summary>會議結束時倒數自動停止錄音（R95、design-windows §11.28）</summary>
     public MeetingEndCountdown MeetingEnd { get; }
@@ -59,6 +65,8 @@ public sealed class AppHost
     public Action<long?>? ShowMain { get; set; }
     /// <summary>打開「與我分享」的那一場（點了分享的通知，R125.5）</summary>
     public Action<string>? ShowShared { get; set; }
+    /// <summary>打開主視窗和動態，展開這一條（點了公告的通知，M§123.2）；null 只打開動態</summary>
+    public Action<string?>? ShowActivity { get; set; }
     /// <summary>打開那場會議的逐字稿、從這個秒數開始（本地 MCP 的會議連結，M§44.5）</summary>
     public Action<long, double>? ShowMeetingAt { get; set; }
     public Action<MeetingDetector.Prompt>? ShowMeetingPrompt { get; set; }
@@ -124,6 +132,8 @@ public sealed class AppHost
             DebugUnreachable = Debug && Settings.Flag("debugEnterpriseUnreachable", false),
             // 公司詞彙表（R53）存在 SHIYIN_HOME
             Glossary = new CompanyGlossary(Path.Combine(Paths.Home, "enterprise-glossary.json")),
+            // 公司的 logo（R142.1）快取在 SHIYIN_HOME/cache
+            LogoDirectory = Path.Combine(Paths.Home, "cache"),
             // DEBUG 的 --set cloudServerURL=<網址>：打開拾音雲端、接本機的假伺服器（M§109.6、design-windows §11.67）
             CloudDebugUrl = Debug && Settings.String(CloudService.DebugUrlKey) is { Length: > 0 } cloudUrl ? EnterpriseServer.Normalized(cloudUrl, allowLocalHttp: true) : null,
         };
@@ -132,6 +142,8 @@ public sealed class AppHost
         // DEBUG 的 --set debugToday=2026-11-29：固定提問的「今天」（驗證日期範圍，M§111，同 Mac 的 -debugToday）
         if (Debug && Settings.String("debugToday") is { } fixedToday && DateText.Date(fixedToday) is not null) AskPrompt.Today = () => fixedToday;
         Llm = new LLMClient(Keys, Tools, runner, Http) { CompatibleBaseUrl = () => Settings.CompatibleBaseUrl, Enterprise = Enterprise };
+        // API 伺服器忙時的重試寫進 log（R150，只有狀態碼、第幾次、等幾秒）
+        ApiRequest.LogInfo = Log.Info;
         Settings.EnterpriseSignedIn = () => Enterprise.IsSignedIn;
         Settings.EnterpriseHasModels = () => Enterprise.Account?.Llm == true;
         // 沒選過整理工具時用找得到的 CLI（R35.1）：要掃過 PATH 的每個資料夾，快取 30 秒
@@ -162,15 +174,21 @@ public sealed class AppHost
             if (double.TryParse(Settings.String("stopTimerCountdownSeconds"), System.Globalization.CultureInfo.InvariantCulture, out var stopCountdown) && stopCountdown > 0)
                 Recorder.StopCountdownSeconds = stopCountdown;
         }
+        // 動態（R146、D234）：存在 SHIYIN_HOME，不進資料庫
+        Activity = new ActivityLog(Path.Combine(Paths.Home, "activity.json"));
+        Announcements = new Announcements(Enterprise, Activity);
         Controller = new AppController(Db, Settings, Paths, Models, Runner, Recorder, Decoder, new ExportPlatform(this), Version)
         {
-            Usage = Usage, Ocr = new WindowsOcr(), AudioEditor = new MediaFoundationAudioEditor(), Enterprise = Enterprise,
+            Usage = Usage, Ocr = new WindowsOcr(), AudioEditor = new MediaFoundationAudioEditor(), Enterprise = Enterprise, Activity = Activity,
         };
+        Cloud = new CloudRecords(Controller, Enterprise, Compressor);
         Detector = new MeetingDetector(new ConsentStoreMicrophoneUsage(), Settings) { IsRecording = () => Recorder.IsRecording };
         // 會議結束的倒數（R95）：時間到時停止錄音，通知「會議結束，已自動停止錄音」（內文是會議標題，停止前先拿）
         MeetingEnd = new MeetingEndCountdown(() => Recorder.IsRecording ? Recorder.MeetingId : null, () => Detector.MeetingAppActive, id =>
         {
             var title = Db.Meeting(id)?.DisplayTitle ?? "";
+            // 動態的「錄音完成」寫原因（M§123.1）
+            Controller.MeetingEndStopped = id;
             Recorder.Stop();
             Post(() => Notifier.MeetingEndStopped(id, title));
         });
@@ -189,7 +207,7 @@ public sealed class AppHost
         if (!Debug && updateKey.Length > 0)
         {
             Updates = new VelopackUpdates(Http, updateSource);
-            Updater = new Updater(Updates, updateKey, Settings, () => Recorder.IsRecording || Runner.IsBusy);
+            Updater = new Updater(Updates, updateKey, Settings, () => Recorder.IsRecording || Runner.IsBusy, Usage.UpdateEvent);
         }
     }
 
@@ -309,6 +327,10 @@ public sealed class AppHost
 
     volatile bool shuttingDown;
 
+    /// <summary>照公司伺服器的規定清掉舊的錄音、會議（拾音雲端、沒登入時不做）</summary>
+    public CompanyPolicy.RetentionResult? ApplyDeviceRetention(DateTimeOffset? now = null) =>
+        Controller.ApplyDeviceRetention(Enterprise.Account is { Cloud: false } account ? account.Retention : null, now ?? DateTimeOffset.Now);
+
     public void Start()
     {
         // 在任何轉錄之前（Controller.Start 會接著做當掉前沒做完的工作）：決定 whisper 從哪裡載入
@@ -321,6 +343,7 @@ public sealed class AppHost
         // Intel 還沒檢查：先在這裡載入一次 Vulkan 版，載入時當掉下次就改用 CPU（R4.8）
         Gpu.ProbeFirstLoad(() => WhisperEngine.GpuDevice);
         Controller.Start();
+        Cloud.Start();
         Detector.Prompted += p => Post(() => ShowMeetingPrompt?.Invoke(p));
         Detector.Start();
         HotKeys.RecordPressed += () => Post(() => Controller.ToggleRecording(null));
@@ -328,13 +351,12 @@ public sealed class AppHost
         {
             if (Controller.BookmarkRecording()) Notifier.Notice(L.F("已標記 %@ 為重點", TimeFormat.String(Recorder.Elapsed)));
         });
-        // 暫停或繼續錄麥克風（R116.6、design-windows §11.70）：有聲音回饋；只有一個音源時響錯誤提示音、不暫停
+        // 暫停或繼續錄麥克風（R116.6、design-windows §11.70）：系統匣看得到暫停中；只有一個音源時不暫停。
+        // 不出聲：電腦聲音錄的是整個輸出裝置，提示音會被錄進去（GitHub #47、M D243）
         HotKeys.MicPressed += () => Post(() =>
         {
-            if (!Recorder.IsRecording) return;
-            if (!Recorder.CanPauseMic) { GlobalHotKeys.Feedback(false); return; }
+            if (!Recorder.IsRecording || !Recorder.CanPauseMic) return;
             Recorder.SetMicPaused(!Recorder.MicPaused);
-            GlobalHotKeys.Feedback(true);
         });
         Recorder.Started += () => Post(() =>
         {
@@ -352,12 +374,38 @@ public sealed class AppHost
         Runner.ServerFallback += id => Post(() => Notifier.ServerFallback(id));
         // 帳號變了（公司關掉伺服器轉錄時轉錄改回本機，R50.9）：等著的工作照新的設定接著做、該下載的模型開始下載
         Enterprise.Changed += () => Runner.Wake();
+        // 登入、登出、換帳號、公司打開或關掉雲端紀錄（R144）：狀態重算，打開著就馬上同步
+        Enterprise.Changed += () => Cloud.AccountChanged();
         // 有人分享了會議、分享者更新過（R125.5）
         Controller.SharedMeetingArrived += item => Post(() => Notifier.SharedMeeting(item));
+        // 共用資料夾被移除、停止共用（R151、M§126.2）：app 裡的提示和系統通知各一次
+        Cloud.SharedFolderStopped += name => Post(() =>
+        {
+            Notifier.Notice(L.F("「%@」已經停止共用，你放的會議留在這台電腦的同名資料夾", name));
+            Notifier.SharedFolderStopped(name);
+        });
+        // 伺服器的公告（R146.5、M§123.2）：登入、登出、換伺服器時馬上拿，原本那台的拿掉；新的跳 toast
+        Enterprise.Changed += () => Announcements.AccountChanged();
+        Announcements.Arrived += item => Post(() => Notifier.Announcement(item));
         // claude、codex、agy 的登入狀態（M§34.1）：沒登入時不自動整理
         Post(() => _ = CliLogin.RefreshIfStale());
         // 企業伺服器：公司在後台加了模型、改了設定，不用重新登入（R51.5）
         _ = Enterprise.RefreshInfo();
+        // 公司規定的資料保留（R142.2、M§114.3）：10 秒後、之後每 6 小時
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(TimeSpan.FromSeconds(10));
+            while (true)
+            {
+                Post(() =>
+                {
+                    ApplyDeviceRetention();
+                    // 本機只留最近的錄音（R152、M§127）：同一個計時
+                    _ = Controller.OffloadLocalAudio();
+                });
+                await Task.Delay(TimeSpan.FromHours(6));
+            }
+        });
         if (Updater is not null) _ = Updater.RunAutomaticChecks(CancellationToken.None);
         // 打開 app 就建立今天的空白匯總（沒有用量的日子也算活躍，M§30.3），60 秒後開始送
         Usage.Touch();

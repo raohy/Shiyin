@@ -1,11 +1,14 @@
 // 指南做成的說明文件（docs/website.md §19）：主題和小頁的內容（中文、英文），和面板、搜尋索引、上一頁下一頁的產生。
 // 內容照 5.5.0 已經發布的功能寫；介面名稱照 app 的用詞（Resources/Localizable.xcstrings），app 改了這裡要跟著改。
 // 頁面的版面在 pages.mjs 的 guidesIndexPage、topicPage、docPage、guidePage；搜尋在 docs-search.ts。
-import { content } from './content.mjs';
+import { content, NOTARIZED } from './content.mjs';
 import { GUIDES } from './guides.mjs';
 
 // 功能、參考頁有中文、英文；日文先連到英文那一頁（§19）
 export const DOC_LANGS = ['zh', 'en'];
+
+// 雲端紀錄（R144）要伺服器開放才看得到：SHIYIN_CLOUD_RECORDS=1 才產生標了 unreleased 的段落和小頁（docs/website.md §21）
+const RECORDS = process.env.SHIYIN_CLOUD_RECORDS === '1';
 
 export const DOCS_UI = {
   zh: {
@@ -99,7 +102,10 @@ export const DOCS = [
           ['磁碟空間', '轉錄模型約 1.7 GB（第一次使用時下載）；日文、韓文會議另外 574 MB，改用 Qwen3-ASR 或開廣東話會議另外約 2.5 GB；錄音轉錄完壓縮成 m4a，每小時約 10～30 MB'],
           ['網路', '第一次下載模型、整理會議紀錄、提問時需要；錄音、轉錄、說話者辨識都不需要'],
         ]) + `<p>Windows 版的需求寫在 <a href="../windows/">Windows 版</a>那一頁。</p>` },
-        { id: 'install', h2: '安裝', body: ol([
+        { id: 'install', h2: '安裝', body: ol(NOTARIZED ? [
+          '從官網下載 <code>Shiyin-&lt;版本&gt;.dmg</code>，打開後把「拾音」拖到旁邊的「應用程式」。',
+          '第一次打開時 macOS 會問「這是從網路下載的 app，確定要打開嗎？」，按「打開」就好。拾音經過 Apple 公證，不會被擋。',
+        ] : [
           '從官網下載 <code>Shiyin-&lt;版本&gt;.dmg</code>，打開後把「拾音」拖到旁邊的「應用程式」。',
           '拾音沒有經過 Apple 公證，第一次打開會被擋下來：先按「完成」（不要按「丟到垃圾桶」）。',
           '到「系統設定 → 隱私權與安全性」，往下捲到「安全性」，按「強制打開」，再按一次「強制打開」並輸入密碼或用 Touch ID。只要做一次。',
@@ -136,7 +142,10 @@ export const DOCS = [
           ['Disk space', 'About 1.7 GB for the transcription model (downloaded the first time); 574 MB more for Japanese and Korean meetings, about 2.5 GB more for Qwen3-ASR or Cantonese meetings. Recordings are compressed to m4a after transcription, about 10–30 MB an hour'],
           ['Internet', 'Needed to download the models the first time, write notes and ask questions. Recording, transcription and speaker identification work offline'],
         ]) + `<p>Requirements for the Windows version are on the <a href="../windows/">Windows</a> page.</p>` },
-        { id: 'install', h2: 'Install', body: ol([
+        { id: 'install', h2: 'Install', body: ol(NOTARIZED ? [
+          'Download <code>Shiyin-&lt;version&gt;.dmg</code> from the website, open it and drag Shiyin to Applications.',
+          'The first time you open it, macOS asks whether to open an app downloaded from the internet: click Open. Shiyin is notarized by Apple, so it isn’t blocked.',
+        ] : [
           'Download <code>Shiyin-&lt;version&gt;.dmg</code> from the website, open it and drag Shiyin to Applications.',
           'Shiyin isn’t notarized by Apple, so macOS blocks it the first time you open it. Click Done (not Move to Trash).',
           'Open System Settings → Privacy &amp; Security, scroll down to Security and click Open Anyway, then Open Anyway again and enter your password or use Touch ID. You only do this once.',
@@ -184,7 +193,7 @@ export const DOCS = [
         { id: 'live', h2: '即時逐字稿和我的筆記', body: ul([
           '畫面左邊是即時逐字稿，講完幾秒內就出現。開始錄音後約 10 秒會判斷是中文、英文、日文還是韓文，跟會議語言不同又有把握時自動切換，錄音畫面可以改回來。',
           '右邊「我的筆記」每換一行會自動記下當時的錄音時間；錄完在逐字稿分頁頂部的「我的筆記」還能改。整理時會優先納入這些內容。',
-          '重要的地方按「標記重點」（⌘B）；人在別的 app 時按 ⌃⌥⌘B，有音效和選單列圖示的回饋。',
+          '重要的地方按「標記重點」（⌘B）；人在別的 app 時按 ⌃⌥⌘B，選單列圖示會換成星號一下。',
           '需要中斷時按「暫停」（⇧⌘P），暫停的時間不會錄進去。',
         ]) },
         { id: 'screenshots', h2: '截圖：會議中的畫面', body: `<p>按「截圖」（⇧⌘S，在其他 app 裡按 ⌃⌥⌘S）截下游標所在的螢幕，例如正在分享的簡報；也可以把圖片拖進或貼到錄音畫面。每張畫面對到錄音的時間點，夾在逐字稿裡，畫面上的字搜尋得到。</p><p>整理會議紀錄時會參考畫面上的內容（能看圖的整理工具連圖片一起看），紀錄裡註明用到哪個時間的畫面；匯出的會議紀錄、逐字稿和整場會議封包也帶著畫面。</p>` },
@@ -221,7 +230,7 @@ export const DOCS = [
         { id: 'live', h2: 'Live transcript and My notes', body: ul([
           'The live transcript on the left appears a few seconds after people speak. About 10 seconds in, Shiyin works out whether the meeting is in English, Chinese, Japanese or Korean; if it differs from the meeting language and Shiyin is confident, it switches, and you can switch back on the recording screen.',
           'Each new line in My notes on the right is stamped with the recording time. You can still edit them after the meeting at the top of the Transcript tab. Your notes are given priority when the meeting notes are written.',
-          'Click Bookmark (⌘B) at important moments, or press ⌃⌥⌘B from any other app; a sound and the menu bar icon confirm it.',
+          'Click Bookmark (⌘B) at important moments, or press ⌃⌥⌘B from any other app; the menu bar icon briefly turns into a star to confirm it.',
           'Click Pause (⇧⌘P) for a break; paused time isn’t recorded.',
         ]) },
         { id: 'screenshots', h2: 'Screenshots of the meeting', body: `<p>Click Screenshot (⇧⌘S, or ⌃⌥⌘S from other apps) to capture the screen under the pointer, such as shared slides; you can also drop or paste images into the recording screen. Each image is pinned to its moment in the transcript, and the text in it is searchable.</p><p>The notes take what’s on screen into account (summarizers that can read images get the images too) and say which moment they used. Exported notes, transcripts and whole-meeting bundles include the images.</p>` },
@@ -470,7 +479,7 @@ export const DOCS = [
 
   {
     slug: 'organize',
-    updated: '2026-11-30',
+    updated: '2026-12-01',
     zh: {
       sections: [
         { id: 'sidebar', h2: '側欄', shot: 'organize', body: ul([
@@ -482,6 +491,7 @@ export const DOCS = [
           '建立：資料夾那一段標題右邊的「+」，或在會議上按右鍵選「移到資料夾 → 新資料夾…」。',
           '移進去：把會議拖進資料夾，或按右鍵選「移到資料夾」；⌘ 或 ⇧ 點選可以一次選好幾場一起搬。錄音檔直接拖到資料夾上，就匯入到那個資料夾。',
           '資料夾點一下在原地展開最近 5 場；點「顯示全部」，下面的列表就只看這個資料夾，這時新錄的和匯入的會議都會放進去。',
+          '展開的會議還在處理時，標題下面多一行狀態：錄音中（前面有紅點）、排隊中、轉錄中（寫到百分之幾）、整理中，失敗了也會寫出來；做完就只剩標題。',
           '資料夾可以拖曳排序；按右鍵可以重新命名或刪除（會議會保留）。',
         ]) },
         { id: 'rules', h2: '自動加入的條件', body: `<p>資料夾按右鍵選「自動加入的條件…」，例如標題有「週會」、某幾個人都參加、用了某個範本，新的會議整理完就自動放進去。沒設條件時，拾音發現某場會議跟資料夾裡的很像（同一群人參加、標題有共同的詞），會問你要不要放進去。</p>` },
@@ -510,6 +520,7 @@ export const DOCS = [
           'Create one with “+” next to the Folders heading, or right-click a meeting and choose Move to Folder → New Folder….',
           'Drag meetings into a folder, or right-click and choose Move to Folder. ⌘-click or ⇧-click to move several at once. Drop a recording on a folder to import it there.',
           'Click a folder to open it in place with its 5 latest meetings; click Show All and the list below shows only that folder, and new recordings and imports go into it.',
+          'While a meeting in an open folder is still being worked on, a status line appears under its title: Recording (with a red dot), Queued, Transcribing (with the percentage) or Summarizing, and failures are shown too. Once it’s done, only the title is left.',
           'Drag folders to reorder them; right-click to rename or delete one (the meetings are kept).',
         ]) },
         { id: 'rules', h2: 'Auto-add rules', body: `<p>Right-click a folder and choose Auto-Add Rules…: the title contains “weekly”, certain people all attend, or a certain template is used. New meetings that match go in once their notes are ready. Without a rule, when a meeting looks like the ones in a folder (the same people, or a word their titles share), Shiyin asks whether to put it there.</p>` },
@@ -586,7 +597,7 @@ export const DOCS = [
 
   {
     slug: 'account',
-    updated: '2026-11-30',
+    updated: '2026-12-01',
     zh: {
       sections: [
         { id: 'sign-in', h2: '登入', body: ul([
@@ -604,8 +615,26 @@ export const DOCS = [
           '<strong>分享會議</strong>：公司開了分享功能時，可以把會議傳給同事或建立連結，見<a href="../share-export/#share">分享</a>。',
           '公司的伺服器可以關掉「讓 AI 工具讀取會議」。',
         ]) },
+        { id: 'policy', h2: '公司的規定：資料保留和浮水印', body: `<p>公司可以在伺服器的後台訂幾條規定，登入後拾音自動照做。規定列在「設定 → 帳號」的「公司規定」；登出公司的伺服器後就不再套用。</p>` + ul([
+          '<strong>錄音保留</strong>：公司規定錄音留幾天時，超過的會議只刪掉錄音檔，逐字稿、會議紀錄和筆記都留著，會議頁不再有播放器。',
+          '<strong>會議保留</strong>：超過天數的會議移到垃圾桶。',
+          '拾音打開時檢查一次，之後每 6 小時一次；正在錄音、還在轉錄的會議不動。',
+          '錄音 3 天內會被刪的會議，會議頁上面有一行提示，旁邊的「匯出錄音…」可以先把錄音存下來。',
+          '<strong>匯出浮水印</strong>：公司打開時，匯出的 PDF、Word（會議紀錄、逐字稿）會加上浮水印：PDF 是每一頁頁尾的一行字，公司要的話再加淡淡的斜字；Word 是每一頁的頁首和頁尾。內容照公司的範本，有公司名稱、你的名字和信箱、匯出的時間。匯出視窗選到 PDF、Word 時會先告訴你。',
+          '公司有放標誌時，「設定 → 帳號」的伺服器那一列顯示公司的標誌和名稱。',
+        ]) },
+        { id: 'records', unreleased: true, h2: '雲端紀錄：在其他電腦和手機上看自己的會議', body: `<p>公司的伺服器開了「雲端紀錄」時，「設定 → 帳號」多一段「雲端紀錄」。打開「把會議存到雲端」後，你的會議（含錄音）加密存在公司的伺服器；在另一台電腦登入同一個帳號、也打開雲端紀錄，會議就會出現在那一台。預設是關的。</p>` + ul([
+          '<strong>第一次打開</strong>會問這台電腦現有的會議要「全部存上去」還是「只存之後的」。之後個別的會議可以在「⋯」或右鍵選「存到雲端」「不再同步這場…」。',
+          '<strong>存什麼</strong>：會議的資訊、逐字稿、說話者的名字、會議紀錄、我的筆記、重點標記、參考文件和畫面、所在的資料夾，還有壓縮過的錄音（一小時約 14 MB，麥克風＋電腦聲音的約 29 MB）。聲紋、認識的人、設定、範本、詞彙表、API key 不會存上去。',
+          '<strong>每台都能改</strong>：新增、改標題、改逐字稿和紀錄、換資料夾、移到垃圾桶，其他電腦幾分鐘內跟著變（打開拾音時、之後每 5 分鐘、改了之後約 30 秒）。錄音中、還在轉錄或整理的會議做完才上傳；只改文字時不重傳錄音。',
+          '<strong>兩台同時改到同一場</strong>：會議頁上面會提示「這場在另一台裝置也改過」，選「用另一台的」「保留這台的」或「兩份都留」；選之前兩邊都不動。',
+          '<strong>手機、平板</strong>：用瀏覽器打開公司伺服器的網頁版，用同一個帳號登入，可以看會議紀錄和逐字稿、搜尋、播錄音。網頁版只能看，要改請在電腦上的拾音改。',
+          '<strong>關掉或登出</strong>：不再同步，這台電腦和雲端上的會議都留著。要清掉雲端上的，按「刪除雲端上的紀錄…」，這台電腦的會議不會刪。',
+          '<strong>公司看得到什麼</strong>：管理者只看得到你存了幾場、佔多少空間、最後同步的時間，看不到標題和內容。公司有資料保留的規定時，雲端上的紀錄也照著保留。',
+        ]) },
         { id: 'privacy', h2: '公司看得到什麼', body: ul([
-          '錄音送到公司自己的伺服器轉錄，不經過其他雲端服務，轉完就刪。',
+          '錄音送到公司自己的伺服器轉錄，轉完就刪。公司的伺服器自己轉錄時，錄音不經過其他雲端服務。',
+          '公司把轉錄交給外部的服務時（OpenAI、Google Gemini，或公司自架的轉錄服務），「設定 → 帳號」的隱私說明會寫出來：錄音先送到公司的伺服器，再由伺服器切成小段送到哪個服務、哪個模型，轉完就刪。沒有這一句，就是在公司的伺服器上轉錄。',
           '選公司整理時，逐字稿送到公司的伺服器，由公司選的模型整理（公司機房裡的模型，或公司接的 AI 服務）。',
           '說話者在這台 Mac 辨識，聲紋不會上傳。登入的資料存在鑰匙圈。',
           '公司的後台只看得到用量的數字（幾分鐘、幾次），看不到會議內容。你分享的會議存在公司的伺服器，直到你停止分享或到期。',
@@ -630,8 +659,26 @@ export const DOCS = [
           '<strong>Sharing</strong>: when your company turns on sharing, you can send meetings to coworkers or create links; see <a href="../share-export/#share">Sharing</a>.',
           'Your company’s server can turn off “Let AI tools read meetings”.',
         ]) },
+        { id: 'policy', h2: 'Company policies: retention and watermarks', body: `<p>Your company can set a few policies in the server’s admin console, and Shiyin follows them once you sign in. They’re listed under Company policies in Settings → Account, and stop applying when you sign out of the company server.</p>` + ul([
+          '<strong>Recording retention</strong>: when the company keeps recordings for a set number of days, older meetings lose only their audio file. The transcript, notes and your own notes stay, and the meeting page no longer has a player.',
+          '<strong>Meeting retention</strong>: meetings older than the limit are moved to the trash.',
+          'Shiyin checks when it opens and every 6 hours after that. Meetings that are being recorded or transcribed are left alone.',
+          'When a recording will be deleted within 3 days, the meeting page shows a notice at the top, with Export Recording… next to it so you can save the audio first.',
+          '<strong>Export watermark</strong>: when the company turns this on, PDF and Word exports (notes and transcripts) carry a watermark: a line in the footer of every PDF page, plus faint diagonal text if the company wants it, and a line in the header and footer of every Word page. The text follows the company’s template, with the company name, your name and email, and the export time. The export window tells you when you pick PDF or Word.',
+          'If the company has set a logo, the server row in Settings → Account shows the company’s logo and name.',
+        ]) },
+        { id: 'records', unreleased: true, h2: 'Cloud records: your meetings on other computers and your phone', body: `<p>When your company’s server has Cloud records turned on, Settings → Account gains a Cloud records section. Turn on “Store meetings in the cloud” and your meetings (with audio) are stored encrypted on the company server; sign in with the same account on another computer, turn Cloud records on there too, and the meetings appear on that computer. It’s off by default.</p>` + ul([
+          '<strong>The first time</strong> you turn it on, Shiyin asks whether to Store All the meetings already on this computer or Only New Meetings. Later, use “⋯” or the context menu on a meeting to choose Store in the Cloud or Stop Syncing This Meeting….',
+          '<strong>What’s stored</strong>: meeting details, the transcript, speaker names, notes, My notes, bookmarks, reference documents and screenshots, the folder it’s in, and compressed audio (about 14 MB per hour, about 29 MB for microphone + computer audio). Voiceprints, people Shiyin knows, settings, templates, the glossary and API keys are not stored.',
+          '<strong>Edit on any computer</strong>: add meetings, rename them, edit the transcript and notes, move them between folders or to the trash, and your other computers follow within minutes (when Shiyin opens, every 5 minutes after that, and about 30 seconds after a change). Meetings that are still being recorded, transcribed or summarized are uploaded when they’re done; text-only changes don’t upload the audio again.',
+          '<strong>The same meeting changed on two computers</strong>: the meeting page shows “This meeting was also changed on another device.” Choose Use the Other Device’s, keep this computer’s, or Keep Both; nothing changes on either side until you choose.',
+          '<strong>Phone or tablet</strong>: open the company server’s web version in a browser and sign in with the same account to read notes and transcripts, search, and play recordings. The web version is read-only; make changes in Shiyin on a computer.',
+          '<strong>Turning it off or signing out</strong>: syncing stops, and the meetings stay both on this computer and in the cloud. To clear the cloud copy, click Delete Cloud Records…; the meetings on this computer aren’t deleted.',
+          '<strong>What your company can see</strong>: admins see only how many meetings you’ve stored, how much space they use and when you last synced, never titles or content. If the company has a retention policy, it applies to cloud records too.',
+        ]) },
         { id: 'privacy', h2: 'What your company can see', body: ul([
-          'Recordings go to your company’s own server for transcription, not through any other cloud service, and are deleted afterwards.',
+          'Recordings go to your company’s own server for transcription and are deleted afterwards. When the server transcribes them itself, they don’t pass through any other cloud service.',
+          'If your company hands transcription to an outside service (OpenAI, Google Gemini, or a transcription service it hosts itself), the privacy note in Settings → Account says so: recordings go to the company server, which sends them in short pieces to the named service and model, and are deleted afterwards. Without that sentence, the server does the transcription itself.',
           'When the company summarizes, the transcript goes to your company’s server and the model it chose (one running in its own data center, or an AI service it connects to).',
           'Speakers are identified on your Mac, and voiceprints aren’t uploaded. Your sign-in is stored in the keychain.',
           'The company’s admin console only sees usage numbers (minutes, counts), never meeting content. Meetings you share are stored on the company’s server until you stop sharing or they expire.',
@@ -817,7 +864,7 @@ export const DOCS = [
     updated: '2026-11-30',
     zh: {
       sections: [
-        { id: 'blocked', h2: '第一次打開被擋下來', body: `<p>拾音沒有經過 Apple 公證。先按「完成」（不要按「丟到垃圾桶」），到「系統設定 → 隱私權與安全性」，往下捲到「安全性」按「強制打開」，再按一次「強制打開」並輸入密碼。只要做一次，見<a href="../getting-started/#install">安裝</a>。</p>` },
+        NOTARIZED ? { id: 'blocked', h2: '更新時說「新版的簽章不符」', body: `<p>比 5.5.3 舊的拾音不認得 Apple 認證的新簽章，app 裡的更新會停在「新版的簽章跟目前的拾音不符」。到官網下載最新的 DMG，把拾音拖進「應用程式」取代舊的一次就好，會議資料都會保留；之後的更新照常在 app 裡完成。</p>` } : { id: 'blocked', h2: '第一次打開被擋下來', body: `<p>拾音沒有經過 Apple 公證。先按「完成」（不要按「丟到垃圾桶」），到「系統設定 → 隱私權與安全性」，往下捲到「安全性」按「強制打開」，再按一次「強制打開」並輸入密碼。只要做一次，見<a href="../getting-started/#install">安裝</a>。</p>` },
         { id: 'computer-audio', h2: '錄不到對方的聲音', body: ul([
           '錄音來源要選「麥克風＋電腦聲音（線上會議）」。',
           '錄不到電腦聲音時，錄音畫面會說明原因（例如沒有「錄製系統音訊」的權限）和怎麼修，照著打開權限就好。',
@@ -842,7 +889,7 @@ export const DOCS = [
     },
     en: {
       sections: [
-        { id: 'blocked', h2: 'macOS blocks the first launch', body: `<p>Shiyin isn’t notarized by Apple. Click Done (not Move to Trash), open System Settings → Privacy &amp; Security, scroll down to Security and click Open Anyway, then Open Anyway again and enter your password. You only do this once; see <a href="../getting-started/#install">Install</a>.</p>` },
+        NOTARIZED ? { id: 'blocked', h2: 'An update says the new version’s signature doesn’t match', body: `<p>Versions of Shiyin older than 5.5.3 don’t recognize the new Apple-notarized signature, so the in-app update stops with “The new version’s signature doesn’t match this Shiyin”. Download the latest DMG from the website and drag Shiyin to Applications to replace the old one, just this once. Your meetings are kept, and later updates work in the app as usual.</p>` } : { id: 'blocked', h2: 'macOS blocks the first launch', body: `<p>Shiyin isn’t notarized by Apple. Click Done (not Move to Trash), open System Settings → Privacy &amp; Security, scroll down to Security and click Open Anyway, then Open Anyway again and enter your password. You only do this once; see <a href="../getting-started/#install">Install</a>.</p>` },
         { id: 'computer-audio', h2: 'The other side isn’t recorded', body: ul([
           'Set the source to “Microphone + computer audio (online meetings)”.',
           'If computer audio can’t be recorded, the recording screen explains why (for example, the System Audio Recording permission is missing) and how to fix it.',
@@ -867,6 +914,10 @@ export const DOCS = [
     },
   },
 ];
+
+if (!RECORDS) {
+  for (const doc of DOCS) for (const lang of DOC_LANGS) doc[lang].sections = doc[lang].sections.filter((x) => !x.unreleased);
+}
 
 export const docBySlug = (slug) => DOCS.find((d) => d.slug === slug);
 
@@ -954,6 +1005,8 @@ export const TOPICS = [
     pages: [
       P('sign-in', ['account.sign-in'], { desc: '第一次打開時，或之後在設定裡登入公司的伺服器。' }, { desc: 'Sign in to your company server at first launch or later in Settings.' }),
       P('server', ['account.transcribe', 'account.company'], { desc: '轉錄、整理交給公司的伺服器，公司的詞彙表這些東西自動帶入。' }, { desc: 'Hand transcription and notes to the company server, and get what your company provides, like its glossary.' }),
+      P('company-rules', ['account.policy'], { h1: '公司的規定', desc: '公司規定錄音和會議留多久、匯出加浮水印時，拾音怎麼做。' }, { h1: 'Company policies', desc: 'What Shiyin does when your company sets how long recordings and meetings are kept, or watermarks exports.' }),
+      { ...P('cloud-records', ['account.records'], { h1: '雲端紀錄', desc: '把會議存到公司的伺服器，在其他電腦同步、用手機的瀏覽器看。' }, { h1: 'Cloud records', desc: 'Store meetings on the company server, sync them to your other computers and read them in a browser on your phone.' }), unreleased: true },
       P('what-company-sees', ['account.privacy'], { desc: '登入後公司看得到什麼、看不到什麼。' }, { desc: 'What your company can and can’t see once you sign in.' }),
       P('for-companies', ['account.for-companies'], { desc: '想在公司導入拾音伺服器時怎麼開始。' }, { desc: 'How to get started with a Shiyin server at your company.' }),
     ],
@@ -983,6 +1036,8 @@ export const TOPICS = [
 ];
 
 // 主題的單色小圖示（細線、跟字同色）；教學文章那組也一個
+if (!RECORDS) for (const topic of TOPICS) if (topic.pages) topic.pages = topic.pages.filter((p) => !p.unreleased);
+
 const ICONS = {
   start: '<path d="M4 17V3.5M4 4h9.5l-1.8 3 1.8 3H4"/>',
   mic: '<path d="M10 2.8a2.6 2.6 0 0 1 2.6 2.6v4.2a2.6 2.6 0 0 1-5.2 0V5.4A2.6 2.6 0 0 1 10 2.8zM5 9.6a5 5 0 0 0 10 0M10 14.6v2.8"/>',

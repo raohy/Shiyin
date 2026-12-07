@@ -1,0 +1,124 @@
+{
+  "cases" : [
+    {
+      "count" : 2,
+      "folder" : "客户",
+      "folderId" : 1,
+      "id" : 10,
+      "people" : [
+        2,
+        3
+      ],
+      "reason" : {
+        "people" : [
+          2,
+          3
+        ]
+      },
+      "title" : "需求确认"
+    },
+    {
+      "count" : 2,
+      "folder" : "设计",
+      "folderId" : 2,
+      "id" : 11,
+      "people" : [
+        1
+      ],
+      "reason" : {
+        "title" : "设计评审"
+      },
+      "title" : "设计评审 11/5"
+    },
+    {
+      "count" : 0,
+      "folder" : null,
+      "folderId" : null,
+      "id" : 12,
+      "people" : [
+        9
+      ],
+      "reason" : {
+
+      },
+      "title" : "会议 11/5"
+    },
+    {
+      "count" : 2,
+      "folder" : "客户",
+      "folderId" : 1,
+      "id" : 13,
+      "people" : [
+        2,
+        3
+      ],
+      "reason" : {
+        "people" : [
+          2,
+          3
+        ]
+      },
+      "title" : "客户 A 结案"
+    }
+  ],
+  "others" : [
+    {
+      "folder" : "客户",
+      "folderId" : 1,
+      "id" : 1,
+      "people" : [
+        2,
+        3
+      ],
+      "title" : "客户 A 需求访谈"
+    },
+    {
+      "folder" : "客户",
+      "folderId" : 1,
+      "id" : 2,
+      "people" : [
+        1,
+        2,
+        3
+      ],
+      "title" : "客户 A 追踪"
+    },
+    {
+      "folder" : "设计",
+      "folderId" : 2,
+      "id" : 3,
+      "people" : [
+        4
+      ],
+      "title" : "设计评审 10/1"
+    },
+    {
+      "folder" : "设计",
+      "folderId" : 2,
+      "id" : 4,
+      "people" : [
+        5
+      ],
+      "title" : "设计评审 10/8"
+    },
+    {
+      "folder" : "设计",
+      "folderId" : 2,
+      "id" : 5,
+      "people" : [
+        4
+      ],
+      "title" : "Kickoff"
+    },
+    {
+      "folder" : "单场",
+      "folderId" : 3,
+      "id" : 6,
+      "people" : [
+        2,
+        3
+      ],
+      "title" : "单场会议"
+    }
+  ]
+}

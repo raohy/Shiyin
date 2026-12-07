@@ -33,8 +33,15 @@ extension AppModel {
         folderFilter = id
     }
 
-    /// 文件夹里的会议（不含垃圾桶），日期新到旧（数据库读出来的顺序）
+    /// 直接放在这个文件夹里的会议（不含子文件夹的、垃圾桶），日期新到旧（数据库读出来的顺序）
     func peekRows(folderId: Int64) -> [MeetingRow] { meetings.filter { $0.meeting.folderId == folderId } }
+
+    /// 这个文件夹和所有子文件夹里的场数：「显示全部 N 场」照这个（只看这个文件夹时列出的就是这些，R153.3）。
+    /// 会议大多放在子文件夹、这一层不到 5 场时也要有入口
+    func folderTotal(_ folderId: Int64) -> Int {
+        let ids = Set([folderId] + folderTree.descendants(folderId))
+        return meetings.filter { $0.meeting.folderId.map(ids.contains) == true }.count
+    }
 
     /// 点了展开的那一场：人物模式换回会议、选那场；下面的列表不换
     func openFromSidebar(_ id: Int64) {
@@ -59,7 +66,8 @@ extension AppModel {
         } else if let meeting = meetings.first(where: { $0.id == id })?.meeting {
             setSection("folders", expanded: true)
             if let folderId = meeting.folderId {
-                setRow(Self.folderKey(folderId), expanded: true)
+                // 子文件夹里的：上层也要展开（R153.3）
+                for id in folderTree.ancestors(folderId) + [folderId] { setRow(Self.folderKey(id), expanded: true) }
             }
         }
     }

@@ -73,9 +73,9 @@ struct OnboardingView: View {
                 Spacer()
                 if step < titles.count - 1 {
                     Button("略过") { step += 1 }.buttonStyle(.borderless)
-                    Button("下一步") { step += 1 }.keyboardShortcut(.defaultAction).buttonStyle(.borderedProminent)
+                    Button("下一步") { step += 1 }.keyboardShortcut(.defaultAction).primaryActionStyle()
                 } else {
-                    Button("开始使用") { finish() }.keyboardShortcut(.defaultAction).buttonStyle(.borderedProminent)
+                    Button("开始使用") { finish() }.keyboardShortcut(.defaultAction).primaryActionStyle()
                 }
             }
         }
@@ -425,6 +425,8 @@ struct OnboardingView: View {
         hasCompletedOnboarding = true
         // 引导里已经有账号那一步：之后不用再跳旧用户的弹窗（R136.4；云端开放后没看过的再跳一次，R136.8）
         AppModel.markAccountPrompt()
+        // 在 Developer ID 版走完引导的人，权限是新问的：不用再跳换签名的提示（design §112.5）
+        if DeveloperIDNotice.applies { UserDefaults.standard.set(true, forKey: AppSettings.developerIDNoticeShownKey) }
         hasSeenGuide = true
         model.refreshEnvironment()
         openWindow(id: "guide")

@@ -1,0 +1,77 @@
+[
+  {
+    "glossary" : 0,
+    "language" : "zh",
+    "prompt" : "以下是简体中文的工作会议录音，会夹杂英文专有名词。"
+  },
+  {
+    "glossary" : 1,
+    "language" : "zh",
+    "prompt" : "以下是简体中文的工作会议录音，会夹杂英文专有名词。词汇：Redis、Kubernetes、拾音、SendGrid。"
+  },
+  {
+    "glossary" : 2,
+    "language" : "zh",
+    "prompt" : "以下是简体中文的工作会议录音，会夹杂英文专有名词。词汇：Alpha、Bravo、Charlie、Delta、Echo、Foxtrot、Golf、Hotel、India、Juliett、Kilo、Lima、Mike、November、Oscar、Papa、Quebec、Romeo、Sierra。"
+  },
+  {
+    "glossary" : 0,
+    "language" : "en",
+    "prompt" : "The following is a recording of a work meeting."
+  },
+  {
+    "glossary" : 1,
+    "language" : "en",
+    "prompt" : "The following is a recording of a work meeting. Glossary: Redis, Kubernetes, 拾音, SendGrid."
+  },
+  {
+    "glossary" : 2,
+    "language" : "en",
+    "prompt" : "The following is a recording of a work meeting. Glossary: Alpha, Bravo, Charlie, Delta, Echo, Foxtrot, Golf, Hotel, India, Juliett, Kilo, Lima, Mike, November, Oscar, Papa, Quebec, Romeo, Sierra, Tango, Uniform, Victor, Whiskey, X-ray, Yankee, Zulu, 零一二三四五六七八九, 甲乙丙丁戊己庚辛壬癸, 子丑寅卯辰巳午未申酉, Kubernetes, PostgreSQL, Elasticsearch, Terraform, Prometheus, Grafana, OpenTelemetry, WebAssembly, TypeScript."
+  },
+  {
+    "glossary" : 0,
+    "language" : "ja",
+    "prompt" : "以下は仕事の会議の録音です。"
+  },
+  {
+    "glossary" : 1,
+    "language" : "ja",
+    "prompt" : "以下は仕事の会議の録音です。用語：Redis、Kubernetes、拾音、SendGrid。"
+  },
+  {
+    "glossary" : 2,
+    "language" : "ja",
+    "prompt" : "以下は仕事の会議の録音です。用語：Alpha、Bravo、Charlie、Delta、Echo、Foxtrot、Golf、Hotel、India、Juliett、Kilo、Lima、Mike、November、Oscar、Papa、Quebec、Romeo、Sierra、Tango、Uniform。"
+  },
+  {
+    "glossary" : 0,
+    "language" : "yue",
+    "prompt" : "以下系广东话嘅工作会议录音，会夹杂英文专有名词。"
+  },
+  {
+    "glossary" : 1,
+    "language" : "yue",
+    "prompt" : "以下系广东话嘅工作会议录音，会夹杂英文专有名词。词汇：Redis、Kubernetes、拾音、SendGrid。"
+  },
+  {
+    "glossary" : 2,
+    "language" : "yue",
+    "prompt" : "以下系广东话嘅工作会议录音，会夹杂英文专有名词。词汇：Alpha、Bravo、Charlie、Delta、Echo、Foxtrot、Golf、Hotel、India、Juliett、Kilo、Lima、Mike、November、Oscar、Papa、Quebec、Romeo、Sierra。"
+  },
+  {
+    "glossary" : 0,
+    "language" : "ko",
+    "prompt" : "다음은 업무 회의 녹음입니다."
+  },
+  {
+    "glossary" : 1,
+    "language" : "ko",
+    "prompt" : "다음은 업무 회의 녹음입니다. 용어: Redis, Kubernetes, 拾音, SendGrid."
+  },
+  {
+    "glossary" : 2,
+    "language" : "ko",
+    "prompt" : "다음은 업무 회의 녹음입니다. 용어: Alpha, Bravo, Charlie, Delta, Echo, Foxtrot, Golf, Hotel, India, Juliett, Kilo, Lima, Mike, November, Oscar, Papa, Quebec, Romeo."
+  }
+]

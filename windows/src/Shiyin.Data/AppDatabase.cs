@@ -51,24 +51,45 @@ public sealed partial class AppDatabase : IDisposable
 
     // MARK: 交易
 
-    /// <summary>寫入：一個交易，失敗就整個退回（對應 GRDB 的 pool.write）</summary>
+    /// <summary>這條執行緒正在跑的寫入交易（只有拿著 writeLock 的那條執行緒會設、會讀）</summary>
+    Db? current;
+
+    /// <summary>
+    /// 寫入：一個交易，失敗就整個退回（對應 GRDB 的 pool.write）。可以重入：同一條執行緒已經在交易裡再叫 Write、Read（lock 本來就能重入），
+    /// 就併進外面那個交易，原本各自一個交易的方法可以湊成一個（雲端紀錄套用別台的版本，M§117.3，同 Mac 的 AppDatabase.transaction）
+    /// </summary>
     public T Write<T>(Func<Db, T> work)
     {
         lock (writeLock)
         {
+            if (current is { } outer) return work(outer);
             using var tx = writer.BeginTransaction(deferred: false);
             var db = new Db(writer, tx);
-            var result = work(db);
-            tx.Commit();
-            return result;
+            current = db;
+            try
+            {
+                var result = work(db);
+                tx.Commit();
+                return result;
+            }
+            finally
+            {
+                current = null;
+            }
         }
     }
 
     public void Write(Action<Db> work) => Write(db => { work(db); return 0; });
 
-    /// <summary>讀取：自己的連線，WAL 下不會擋到寫入</summary>
+    /// <summary>把好幾個方法湊成一個交易：work 裡面（同一條執行緒）叫這個資料庫的方法，讀寫都在同一個交易，丟例外就整個退回。裡面不要做慢的事</summary>
+    public T Transaction<T>(Func<T> work) => Write(_ => work());
+
+    public void Transaction(Action work) => Write(_ => { work(); return 0; });
+
+    /// <summary>讀取：自己的連線，WAL 下不會擋到寫入。在這條執行緒自己的交易裡是讀那個交易（看得到還沒提交的）</summary>
     public T Read<T>(Func<Db, T> work)
     {
+        if (Monitor.IsEntered(writeLock) && current is { } inside) return work(inside);
         using var connection = new SqliteConnection(connectionString);
         connection.Open();
         using var tx = connection.BeginTransaction(deferred: true);
@@ -172,7 +193,7 @@ public sealed partial class AppDatabase : IDisposable
 
     // MARK: migration
 
-    static readonly string[] MigrationIds = ["v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8", "v9", "v10", "v11", "v12", "v13", "v14", "v15", "v16", "v17", "v18", "v19", "v20", "v21", "v22", "v23", "v24"];
+    static readonly string[] MigrationIds = ["v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8", "v9", "v10", "v11", "v12", "v13", "v14", "v15", "v16", "v17", "v18", "v19", "v20", "v21", "v22", "v23", "v24", "v25", "v26", "v27", "v28", "v29"];
 
     /// <summary>
     /// 這次開資料庫時 migration v14 換掉的定期會議（id → 資料夾名稱，D177）；沒跑 v14 時是空的。
@@ -292,6 +313,12 @@ public sealed partial class AppDatabase : IDisposable
             case "v22": db.Execute(MigrationSql.V22); break;
             case "v23": db.Execute(MigrationSql.V23); break;
             case "v24": db.Execute(MigrationSql.V24); break;
+            case "v25": db.Execute(MigrationSql.V25); break;
+            case "v26": db.Execute(MigrationSql.V26); break;
+            case "v27": db.Execute(MigrationSql.V27); break;
+            case "v28": db.Execute(MigrationSql.V28); break;
+            // 子資料夾（R153、M§128.1）：重建 folders（同一層不重名、parent_id），id 照搬
+            case "v29": db.Execute(MigrationSql.V29); break;
         }
         return null;
     }

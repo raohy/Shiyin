@@ -1,3 +1,4 @@
+import AppKit
 import CryptoKit
 import Foundation
 import os
@@ -11,12 +12,61 @@ final class EnterpriseServer {
     static let shared = EnterpriseServer()
 
     static let urlKey = "enterpriseServerURL"
+
+    /// 登录的网址、账号、工作区存的地方：平常是共用的设置；DEBUG 可以用环境变量 SHIYIN_DEBUG_LOGIN_SUITE 换成另一份
+    /// （测登录时不动到用户正在用的拾音：共用的设置是实时读的，design §124.6）
+    nonisolated static var loginDefaults: UserDefaults {
+        #if DEBUG
+        if let suite = ProcessInfo.processInfo.environment["SHIYIN_DEBUG_LOGIN_SUITE"], !suite.isEmpty, let defaults = UserDefaults(suiteName: suite) {
+            return defaults
+        }
+        #endif
+        return .standard
+    }
     nonisolated static let accountKey = "enterpriseServerAccount"
     static let keychainAccount = "enterpriseServer"
     /// 这版 app 说的 API 版本（M§36.2）
     static let apiVersion = 1
     nonisolated static let callbackScheme = "shiyin"
     nonisolated static let redirectURI = "shiyin://auth"
+
+    /// 公司服务器的模块（R142、design §114）：模块没开、旧的服务器没有这几段
+    struct Branding: Codable, Equatable {
+        var name: String
+        /// logo 的路径（/branding/logo?v=<哈希>）；没有 logo 是 nil
+        var logo: String?
+    }
+    struct DeviceRetention: Codable, Equatable {
+        var audioDays: Int?
+        var meetingDays: Int?
+    }
+    struct Watermark: Codable, Equatable {
+        /// 模板：{company}、{name}、{email}、{time}
+        var text: String
+        var diagonal: Bool?
+    }
+    /// 服务器把转录交给外部服务（R143、design §116）：provider 是 openai、gemini、compatible（公司自架）
+    struct ExternalTranscription: Codable, Equatable {
+        var provider: String
+        var model: String?
+
+        /// 隐私说明里的名称：「OpenAI（gpt-transcribe）」
+        var label: String {
+            let name = switch provider {
+            case "openai": "OpenAI"
+            case "gemini": "Google Gemini"
+            default: String(localized: "公司自架的转录服务")
+            }
+            guard let model, !model.isEmpty else { return name }
+            return MeetingLanguage.ui(zh: "\(name)（\(model)）", en: "\(name) (\(model))")  // l10n-skip
+        }
+
+        /// 接在中文句子里：开头、结尾是英文字时前后加空白（「送到 OpenAI（gpt-transcribe）转录」「送到公司自架的转录服务转录」）
+        var phrase: String {
+            let label = label
+            return (label.first?.isASCII == true ? " " : "") + label + (label.last?.isASCII == true ? " " : "")
+        }
+    }
 
     /// 服务器的 /api/v1/info
     struct Info: Codable, Equatable {
@@ -25,6 +75,8 @@ final class EnterpriseServer {
             var languages: [String]
             /// 公司关掉服务器转录时是 false（R50.9）；旧的服务器没有这个字段 = 有提供
             var enabled: Bool?
+            /// 服务器用外部服务转录（R143）；在服务器自己转、旧的服务器是 nil
+            var external: ExternalTranscription?
         }
         var server: String
         var apiVersion: Int
@@ -40,7 +92,15 @@ final class EnterpriseServer {
         var sharing: EnterpriseShares.Sharing?
         /// 拾音云端（R136、design §109.2）：公司版没有这个字段
         var cloud: Bool?
+        var branding: Branding?
+        var deviceRetention: DeviceRetention?
+        var watermark: Watermark?
+        /// 云端记录（R144、design §117.1）：公司打开了模块、云端的方案有才有
+        var records: Records?
+        /// 共用文件夹（R151、design §126.1）：云端记录和模块 archive 都打开才有
+        var sharedFolders: Records?
     }
+    struct Records: Codable, Equatable { var enabled: Bool? }
 
     /// 登录的账号（不含密钥）
     struct Account: Codable, Equatable {
@@ -59,6 +119,19 @@ final class EnterpriseServer {
         var cloud: Bool?
         /// 公司关掉服务器转录时是 false（R50.9）；有提供是 nil
         var transcription: Bool?
+        /// 公司的品牌、员工端的资料保留、导出浮水印（R142）：模块没开是 nil
+        var branding: Branding?
+        var deviceRetention: DeviceRetention?
+        var watermark: Watermark?
+        /// 服务器用外部服务转录（R143）：在服务器自己转是 nil
+        var transcriptionExternal: ExternalTranscription?
+        /// 这个账号可以用云端记录（R144）；没有是 nil
+        var records: Bool?
+        /// 公司打开了共用文件夹（R151）；没有是 nil
+        var sharedFolders: Bool?
+
+        /// 页面、选项上的公司名称：品牌打开时是公司设置的名称
+        var companyName: String { branding?.name ?? serverName }
     }
 
     /// 账号的种类（R136.1）：同时只能登录一个
@@ -69,7 +142,7 @@ final class EnterpriseServer {
     /// 存着的账号是拾音云端（`Shiyin --mcp`、错误消息这些地方不一定有 EnterpriseServer，直接读存着的账号）
     /// 画面上每一列都会问（named、状态的字），存着的账号没变时用上次解出来的结果，不每次解码
     nonisolated static var isCloud: Bool {
-        guard let data = UserDefaults.standard.data(forKey: accountKey) else { return false }
+        guard let data = Self.loginDefaults.data(forKey: accountKey) else { return false }
         return isCloudCache.withLock { cache in
             if let cached = cache, cached.data == data { return cached.cloud }
             let cloud = (try? JSONDecoder().decode(Account.self, from: data))?.cloud == true
@@ -87,16 +160,18 @@ final class EnterpriseServer {
     /// 选项、设置里的名称：「拾音云端」或「企业服务器（公司名称）」
     var displayName: String {
         guard let account else { return String(localized: "企业服务器") }
-        return account.cloud == true ? String(localized: "拾音云端") : String(localized: "企业服务器（\(account.serverName)）")
+        return account.cloud == true ? String(localized: "拾音云端") : String(localized: "企业服务器（\(account.companyName)）")
     }
 
     /// 云端的账号、方案、用量（design §109.3）：只放内存，登录后、打开设置页、用云端的转录或整理完成后（AppModel.jobFinished）重拿
     private(set) var cloudAccount: CloudAccount?
     @ObservationIgnored private var cloudAccountFetched = Date.distantPast
+    /// 第几次拿账号资料：比较早送出的比较晚回来时（强制重拿、换工作区），不要用旧的盖掉新的
+    @ObservationIgnored private var cloudAccountRequest = 0
 
     /// 公司的企业服务器关掉了「让 AI 工具读取会议」（R69.6、design §44.1）。直接读存着的账号：`Shiyin --mcp` 不建 EnterpriseServer
     nonisolated static var mcpBlocked: Bool {
-        guard let data = UserDefaults.standard.data(forKey: accountKey),
+        guard let data = Self.loginDefaults.data(forKey: accountKey),
               let account = try? JSONDecoder().decode(Account.self, from: data) else { return false }
         return account.mcp == false
     }
@@ -117,11 +192,74 @@ final class EnterpriseServer {
     @ObservationIgnored private var accessToken: String?
     @ObservationIgnored private var accessExpires = Date.distantPast
     @ObservationIgnored private var refreshing: Task<String, Error>?
+    /// 公司没有提供服务器转录、设置还选着服务器：AppModel 把转录改回本机的（R50.9）
+    @ObservationIgnored var onServerTranscriptionOff: (() -> Void)?
+    /// 登录、退出登录各加一：进行中的换 token 回来时登录已经换过了，就不能动到新的登录（design §36.2）；
+    /// 动态、iPhone 的推播用它判断重新登录了（design §123）
+    @ObservationIgnored private(set) var loginGeneration = 0
+    /// 换到了新的 refresh token 但钥匙串写不进去：先留在内存用（旧的已经作废），下次换 token 时再写
+    @ObservationIgnored private var unsavedRefresh: String?
+
+    /// 公司的 logo（R142.1、design §114.2）：下载到 SHIYIN_HOME/cache/，账号页显示；没有是 nil
+    private(set) var companyLogo: NSImage?
 
     private init() {
-        if let data = UserDefaults.standard.data(forKey: Self.accountKey), let saved = try? JSONDecoder().decode(Account.self, from: data) {
+        if let data = Self.loginDefaults.data(forKey: Self.accountKey), let saved = try? JSONDecoder().decode(Account.self, from: data) {
             account = saved
             status = .signedIn
+            companyLogo = Self.cachedLogo(saved.branding?.logo)
+        }
+    }
+
+    // MARK: 公司的 logo（design §114.2）
+
+    nonisolated static var logoDirectory: URL { Paths.home.appendingPathComponent("cache", isDirectory: true) }
+
+    /// 缓存的文件名带 logo 网址的版本（v=）：公司换了 logo 就是另一个档
+    nonisolated static func logoFile(_ logo: String) -> URL? {
+        guard let version = URLComponents(string: logo)?.queryItems?.first(where: { $0.name == "v" })?.value,
+              !version.isEmpty, version.allSatisfy({ $0.isLetter || $0.isNumber }) else { return nil }
+        return logoDirectory.appendingPathComponent("company-logo-\(version)")
+    }
+
+    nonisolated static func cachedLogo(_ logo: String?) -> NSImage? {
+        guard let logo, let file = logoFile(logo), let data = try? Data(contentsOf: file) else { return nil }
+        return NSImage(data: data)
+    }
+
+    /// 只收 PNG、JPEG，1 MB 以内（不收 SVG 这类可能带程序的格式）
+    nonisolated static func isLogoImage(_ data: Data) -> Bool {
+        guard data.count <= 1_000_000, data.count > 8 else { return false }
+        let head = [UInt8](data.prefix(8))
+        return head == [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A] || head.prefix(3) == [0xFF, 0xD8, 0xFF]
+    }
+
+    /// 照账号的 branding 更新 logo：没有就删掉缓存；有新的版本就下载（失败保留原本的图标）
+    func refreshLogo(base: URL) async {
+        guard let logo = account?.branding?.logo, let file = Self.logoFile(logo),
+              var components = URLComponents(url: base, resolvingAgainstBaseURL: false), let path = URLComponents(string: logo) else {
+            Self.removeLogos(keeping: nil)
+            companyLogo = nil
+            return
+        }
+        if !FileManager.default.fileExists(atPath: file.path) {
+            components.path = (components.path.hasSuffix("/") ? String(components.path.dropLast()) : components.path) + path.path
+            components.queryItems = path.queryItems
+            guard let url = components.url, let (data, response) = try? await URLSession.shared.data(for: URLRequest(url: url, timeoutInterval: 15)),
+                  (response as? HTTPURLResponse)?.statusCode == 200, Self.isLogoImage(data) else { return }
+            // 下载的这段时间退出登录、换了账号或 logo：这张不是现在的，不存、不显示
+            guard account?.branding?.logo == logo else { return }
+            try? FileManager.default.createDirectory(at: Self.logoDirectory, withIntermediateDirectories: true)
+            guard (try? data.write(to: file, options: .atomic)) != nil else { return }
+        }
+        Self.removeLogos(keeping: file)
+        companyLogo = Self.cachedLogo(logo)
+    }
+
+    nonisolated static func removeLogos(keeping: URL?) {
+        let files = (try? FileManager.default.contentsOfDirectory(at: logoDirectory, includingPropertiesForKeys: nil)) ?? []
+        for file in files where file.lastPathComponent.hasPrefix("company-logo-") && file.lastPathComponent != keeping?.lastPathComponent {
+            try? FileManager.default.removeItem(at: file)
         }
     }
 
@@ -133,6 +271,13 @@ final class EnterpriseServer {
     }
     /// 有登录过（失效了也算）：设置页显示账号、正式转录的选项照样出现
     var hasAccount: Bool { account != nil }
+    /// 退出登录了（不是登录失效）：等服务器的转录改回这台电脑（R49.5）
+    var isSignedOut: Bool {
+        #if DEBUG
+        if Self.debugUnreachable { return false }
+        #endif
+        return account == nil
+    }
     /// 服务器有提供转录（R50.9）：有账号，而且公司没有关掉
     var transcribes: Bool { account.map { $0.transcription != false } ?? false }
 
@@ -140,7 +285,7 @@ final class EnterpriseServer {
         #if DEBUG
         if Self.debugUnreachable { return URL(string: "http://127.0.0.1:9") }
         #endif
-        return UserDefaults.standard.string(forKey: Self.urlKey).flatMap { Self.normalized($0) }
+        return Self.loginDefaults.string(forKey: Self.urlKey).flatMap { Self.normalized($0) }
     }
     /// 隐私说明用的主机名称（design §36.5）
     var host: String { savedURL.map(Self.displayHost) ?? "" }
@@ -205,8 +350,11 @@ final class EnterpriseServer {
             case .notShiyin: return String(localized: "这个网址不是拾音的企业服务器")
             case .serverTooOld: return named(String(localized: "企业服务器的版本太旧，请通知公司的管理者更新"), cloud: String(localized: "拾音云端暂时不能用，请稍后再试"))
             case .appTooOld: return String(localized: "拾音的版本太旧，请先更新拾音")
-            case .unreachable(let detail): return named(String(localized: "连不到企业服务器（\(detail)）。请确认网址，在公司外面要先连 VPN。"),
-                                                        cloud: String(localized: "连不到拾音云端（\(detail)）。请确认网络连接。"))
+            case .unreachable(let raw):
+                // 系统的错误说明自己有句号（「无法连接服务器。」），放进括号会变成「（无法连接服务器。）。」
+                let detail = raw.trimmingCharacters(in: CharacterSet(charactersIn: "。.").union(.whitespaces))  // l10n-skip
+                return named(String(localized: "连不到企业服务器（\(detail)）。请确认网址，在公司外面要先连 VPN。"),
+                             cloud: String(localized: "连不到拾音云端（\(detail)）。请确认网络连接。"))
             case .untrusted: return named(String(localized: "企业服务器的证书不受这台 Mac 信任，请公司的管理者协助安装证书"),
                                           cloud: String(localized: "拾音云端的证书不受这台 Mac 信任：所在的网络可能拦截了连接，换一个网络再试"))
             case .loginExpired: return named(String(localized: "企业服务器的登录已失效，请重新登录"), cloud: String(localized: "拾音云端的登录已失效，请重新登录"))
@@ -310,11 +458,21 @@ final class EnterpriseServer {
         updated.sharing = info.sharing?.enabled == true ? info.sharing : nil
         updated.cloud = info.cloud == true ? true : nil
         updated.transcription = info.transcription.enabled == false ? false : nil
+        updated.branding = info.branding
+        updated.deviceRetention = info.deviceRetention
+        updated.watermark = info.watermark
+        updated.transcriptionExternal = info.transcription.external
+        updated.records = info.records?.enabled == true ? true : nil
+        updated.sharedFolders = info.sharedFolders?.enabled == true ? true : nil
+        let logoChanged = updated.branding != current.branding || (companyLogo == nil && updated.branding?.logo != nil)
         if updated != current {
             save(updated)
             useLocalIfServerOff()
             NotificationCenter.default.post(name: .summarizerStateChanged, object: nil)
         }
+        // logo 换了、还没下载过（刚升级的 app）：账号先存好再下载。下载要等（最多 15 秒），回来之后不能再写账号：
+        // 这段时间退出登录、换了账号的话，会把旧的账号写回去（退出登录的人又出现账号）
+        if logoChanged { await refreshLogo(base: url) }
         await refreshGlossary()
     }
 
@@ -392,14 +550,21 @@ final class EnterpriseServer {
             previous = (old, try? await validAccessToken())
         }
         try Keychain.set(Self.keychainAccount, tokens.refreshToken)
-        UserDefaults.standard.set(attempt.base.absoluteString, forKey: Self.urlKey)
+        loginGeneration += 1
+        refreshing = nil
+        unsavedRefresh = nil
+        Self.loginDefaults.set(attempt.base.absoluteString, forKey: Self.urlKey)
         let account = Account(email: tokens.email, name: tokens.name, serverName: attempt.info.name,
                               engine: attempt.info.transcription.engine, llm: attempt.info.llm, serverVersion: attempt.info.version,
                               mcp: attempt.info.mcp, sharing: attempt.info.sharing?.enabled == true ? attempt.info.sharing : nil,
                               cloud: attempt.info.cloud == true ? true : nil,
-                              transcription: attempt.info.transcription.enabled == false ? false : nil)
+                              transcription: attempt.info.transcription.enabled == false ? false : nil,
+                              branding: attempt.info.branding, deviceRetention: attempt.info.deviceRetention, watermark: attempt.info.watermark,
+                              transcriptionExternal: attempt.info.transcription.external,
+                              records: attempt.info.records?.enabled == true ? true : nil,
+                              sharedFolders: attempt.info.sharedFolders?.enabled == true ? true : nil)
         // 换了一台：上一台的工作区、账号资料不能带过去
-        UserDefaults.standard.removeObject(forKey: CloudService.workspaceKey)
+        Self.loginDefaults.removeObject(forKey: CloudService.workspaceKey)
         cloudAccount = nil
         save(account)
         accessToken = tokens.accessToken
@@ -415,6 +580,7 @@ final class EnterpriseServer {
             if !attempt.info.llm { Self.removeSaved(AppSettings.providerKey, ifEqual: LLMProvider.enterprise.rawValue) }
             log.info("enterprise server switched")
         }
+        await refreshLogo(base: attempt.base)
         await refreshGlossary()
     }
 
@@ -423,10 +589,12 @@ final class EnterpriseServer {
         if let url = savedURL, let token = try? await validAccessToken() { await Self.revoke(url, token: token) }
         forgetLogin()
         CompanyGlossary.clear()
-        UserDefaults.standard.removeObject(forKey: Self.accountKey)
-        UserDefaults.standard.removeObject(forKey: CloudService.workspaceKey)
+        Self.loginDefaults.removeObject(forKey: Self.accountKey)
+        Self.loginDefaults.removeObject(forKey: CloudService.workspaceKey)
         account = nil
         cloudAccount = nil
+        companyLogo = nil
+        Self.removeLogos(keeping: nil)
         status = .signedOut
         Self.removeSaved(AppSettings.transcriptionEngineKey, ifEqual: "server")
         Self.removeSaved(AppSettings.providerKey, ifEqual: LLMProvider.enterprise.rawValue)
@@ -439,20 +607,23 @@ final class EnterpriseServer {
     func refreshCloudAccount(force: Bool = false) async {
         guard account?.cloud == true, isSignedIn, force || Date().timeIntervalSince(cloudAccountFetched) > 30 else { return }
         cloudAccountFetched = Date()
+        cloudAccountRequest += 1
+        let request = cloudAccountRequest
         guard let (data, response) = try? await call("GET", "api/v1/account", timeout: 15, expireOnForbidden: false), response.statusCode == 200,
-              let parsed = CloudAccount.parse(try? JSONSerialization.jsonObject(with: data)), account?.cloud == true else { return }
+              let parsed = CloudAccount.parse(try? JSONSerialization.jsonObject(with: data)), account?.cloud == true,
+              request == cloudAccountRequest else { return }
         cloudAccount = parsed
     }
 
     /// 送给云端的请求要带的工作区（用户选过才带；公司的服务器不带）
     var workspaceHeaders: [String: String] {
-        guard account?.cloud == true, let id = UserDefaults.standard.string(forKey: CloudService.workspaceKey) else { return [:] }
+        guard account?.cloud == true, let id = Self.loginDefaults.string(forKey: CloudService.workspaceKey) else { return [:] }
         return ["X-Shiyin-Workspace": id]
     }
 
     /// 换工作区（个人、团队）：之后的请求算在那里
     func selectWorkspace(_ id: String) async {
-        UserDefaults.standard.set(id, forKey: CloudService.workspaceKey)
+        Self.loginDefaults.set(id, forKey: CloudService.workspaceKey)
         await refreshCloudAccount(force: true)
     }
 
@@ -465,7 +636,8 @@ final class EnterpriseServer {
         _ = try? await send(request)
     }
 
-    /// 只清掉存下来的值是企业服务器的设置（启动参数带的值不算：曾经因此删掉用户自己选的整理工具）
+    /// 只清掉存下来的值是企业服务器的设置（启动参数带的值不算：曾经因此删掉用户自己选的整理工具）。
+    /// 整理工具、转录引擎存在一般的设置，不是登录的那一份（DEBUG 的 SHIYIN_DEBUG_LOGIN_SUITE 只换登录的网址、账号）
     private static func removeSaved(_ key: String, ifEqual value: String) {
         let saved = Bundle.main.bundleIdentifier.flatMap { UserDefaults.standard.persistentDomain(forName: $0) } ?? [:]
         if saved[key] as? String == value { UserDefaults.standard.removeObject(forKey: key) }
@@ -473,19 +645,22 @@ final class EnterpriseServer {
 
     private func forgetLogin() {
         Keychain.delete(Self.keychainAccount)
+        loginGeneration += 1
+        refreshing = nil
+        unsavedRefresh = nil
         accessToken = nil
         accessExpires = .distantPast
     }
 
     private func save(_ account: Account) {
         self.account = account
-        if let data = try? JSONEncoder().encode(account) { UserDefaults.standard.set(data, forKey: Self.accountKey) }
+        if let data = try? JSONEncoder().encode(account) { Self.loginDefaults.set(data, forKey: Self.accountKey) }
     }
 
     /// 重读 info、登录完成（加入别台也是）之后：公司没有提供服务器转录（R50.9）而转录还选着服务器时改回本机的，
     /// 不然设置会卡在 server（例如从有提供的公司换到关掉的公司）。之后公司又打开不自动切回
     private func useLocalIfServerOff() {
-        if account?.transcription == false, AppSettings.transcriptionEngine == "server" { AppModel.shared.setServerTranscription(false) }
+        if account?.transcription == false, AppSettings.transcriptionEngine == "server" { onServerTranscriptionOff?() }
     }
 
     private struct TokenResponse {
@@ -522,22 +697,33 @@ final class EnterpriseServer {
         guard account != nil, let base = savedURL else { throw Failure.loginExpired }
         if let accessToken, accessExpires > Date() { return accessToken }
         if let refreshing { return try await refreshing.value }
+        let generation = loginGeneration
         let task = Task { @MainActor () throws -> String in
-            defer { self.refreshing = nil }
+            defer { if self.loginGeneration == generation { self.refreshing = nil } }
             // 钥匙串读不到（没有、用户拒绝访问）：当成要重新登录，但不删钥匙串的项目
-            guard let refresh = try? Keychain.read(Self.keychainAccount), !refresh.isEmpty else {
+            guard let refresh = self.unsavedRefresh ?? (try? Keychain.read(Self.keychainAccount)), !refresh.isEmpty else {
                 self.status = .expired(Failure.loginExpired.errorDescription ?? "")
                 throw Failure.loginExpired
             }
             do {
                 let tokens = try await self.tokenRequest(base, ["grant_type": "refresh_token", "refresh_token": refresh,
                                                                 "appVersion": Updater.currentVersion])
-                try Keychain.set(Self.keychainAccount, tokens.refreshToken)
+                // 换的这段时间重新登录、退出登录了：这是上一次登录的 token，不能盖掉新的
+                guard self.loginGeneration == generation else { return try await self.validAccessToken() }
+                // 先放内存再写钥匙串：旧的 refresh token 换过就作废，写不进去也不能丢掉新的
                 self.accessToken = tokens.accessToken
                 self.accessExpires = Date().addingTimeInterval(TimeInterval(tokens.expiresIn) - 60)
+                do {
+                    try Keychain.set(Self.keychainAccount, tokens.refreshToken)
+                    self.unsavedRefresh = nil
+                } catch {
+                    self.unsavedRefresh = tokens.refreshToken
+                    log.error("enterprise refresh token not saved to keychain: \(error.localizedDescription, privacy: .public)")
+                }
                 if self.status != .signedIn { self.status = .signedIn }
                 return tokens.accessToken
             } catch let failure as Failure {
+                guard self.loginGeneration == generation else { return try await self.validAccessToken() }
                 // 服务器说登录失效、账号被禁用：清掉这台的登录，等用户重新登录（R49.4）
                 if failure == .loginExpired { self.markExpired(nil) }
                 else if case .forbidden(let message) = failure { self.markExpired(message) }
@@ -571,9 +757,10 @@ final class EnterpriseServer {
         // 当成工作不在了（转录在新的服务器重建）
         func switched() -> Bool { savedURL.map { !Self.sameServer($0, base) } ?? true }
         // 401 换 token、工作区被拒改用默认，各自最多重送一次（同 Windows 的两个旗标）
-        var refreshed = false, workspaceDropped = false
+        var refreshed = false, workspaceDropped = false, reloggedIn = false
         while true {
             let token = try await validAccessToken()
+            let generation = loginGeneration
             if switched() { throw Failure.server(kind: "not_found", message: "") }
             var request = URLRequest(url: Self.url(base, path))
             request.httpMethod = method
@@ -592,6 +779,11 @@ final class EnterpriseServer {
             }
             let (data, response) = try await Self.send(request)
             if switched() { throw Failure.server(kind: "not_found", message: "") }
+            // 送出去之后重新登录了：被拒的是上一次登录的 token，不能把新的登录当成失效，用新的再送一次
+            if (response.statusCode == 401 || response.statusCode == 403), loginGeneration != generation, !reloggedIn {
+                reloggedIn = true
+                continue
+            }
             if response.statusCode == 401 && !refreshed {
                 refreshed = true
                 accessToken = nil
@@ -604,7 +796,7 @@ final class EnterpriseServer {
                 // 不再是那个工作区的成员：改用账号的默认，再送一次
                 if case .server(let kind, _) = failure, kind == "workspace_forbidden", workspace != nil, !workspaceDropped {
                     workspaceDropped = true
-                    UserDefaults.standard.removeObject(forKey: CloudService.workspaceKey)
+                    Self.loginDefaults.removeObject(forKey: CloudService.workspaceKey)
                     continue
                 }
                 if expireOnForbidden {
@@ -665,7 +857,9 @@ final class EnterpriseServer {
         case (401, _), (_, "unauthorized"): return .loginExpired
         case (_, "quota_exceeded"): return .quotaExceeded(Quota.parse(error ?? [:]))
         // 不是登录失效的 403（D221）：照种类处理
-        case (403, "workspace_forbidden"), (403, "password_required"), (403, "wrong_password"), (403, "view_only"): return .server(kind: kind, message: message)
+        // 共用文件夹（design §126.1）：不是成员、不是建立的人
+        case (403, "workspace_forbidden"), (403, "password_required"), (403, "wrong_password"), (403, "view_only"),
+             (403, "not_member"), (403, "not_owner"): return .server(kind: kind, message: message)
         case (403, _), (_, "forbidden"): return .forbidden(message)
         default: return .server(kind: kind, message: message)
         }
@@ -682,8 +876,40 @@ final class EnterpriseServer {
     /// shiyinctl enterpriselogin：服务器开发用的登录（design §11.1 的 devLogin）不经过浏览器，直接送出邮箱，走一样的 completeSignIn
     func debugDevSignIn(_ text: String, email: String) async throws {
         let attempt = try await beginSignIn(text)
+        if let site = try await debugSiteOrigin(attempt) { return try await debugSiteDevSignIn(attempt, site: site, email: email) }
         _ = try await Self.send(URLRequest(url: attempt.loginURL))
         try await debugSubmit(attempt, path: "login/dev", fields: ["email": email])
+    }
+
+    /// 拾音云端的登录页在官网（服务器项目的 CD27）：登录网址 302 转到官网。回传官网的 origin；不转的（公司的服务器）是 nil
+    private func debugSiteOrigin(_ attempt: Attempt) async throws -> String? {
+        final class NoRedirect: NSObject, URLSessionTaskDelegate {
+            func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                            newRequest request: URLRequest) async -> URLRequest? { nil }
+        }
+        let (_, response) = try await URLSession.shared.data(for: URLRequest(url: attempt.loginURL), delegate: NoRedirect())
+        guard let http = response as? HTTPURLResponse, (300..<400).contains(http.statusCode),
+              let location = http.value(forHTTPHeaderField: "Location"), let site = URL(string: location, relativeTo: attempt.loginURL),
+              let components = URLComponents(url: site.absoluteURL, resolvingAgainstBaseURL: false), let scheme = components.scheme, let host = components.host
+        else { return nil }
+        return "\(scheme)://\(host)" + (components.port.map { ":\($0)" } ?? "")
+    }
+
+    /// 官网登录页的开发用登录：POST web/v1/signin/dev（JSON、Origin 是官网），回来的 redirect 是官网的 /signin/app/#url=shiyin://auth?…
+    private func debugSiteDevSignIn(_ attempt: Attempt, site: String, email: String) async throws {
+        let challenge = URLComponents(url: attempt.loginURL, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "code_challenge" }?.value ?? ""
+        var request = URLRequest(url: attempt.base.appending(path: "web/v1/signin/dev"))
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue(site, forHTTPHeaderField: "Origin")
+        request.httpBody = try JSONSerialization.data(withJSONObject: ["email": email, "return": "/", "state": attempt.state, "challenge": challenge])
+        let (data, _) = try await Self.send(request)
+        guard let redirect = (try JSONSerialization.jsonObject(with: data) as? [String: Any])?["redirect"] as? String,
+              let fragment = URLComponents(string: redirect)?.percentEncodedFragment,   // 解码过的会被里面的 & 切开
+              let callback = URLComponents(string: "?" + fragment)?.queryItems?.first(where: { $0.name == "url" })?.value,
+              let url = URL(string: callback)
+        else { throw Failure.notShiyin }
+        try await completeSignIn(attempt, callback: url)
     }
 
     /// shiyinctl enterprise signup：云端版的「建立账号」（服务器项目的 design §14.2）不经过浏览器：登录页 → 建立账号页 → 送出，走一样的 completeSignIn
@@ -728,10 +954,15 @@ final class EnterpriseServer {
         case .signedIn: state["status"] = "signedIn"
         case .expired(let message): state["status"] = "expired"; state["message"] = message
         }
-        if let account { state["email"] = account.email; state["serverName"] = account.serverName; state["engine"] = account.engine }
+        if let account { state["email"] = account.email; state["serverName"] = account.serverName; state["engine"] = account.engine; state["transcriptionExternal"] = account.transcriptionExternal?.label }
         state["transcribes"] = transcribes
         state["transcriptionEngine"] = AppSettings.transcriptionEngine
         state["glossary"] = CompanyGlossary.terms
+        // 公司服务器的模块（R142）
+        state["companyName"] = account?.companyName ?? ""
+        state["companyLogo"] = companyLogo != nil
+        state["policy"] = account.map(CompanyPolicy.lines) ?? []
+        state["watermark"] = CompanyPolicy.watermark().map { ["text": $0.text, "diagonal": $0.diagonal] } as Any
         return state
     }
     #endif

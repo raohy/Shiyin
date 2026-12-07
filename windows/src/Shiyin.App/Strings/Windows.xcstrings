@@ -86,6 +86,57 @@
         }
       }
     },
+    "%lld 分鐘前": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld min ago"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 分钟前"
+          }
+        }
+      }
+    },
+    "%lld 場沒辦法同步": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld couldn't sync"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 场没办法同步"
+          }
+        }
+      }
+    },
+    "%lld 小時前": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld hr ago"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 小时前"
+          }
+        }
+      }
+    },
     "- 企業伺服器：%@（伺服器 %@）": {
       "extractionState": "manual",
       "localizations": {
@@ -562,6 +613,23 @@
         }
       }
     },
+    "「%@」已經停止共用，你放的會議留在這台電腦的同名資料夾": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” is no longer shared. Your meetings stay in the folder of the same name on this PC"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”已经停止共用，你放的会议留在这台电脑的同名文件夹"
+          }
+        }
+      }
+    },
     "「%@」裡讀不到文字。這台電腦沒有%@的文字辨識：到「設定 → 時間與語言 → 語言與地區」加入%@再試。": {
       "extractionState": "manual",
       "localizations": {
@@ -800,6 +868,23 @@
         }
       }
     },
+    "不再同步這場失敗": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't stop syncing this meeting"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不再同步这场失败"
+          }
+        }
+      }
+    },
     "不支援 %lld 位元": {
       "extractionState": "manual",
       "localizations": {
@@ -864,6 +949,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "不登录也能用所有本地的功能：录音、转录、说话者识别都在这台电脑，整理用你选的 AI。"
+          }
+        }
+      }
+    },
+    "不能放進自己或自己的子資料夾": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A folder can’t go inside itself or one of its subfolders"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不能放进自己或自己的子文件夹"
           }
         }
       }
@@ -1055,6 +1157,23 @@
         }
       }
     },
+    "企業伺服器一直沒有留住這場的轉錄工作": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The enterprise server keeps losing this meeting's transcription job"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "企业服务器一直没有留住这场的转录工作"
+          }
+        }
+      }
+    },
     "企業伺服器的憑證不受這台電腦信任，請公司的管理者協助安裝憑證": {
       "extractionState": "manual",
       "localizations": {
@@ -1085,6 +1204,57 @@
           "stringUnit": {
             "state": "translated",
             "value": "企业服务器识别说话者"
+          }
+        }
+      }
+    },
+    "你放的會議留在這台電腦的同名資料夾": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your meetings stay in the folder of the same name on this PC"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你放的会议留在这台电脑的同名文件夹"
+          }
+        }
+      }
+    },
+    "你看不到同事放的會議了；你放的會議留在這台電腦的同名資料夾，同事看不到。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You'll no longer see your colleagues' meetings. Your meetings stay in the folder of the same name on this PC, and colleagues won't see them."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你看不到同事放的会议了；你放的会议留在这台电脑的同名文件夹，同事看不到。"
+          }
+        }
+      }
+    },
+    "你看不到同事放的會議了；你放的會議留在這台電腦的同名資料夾，同事看不到。要再加入請 %@ 加你。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You'll no longer see your colleagues' meetings. Your meetings stay in the folder of the same name on this PC, and colleagues won't see them. To rejoin, ask %@ to add you."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你看不到同事放的会议了；你放的会议留在这台电脑的同名文件夹，同事看不到。要再加入请 %@ 加你。"
           }
         }
       }
@@ -1259,6 +1429,40 @@
         }
       }
     },
+    "公司自架的轉錄服務": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "your company's own transcription service"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "公司自架的转录服务"
+          }
+        }
+      }
+    },
+    "共用資料夾只能在第一層，裡面不能有子資料夾": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shared folders stay at the top level and can’t have subfolders"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "共用文件夹只能在第一层，里面不能有子文件夹"
+          }
+        }
+      }
+    },
     "其他": {
       "extractionState": "manual",
       "localizations": {
@@ -1374,6 +1578,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "删除这一条"
+          }
+        }
+      }
+    },
+    "刪除雲端上的紀錄失敗": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't delete the cloud records"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除云端上的记录失败"
           }
         }
       }
@@ -1616,6 +1837,40 @@
         }
       }
     },
+    "只移過去的話，這場只在這台電腦，同事看不到。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If you just move it, it stays on this PC only and colleagues won't see it."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只移过去的话，这场只在这台电脑，同事看不到。"
+          }
+        }
+      }
+    },
+    "只移過去的話，這幾場只在這台電腦，同事看不到。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If you just move them, they stay on this PC only and colleagues won't see them."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只移过去的话，这几场只在这台电脑，同事看不到。"
+          }
+        }
+      }
+    },
     "只能讀、不能改；垃圾桶裡的會議、正在錄的會議讀不到。讀到的會議內容會交給那個 AI 工具處理，跟整理會議紀錄一樣會離開這台電腦；關掉開關就讀不到了。": {
       "extractionState": "manual",
       "localizations": {
@@ -1697,6 +1952,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "在打开的网页登录，登录完会回到拾音"
+          }
+        }
+      }
+    },
+    "子資料夾、有子資料夾的資料夾不能共用": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Subfolders and folders with subfolders can’t be shared"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "子文件夹、有子文件夹的文件夹不能共用"
           }
         }
       }
@@ -1803,6 +2075,40 @@
         }
       }
     },
+    "已把「%@」移到「%@」": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moved “%@” into “%@”"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已把“%@”移到“%@”"
+          }
+        }
+      }
+    },
+    "已把「%@」移到第一層": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moved “%@” to the top level"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已把“%@”移到第一层"
+          }
+        }
+      }
+    },
     "已改用 %@，之後的錄音也用這支": {
       "extractionState": "manual",
       "localizations": {
@@ -1854,6 +2160,23 @@
         }
       }
     },
+    "已經有「%@」。有子資料夾的資料夾不能合併，換一個名字。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” already exists. Folders with subfolders can’t be merged. Choose another name."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已经有“%@”。有子文件夹的文件夹不能合并，换一个名字。"
+          }
+        }
+      }
+    },
     "已經有「%@」，按 Enter 選到它": {
       "extractionState": "manual",
       "localizations": {
@@ -1867,6 +2190,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "已经有“%@”，按 Enter 选到它"
+          }
+        }
+      }
+    },
+    "已離開「%@」，你放的會議留在這台電腦的同名資料夾": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Left “%@”. Your meetings stay in the folder of the same name on this PC"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已离开“%@”，你放的会议留在这台电脑的同名文件夹"
           }
         }
       }
@@ -2019,6 +2359,23 @@
         }
       }
     },
+    "成員看不到這個資料夾了，大家自己的會議留在自己的拾音裡。資料夾和你的會議留在這台電腦。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Members will no longer see this folder; everyone keeps their own meetings in their own Shiyin. The folder and your meetings stay on this PC."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "成员看不到这个文件夹了，大家自己的会议留在自己的拾音里。文件夹和你的会议留在这台电脑。"
+          }
+        }
+      }
+    },
     "打開 PowerShell，貼上這一行安裝：": {
       "extractionState": "manual",
       "localizations": {
@@ -2083,6 +2440,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "找不到授权条款的文件，请重新安装拾音。"
+          }
+        }
+      }
+    },
+    "找不到這個資料夾": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t find this folder"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "找不到这个文件夹"
           }
         }
       }
@@ -2308,6 +2682,23 @@
         }
       }
     },
+    "拾音雲端一直沒有留住這場的轉錄工作": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shiyin Cloud keeps losing this meeting's transcription job"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拾音云端一直没有留住这场的转录工作"
+          }
+        }
+      }
+    },
     "拾音雲端的憑證不受這台電腦信任：所在的網路可能攔截了連線，換一個網路再試": {
       "extractionState": "manual",
       "localizations": {
@@ -2423,6 +2814,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "按 Alt+↑、Alt+↓ 可以往上移、往下移"
+          }
+        }
+      }
+    },
+    "按 Alt+↑、Alt+↓ 可以往上移、往下移，Alt+← 移到上一層，Alt+→ 移進上面那個資料夾，Ctrl+Shift+N 新增子資料夾": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Press Alt+Up or Alt+Down to move up or down, Alt+Left to move out one level, Alt+Right to move into the folder above, and Ctrl+Shift+N for a new subfolder"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按 Alt+↑、Alt+↓ 可以往上移、往下移，Alt+← 移到上一层，Alt+→ 移进上面那个文件夹，Ctrl+Shift+N 添加子文件夹"
           }
         }
       }
@@ -2699,6 +3107,23 @@
         }
       }
     },
+    "放在「%@」裡": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inside “%@”"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "放在“%@”里"
+          }
+        }
+      }
+    },
     "放大、縮小會議內容的文字": {
       "extractionState": "manual",
       "localizations": {
@@ -2746,6 +3171,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "整理、提问、猜说话者时会把逐字稿文字、你的笔记、词汇表和会议基本资料送到这台电脑上的服务（%@），不会离开电脑。录音文件不会送出。"
+          }
+        }
+      }
+    },
+    "新增子資料夾": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Subfolder"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加子文件夹"
+          }
+        }
+      }
+    },
+    "新增子資料夾…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Subfolder…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加子文件夹…"
           }
         }
       }
@@ -3328,6 +3787,23 @@
         }
       }
     },
+    "正在從雲端下載錄音…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Downloading recording from the cloud…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在从云端下载录音…"
+          }
+        }
+      }
+    },
     "正在檢查顯示卡。": {
       "extractionState": "manual",
       "localizations": {
@@ -3532,6 +4008,23 @@
         }
       }
     },
+    "現在的位置": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Current location"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "现在的位置"
+          }
+        }
+      }
+    },
     "登入公司的企業伺服器時：公司的伺服器沒有提供轉錄，錄音在這台電腦上轉錄、辨識說話者，不會上傳；選「公司」整理時，逐字稿送到公司的伺服器，由公司選的模型整理（公司機房裡的模型，或公司接的 AI 服務）。公司的後台只看得到用量的數字（幾分鐘、幾次），看不到會議內容。你分享的會議存在公司的伺服器，直到你停止分享或到期。": {
       "extractionState": "manual",
       "localizations": {
@@ -3617,6 +4110,23 @@
         }
       }
     },
+    "移到…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move To…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移到…"
+          }
+        }
+      }
+    },
     "移到「%@」": {
       "extractionState": "manual",
       "localizations": {
@@ -3630,6 +4140,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "移到“%@”"
+          }
+        }
+      }
+    },
+    "移到第一層": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move to the top level"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移到第一层"
           }
         }
       }
@@ -3681,6 +4208,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "移除这个人…"
+          }
+        }
+      }
+    },
+    "第一層": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Top Level"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "第一层"
           }
         }
       }
@@ -3800,6 +4344,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "自动加入的条件也会删掉。"
+          }
+        }
+      }
+    },
+    "裡面的 %lld 個子資料夾也會刪掉。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Its %lld subfolder will also be deleted. "
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Its %lld subfolders will also be deleted. "
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "里面的 %lld 个子文件夹也会删掉。"
           }
         }
       }
@@ -4084,6 +4657,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "读不到凭据管理器里的 key（错误代码 %lld）"
+          }
+        }
+      }
+    },
+    "資料夾最多三層": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folders can be nested up to three levels"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件夹最多三层"
           }
         }
       }
@@ -4373,6 +4963,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "转录：选“用拾音云端转录”时，录音会送到拾音云端，转完就删；说话者识别也在拾音云端做，声纹只存在这台电脑。整理：选拾音云端时，逐字稿送到拾音云端整理，不会留着。账号、用量（分钟、次数，不含会议内容）存在拾音云端。"
+          }
+        }
+      }
+    },
+    "轉錄：錄音會送到 %@（公司的伺服器），再由伺服器切成小段送到%@轉錄，轉完就刪。說話者辨識在伺服器上做，聲紋只存在這台電腦；筆記、會議紀錄不會因為轉錄送出。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcription: recordings are sent to %1$@ (your company's server), which cuts them into short pieces and sends them to%2$@for transcription; they're deleted afterwards. Speakers are identified on the server; voiceprints stay on this computer, and notes and meeting notes are not sent for transcription."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "转录：录音会送到 %@（公司的服务器），再由服务器切成小段送到%@转录，转完就删。说话者识别在服务器上做，声纹只存在这台电脑；笔记、会议记录不会因为转录送出。"
           }
         }
       }
@@ -4887,6 +5494,23 @@
         }
       }
     },
+    "那裡已經有「%@」": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” already exists there"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "那里已经有“%@”"
+          }
+        }
+      }
+    },
     "重新命名、跟另一個名字合併（同一個人被記成兩個名字時）、移除這個人": {
       "extractionState": "manual",
       "localizations": {
@@ -5325,6 +5949,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "双击可以修改"
+          }
+        }
+      }
+    },
+    "雲端上的 %lld 場會議會刪掉，其他裝置不再同步、網頁上也看不到。這台電腦的會議不會刪。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The %lld meetings in the cloud will be deleted. Your other devices stop syncing and the web can't show them. Meetings on this PC are kept."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "云端上的 %lld 场会议会删掉，其他装置不再同步、网页上也看不到。这台电脑的会议不会删。"
           }
         }
       }

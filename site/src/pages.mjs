@@ -4,11 +4,12 @@ import { enterprise, enterpriseBody, enterpriseUpdated } from './enterprise.mjs'
 import { legal, legalBody, legalUpdated } from './legal.mjs';
 import { pricing, pricingBody, pricingUpdated } from './pricing.mjs';
 import { useCasesSection } from './usecases.mjs';
-import { content, LANGS, GITHUB, KOFI, CONTACT } from './content.mjs';
+import { content, LANGS, GITHUB, CONTACT } from './content.mjs';
 import { demoSection } from './demo-markup.mjs';
 import { sceneHtml } from './scenes.mjs';
 import { homeSchema, pageSchema, guideSchema, docSchema, windowsSchema, AUTHOR_SITE } from './seo.mjs';
 import { GUIDES } from './guides.mjs';
+import { CLOUD_PAGES, cloudText, cloudBody } from './cloud.mjs';
 import { DOCS, DOCS_UI, DOC_LANGS, TOPICS, topicById, topicIcon, docPath, pagePath, pageContent, guideOrder, docsSidebar, docsSearchBig, docsPager, docsCrumbs, docsToc, anchorHeading, anchorArticle, searchIndex } from './docs.mjs';
 
 export const ROUTES = {
@@ -23,6 +24,9 @@ export const ROUTES = {
   pricing: (lang) => `${content[lang].prefix}/pricing/`,
   privacy: (lang) => `${content[lang].prefix}/privacy/`,
   terms: (lang) => `${content[lang].prefix}/terms/`,
+  // 退款政策（拾音雲端的付費方案，§4.12；Paddle 的審核要網站上有）
+  refund: (lang) => `${content[lang].prefix}/refund/`,
+  cookies: (lang) => `${content[lang].prefix}/cookies/`,
 };
 
 // 每一頁都一樣的東西（build.mjs 設一次）：動畫和公告列的 script、最新的 Mac 版（頂部公告列，§4.12）
@@ -67,7 +71,6 @@ const ICON = {
   desktop: '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="3" width="15" height="10.5" rx="1.5"/><path d="M7.5 17h5M10 13.5V17" stroke-linecap="round"/></svg>',
   play: '<svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true"><path d="M3 1.8v8.4L10 6z"/></svg>',
   star: '<svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 .9l2.2 4.5 4.9.7-3.6 3.5.9 4.9L8 12.2l-4.4 2.3.9-4.9L.9 6.1l4.9-.7z"/></svg>',
-  coffee: '<svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><path d="M2.5 6h9v3.5a3.5 3.5 0 0 1-3.5 3.5H6a3.5 3.5 0 0 1-3.5-3.5z"/><path d="M11.5 7h1a1.75 1.75 0 0 1 0 3.5h-1.2M5.5 1.5v2.2M8.5 1.5v2.2"/></svg>',
 };
 
 // 語言選單：跟 app 的語言選單一樣（地球、目前的語言、箭頭），目前的語言打勾。用 <details>，不需要 script
@@ -86,13 +89,15 @@ function languageMenu(lang, href) {
 // 共用的外框：head、頁首、頁尾。route 是 ROUTES 的鍵；404 頁沒有 route，不放 canonical，語言選單連到各語言首頁
 // paths：沒有 route 的頁面（教學、比較，§14.2）各語言的網址，只列有這一頁的語言；沒有的語言，語言選單連到那個語言的首頁
 // head：首頁的示範樣式、各頁的結構化資料；scripts：只有首頁用（示範）
-function layout({ lang, site, css, route, paths, title, description, body, head = '', scripts = '', ogType = 'website', windows = null, motion = null }) {
+// noindex：有各語言的網址（語言選單切到同一頁），但不給搜尋引擎（雲端的頁面，§20）
+// holdIndex：Google 收錄官網之前先不給收的頁面（指南的主題、小頁，法律頁，§14.6）：canonical、分享預覽照舊，只多一個 noindex
+function layout({ lang, site, css, route, paths, title, description, body, head = '', scripts = '', ogType = 'website', windows = null, motion = null, noindex = false, holdIndex = false }) {
   const c = content[lang];
   const others = LANGS.filter((l) => l !== lang);
   const target = route || 'home';
   const href = (l) => (paths ? paths[l] ?? ROUTES.home(l) : ROUTES[target](l));
   const alternates = paths ? LANGS.filter((l) => paths[l]) : LANGS;
-  const indexable = Boolean(route || paths);
+  const indexable = !noindex && Boolean(route || paths);
   const seo = indexable
     ? `<link rel="canonical" href="${site}${href(lang)}">
 ${alternates.map((l) => `<link rel="alternate" hreflang="${content[l].lang}" href="${site}${href(l)}">`).join('\n')}
@@ -108,7 +113,7 @@ ${alternates.map((l) => `<link rel="alternate" hreflang="${content[l].lang}" hre
 <meta property="og:image:alt" content="${escape(c.ogAlt)}">
 <meta property="og:locale" content="${c.ogLocale}">
 ${alternates.filter((l) => l !== lang).map((l) => `<meta property="og:locale:alternate" content="${content[l].ogLocale}">`).join('\n')}
-<meta name="twitter:card" content="summary_large_image">`
+<meta name="twitter:card" content="summary_large_image">${holdIndex ? '\n<meta name="robots" content="noindex, follow">' : ''}`
     : '<meta name="robots" content="noindex">';
   return `<!doctype html>
 <html lang="${c.lang}">
@@ -158,8 +163,8 @@ function footer(lang, { windows, href, others }) {
 <div class="foot">
   <div class="foot-brand"><a class="home" href="${ROUTES.home(lang)}"><img src="/favicon.png" alt="" width="22" height="22">${c.appName}</a><p>${c.footer.tagline}</p></div>
   ${col(f.product, [a(`${ROUTES.home(lang)}#how`, c.nav.features), a(`${ROUTES.home(lang)}#download`, f.download), windows && a(ROUTES.windows(lang), f.windows), a(ROUTES.enterprise(lang), enterprise[lang].navLabel), a(ROUTES.pricing(lang), pricing[lang].navLabel), a(ROUTES.changelog(lang), c.nav.changelog)])}
-  ${col(f.resources, [guidesLangs().includes(lang) && a(ROUTES.guides(lang), c.guides.nav), guidesLangs().includes(lang) && a(`${ROUTES.guides(lang)}#articles`, f.articles), a(GITHUB, 'GitHub'), a(`${GITHUB}/issues`, f.issues)])}
-  ${col(f.about, [a(ROUTES.privacy(lang), legal[lang].nav.privacy), a(ROUTES.terms(lang), legal[lang].nav.terms), a(`${GITHUB}/blob/main/LICENSE`, f.license), a(KOFI, c.footer.sponsor), a(`mailto:${CONTACT}`, f.contact), a(AUTHOR_SITE, 'Wei Builds')])}
+  ${col(f.resources, [guidesLangs().includes(lang) && a(ROUTES.guides(lang), c.guides.nav), guidesLangs().includes(lang) && a(`${ROUTES.guides(lang)}#articles`, f.articles), a(GITHUB, 'GitHub'), a('/discord', 'Discord'), a(`${GITHUB}/issues`, f.issues)])}
+  ${col(f.about, [a(ROUTES.privacy(lang), legal[lang].nav.privacy), a(ROUTES.terms(lang), legal[lang].nav.terms), a(ROUTES.refund(lang), legal[lang].nav.refund), a(ROUTES.cookies(lang), legal[lang].nav.cookies), a(`${GITHUB}/blob/main/LICENSE`, f.license), a(`mailto:${CONTACT}`, f.contact), a(AUTHOR_SITE, 'Wei Builds')])}
   ${col(f.language, [`<span aria-current="true">${c.label}</span>`, ...others.map((l) => a(href(l), content[l].label, ` lang="${content[l].lang}" hreflang="${content[l].lang}"`))])}
 </div>
 <p class="foot-copy">${f.copyright}</p>
@@ -229,10 +234,6 @@ function videoSection(lang, versions = {}) {
 // GitHub 數據（docs/website.md §11、§12）：點星按鈕裡放星星數（讀不到就不放）；下載次數在數據列（§4.12）
 const formatNumber = (lang, n) => new Intl.NumberFormat({ zh: 'zh-TW', en: 'en-US', ja: 'ja-JP' }[lang]).format(n);
 
-// 贊助（§13）：連到 Ko-fi，不嵌入它的面板和 script（CSP 只允許自己的 script）
-function coffeeButton(lang) {
-  return `<a class="star coffee" href="${KOFI}">${ICON.coffee}${content[lang].download.coffee}</a>`;
-}
 
 function starButton(lang, stats) {
   const count = stats?.stars != null ? `<span class="count" data-count="${stats.stars}">${formatNumber(lang, stats.stars)}</span>` : '';
@@ -452,7 +453,6 @@ ${gatekeeperDemo(lang)}<p class="note">${c.download.note}</p>`,
   <p>${c.download.starAsk}</p>
   <div class="asks">
     ${starButton(lang, stats)}
-    ${coffeeButton(lang)}
   </div>
 </div>` })}
 
@@ -483,17 +483,18 @@ export function pricingPage({ lang, site, css, pricingCss, windows }) {
   return layout({
     lang, site, css: css + pricingCss, route: 'pricing', title: t.title, description: t.description, windows,
     head: pageSchema({ lang, site, route: 'pricing', title: t.title, description: t.description, modified: pricingUpdated }),
-    body: pricingBody(lang, { contact: CONTACT, escape, enterpriseHref: ROUTES.enterprise(lang), downloadHref: `${ROUTES.home(lang)}#download`, guidesHref: ROUTES.guides(lang) }),
+    body: pricingBody(lang, { contact: CONTACT, escape, enterpriseHref: ROUTES.enterprise(lang), downloadHref: `${ROUTES.home(lang)}#download`, guidesHref: ROUTES.guides(lang),
+      refundHref: ROUTES.refund(lang), termsHref: ROUTES.terms(lang), privacyHref: ROUTES.privacy(lang) }),
   });
 }
 
-// 隱私權政策、使用條款（§4.12）：kind 是 privacy 或 terms
+// 隱私權政策、使用條款、退款政策、Cookie 政策（§4.12）：kind 是 privacy、terms、refund 或 cookies
 export function legalPage({ lang, site, css, windows, kind }) {
   const t = legal[lang][kind];
   return layout({
-    lang, site, css, route: kind, title: t.title, description: t.description, windows,
+    lang, site, css, route: kind, title: t.title, description: t.description, windows, holdIndex: true,
     head: pageSchema({ lang, site, route: kind, title: t.title, description: t.description, modified: legalUpdated }),
-    body: `<div class="col legal-page">\n${legalBody(lang, kind, { contact: CONTACT, escape })}\n</div>`,
+    body: `<div class="col legal-page">\n${legalBody(lang, kind, { contact: CONTACT, escape, links: { pricing: ROUTES.pricing(lang), refund: ROUTES.refund(lang), privacy: ROUTES.privacy(lang), terms: ROUTES.terms(lang), cookies: ROUTES.cookies(lang) } })}\n</div>`,
   });
 }
 
@@ -582,7 +583,6 @@ ${smartScreen(lang, win)}
   <p>${c.download.starAsk}</p>
   <div class="asks">
     ${starButton(lang, stats)}
-    ${coffeeButton(lang)}
   </div>
 </div>` })}
 
@@ -642,6 +642,18 @@ export function notFoundPage({ lang, site, css, windows }) {
 <p class="links"><a href="${ROUTES.home(lang)}">${c.notFound.home}</a><a href="${ROUTES.changelog(lang)}">${c.notFound.changelog}</a></p>
 </div>`;
   return layout({ lang, site, css, title: c.meta.notFoundTitle, description: c.meta.description, body, windows });
+}
+
+// 拾音雲端的網頁（docs/website.md §20）：外框和文字在 cloud.mjs，畫面由 cloud.js 向 API 拿資料畫。不進選單、noindex、不在 sitemap
+export function cloudPage({ lang, site, css, windows, kind, cloud }) {
+  const t = cloudText[lang];
+  const paths = Object.fromEntries(LANGS.map((l) => [l, content[l].prefix + CLOUD_PAGES[kind]]));
+  return layout({
+    lang, site, css: css + cloud.css, paths, noindex: true, windows,
+    title: `${t.titles[kind]} · ${t.common.appName}`, description: t.common.description,
+    body: cloudBody(lang, content[lang].prefix, kind, cloud.api),
+    scripts: `<script src="${cloud.script}"></script>\n`,
+  });
 }
 
 // 指南的頁面都用說明文件的版面（docs/website.md §19）：左邊有框線的面板（搜尋、照主題收合）、中間內容、右邊「這一頁」。
@@ -710,7 +722,7 @@ ${docsPager(lang, topic.id)}
   const title = ui.pageTitle(t.name);
   const extras = docsExtras(lang, docs);
   return layout({
-    lang, site, css: css + extras.css, paths: Object.fromEntries(DOC_LANGS.map((l) => [l, docPath(l, topic.id)])), title, description: t.lead, windows,
+    lang, site, css: css + extras.css, paths: Object.fromEntries(DOC_LANGS.map((l) => [l, docPath(l, topic.id)])), title, description: t.lead, windows, holdIndex: true,
     body: docsLayout({ lang, current: topic.id, article }), scripts: extras.scripts,
     head: docSchema({ lang, site, url, type: 'CollectionPage', headline: t.name, description: t.lead, updated, crumbs: [{ name: t.name, url }] }),
   });
@@ -739,7 +751,7 @@ ${docsPager(lang, `${topic.id}/${page.slug}`)}
   const extras = docsExtras(lang, docs);
   return layout({
     lang, site, css: css + extras.css, paths: Object.fromEntries(DOC_LANGS.map((l) => [l, pagePath(l, topic.id, page.slug)])),
-    title: ui.pageTitle(d.h1, topic[lang].name), description: d.desc, ogType: 'article', windows,
+    title: ui.pageTitle(d.h1, topic[lang].name), description: d.desc, ogType: 'article', windows, holdIndex: true,
     body: docsLayout({ lang, current: `${topic.id}/${page.slug}`, article, toc: d.single ? '' : docsToc(lang, d.sections.map((s) => ({ id: s.id, text: s.h2 }))) }),
     scripts: extras.scripts,
     head: docSchema({ lang, site, url, headline: d.h1, description: d.desc, updated: d.updated, crumbs: [{ name: topic[lang].name, url: `${site}${topicUrl}` }, { name: d.h1, url }] }),

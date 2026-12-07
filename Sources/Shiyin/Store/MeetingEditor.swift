@@ -317,6 +317,42 @@ final class MeetingEditor {
         loadPeaks()
     }
 
+    /// 对调两场的先后（R107.11、GitHub #43）：合并时照开始的时间排，导入的会议记的是导入的时间，可能排错。
+    /// 每场的裁切、删掉的段落跟着那场走（把手外面的部分同 merge 变成删掉的段落，把手放回整条的两端），播放头留在同一个地方
+    func swapMergeOrder(db: AppDatabase) {
+        guard parts.count == 2 else { return }
+        stopPlaying()
+        var removed: [Int64: [ClosedRange<Double>]] = [:]
+        for part in parts {
+            let lo = part.offset, length = part.length
+            var local = deleted.compactMap { r -> ClosedRange<Double>? in
+                let a = r.lowerBound - lo, b = r.upperBound - lo
+                return b > 0 && a < length ? max(0, a)...min(length, b) : nil
+            }
+            if start > lo + 0.05 { local.append(0...min(length, start - lo)) }
+            if end < lo + length - 0.05 { local.append(max(0, end - lo)...length) }
+            removed[part.id] = local
+        }
+        let playing = parts.last { $0.offset <= playhead } ?? parts[0]
+        let playLocal = playhead - playing.offset
+        var swapped: [Part] = parts.reversed()
+        var offset = 0.0
+        for i in swapped.indices {
+            swapped[i].offset = offset
+            offset += swapped[i].length
+        }
+        parts = swapped
+        deleted = EditPlan.normalized(parts.flatMap { part in
+            (removed[part.id] ?? []).map { ($0.lowerBound + part.offset)...($0.upperBound + part.offset) }
+        })
+        playhead = (parts.first { $0.id == playing.id }?.offset ?? 0) + playLocal
+        selection = nil
+        selectedLines = []
+        rebuildContent(db: db)
+        start = 0
+        end = total
+    }
+
     func unmerge(db: AppDatabase) {
         guard let own = ownPart, mergedPart != nil else { return }
         stopPlaying()

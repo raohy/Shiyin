@@ -15,8 +15,11 @@ namespace Shiyin.App;
 public static class AccountSignIn
 {
     public enum Target { Cloud, Company }
-    /// <summary>從哪裡開始登入的：登入完設定頁的才打開設定，引導、對話框的留在原地</summary>
-    public enum Origin { Settings, Onboarding, Prompt }
+    /// <summary>
+    /// 從哪裡開始登入的：登入完設定頁的才打開設定，引導、對話框的留在原地；CloudOffer 是會議頁的「用拾音雲端整理」（R148.3），
+    /// 登入完回到主視窗、整理記下的那場
+    /// </summary>
+    public enum Origin { Settings, Onboarding, Prompt, CloudOffer }
 
     /// <summary>正在登入哪一個（按鈕換成「在瀏覽器登入中…」、其他停用）</summary>
     public static Target? Busy { get; private set; }
@@ -28,26 +31,72 @@ public static class AccountSignIn
 
     public static string? Error(Target target) => errors.GetValueOrDefault(target);
 
+    // MARK: 會議頁的「用拾音雲端整理」（R148、M§125.1）
+
+    /// <summary>「用拾音雲端整理」確認之後要整理的那場：登入中換了會議也照樣整理按下去的那場</summary>
+    static long? offerMeeting;
+
+    /// <summary>雲端的登入是從會議頁的「用拾音雲端整理」開始的（那一排換成「在瀏覽器登入中…」、下面寫這次的錯誤；設定頁開始的不算）</summary>
+    public static bool FromCloudOffer => from == Origin.CloudOffer;
+
+    /// <summary>確認之後還沒登入：記下這場，在瀏覽器登入拾音雲端（同 R136.3）</summary>
+    public static void StartCloudOffer(AppHost host, long meetingId)
+    {
+        if (Busy is not null) return;
+        offerMeeting = meetingId;
+        Start(host, Target.Cloud, Origin.CloudOffer);
+    }
+
+    /// <summary>
+    /// 登入了拾音雲端（本來就登入、或剛從瀏覽器回來）：雲端提供整理就改用雲端、整理這場；不提供時那一排寫原因，設定不動（R148.3、R148.4）
+    /// </summary>
+    public static void UseCloud(AppHost host, long? meetingId = null)
+    {
+        var id = meetingId ?? offerMeeting;
+        offerMeeting = null;
+        if (id is not long meeting) return;
+        if (host.Controller.UseCloudSummarizer(meeting)) return;
+        from = Origin.CloudOffer;
+        errors[Target.Cloud] = L.T("拾音雲端目前不能整理會議紀錄");
+        Changed?.Invoke();
+    }
+
+#if DEBUG
+    /// <summary>控制通道的 cloudoffer &lt;會議 id&gt; &lt;信箱&gt;：這次的雲端登入用伺服器開發用的登入（同 enterprise login），不開瀏覽器</summary>
+    public static string? DebugDevEmail { get; set; }
+#endif
+
     /// <summary>檢查網址 → 用預設瀏覽器打開伺服器的登入頁（雲端的網址是內建的）。async void：任何例外都接住，不能讓 app 當掉</summary>
     public static async void Start(AppHost host, Target target, Origin origin)
     {
         if (Busy is not null) return;
         if (target == Target.Company && CompanyUrl.Trim().Length == 0) return;
-        Busy = target;
-        from = origin;
-        errors.Remove(target);
-        Changed?.Invoke();
         try
         {
+            Busy = target;
+            from = origin;
+            errors.Remove(target);
+            Changed?.Invoke();
+#if DEBUG
+            if (target == Target.Cloud && DebugDevEmail is { } email)
+            {
+                DebugDevEmail = null;
+                await host.Enterprise.DebugDevSignIn(host.Enterprise.CloudUrl.ToString(), email);
+                if (Busy != target) return;
+                host.ApplyEnterpriseDefaults();
+                App.Current.EnterpriseSignedIn(null);
+                return;
+            }
+#endif
             var attempt = await host.Enterprise.BeginSignIn(target == Target.Cloud ? host.Enterprise.CloudUrl.ToString() : CompanyUrl);
             if (Busy != target) return;   // 等的時候按了「取消」
             await Windows.System.Launcher.LaunchUriAsync(attempt.LoginUrl);
         }
-        catch (EnterpriseException e) { Fail(target, e.Message); }
+        catch (EnterpriseException e) { Ui.Guard(() => Fail(target, e.Message)); }
         catch (Exception e)
         {
             Log.Error($"account sign-in failed: {e.GetType().Name}");
-            Fail(target, EnterpriseException.Of(EnterpriseFailure.NotShiyin).Message);
+            Ui.Guard(() => Fail(target, EnterpriseException.Of(EnterpriseFailure.NotShiyin).Message));
         }
     }
 
@@ -55,6 +104,7 @@ public static class AccountSignIn
     {
         if (Busy != target) return;
         Busy = null;
+        offerMeeting = null;
         errors[target] = message;
         Changed?.Invoke();
     }
@@ -65,6 +115,8 @@ public static class AccountSignIn
         if (Busy is null) return;
         host.Enterprise.CancelSignIn();
         Busy = null;
+        // 取消了就不整理（R148.4）
+        offerMeeting = null;
         Changed?.Invoke();
     }
 
@@ -315,10 +367,11 @@ public static class AccountDialog
 /// </summary>
 public static class AccountSettings
 {
-    public static FrameworkElement Build(AppHost host) => host.Enterprise.Kind switch
+    /// <summary>window：設定視窗（雲端紀錄的對話框開在它上面）</summary>
+    public static FrameworkElement Build(AppHost host, Window window) => host.Enterprise.Kind switch
     {
-        EnterpriseKind.Company => Ui.Card(Company(host)),
-        EnterpriseKind.Cloud => Cloud(host),
+        EnterpriseKind.Company => Ui.Card(Company(host, window)),
+        EnterpriseKind.Cloud => Cloud(host, window),
         _ => Ui.Column(12, AccountChooser.Build(host, AccountChooser.Mode.Settings),
             Ui.Text(L.T("不登入也能用所有本機的功能：錄音、轉錄、說話者辨識都在這台電腦，整理用你選的 AI。"), 12, color: Ui.Secondary)),
     };
@@ -360,19 +413,41 @@ public static class AccountSettings
     }
 
     /// <summary>公司的伺服器（R49、design-windows §12.11）：伺服器、帳號、轉錄和整理要不要用、說明、登出</summary>
-    static FrameworkElement Company(AppHost host)
+    static FrameworkElement Company(AppHost host, Window window)
     {
         var server = host.Enterprise;
         var account = server.Account!;
         var column = Ui.Column(10);
-        column.Children.Add(Ui.Bar(Ui.Text(L.T("伺服器"), 14), null, Ui.Text(L.F("%@（%@）", account.ServerName, server.Host), 14, color: Ui.Secondary, select: true)));
+        // 公司的 logo（R142.1、M§114.2）：有就放在名稱前面
+        var name = Ui.Text(L.F("%@（%@）", account.CompanyName, server.Host), 14, color: Ui.Secondary, select: true);
+        FrameworkElement serverValue = server.CompanyLogoPath is { } logo
+            ? Ui.Row(8, new Border
+            {
+                Width = 20, Height = 20, CornerRadius = new CornerRadius(5),
+                Child = new Microsoft.UI.Xaml.Controls.Image { Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri(logo)), Stretch = Microsoft.UI.Xaml.Media.Stretch.Uniform },
+            }, name)
+            : name;
+        column.Children.Add(Ui.Bar(Ui.Text(L.T("伺服器"), 14), null, serverValue));
         AccountRows(host, column, AccountSignIn.Target.Company);
+        // 公司規定（R142.3）：資料保留、匯出浮水印
+        if (CompanyPolicy.Lines(account) is { Count: > 0 } lines)
+        {
+            var list = Ui.Column(3);
+            foreach (var line in lines) list.Children.Add(Ui.Text(line, 14, color: Ui.Secondary));
+            list.HorizontalAlignment = HorizontalAlignment.Right;
+            column.Children.Add(Ui.Bar(Ui.Text(L.T("公司規定"), 14), null, list));
+        }
         Toggles(host, column);
-        // 公司關掉伺服器轉錄時（R50.9）：錄音不會送到伺服器
-        column.Children.Add(Note(server.Transcribes
-            ? L.F("轉錄：錄音會送到 %@（公司的伺服器），轉完就刪。說話者辨識也在伺服器上做，聲紋只存在這台電腦；筆記、會議紀錄不會因為轉錄送出。伺服器用的轉錄引擎：%@。",
-                server.Host, account.Engine == "qwen" ? L.T("Qwen3-ASR（阿里巴巴開源）") : L.T("Breeze ASR 25（聯發科）"))
-            : L.T("轉錄：公司的伺服器沒有提供轉錄，錄音在這台電腦上轉錄，不會送出。")));
+        // 雲端紀錄（R144）：公司打開了模組時
+        if (account.Records) CloudRecordsUi.AddSettings(host, column, window);
+        // 公司關掉伺服器轉錄時（R50.9）：錄音不會送到伺服器；伺服器用外部服務轉錄時寫出送到哪裡（R143）
+        column.Children.Add(Note(!server.Transcribes
+            ? L.T("轉錄：公司的伺服器沒有提供轉錄，錄音在這台電腦上轉錄，不會送出。")
+            : account.External is { } external
+            ? L.F("轉錄：錄音會送到 %@（公司的伺服器），再由伺服器切成小段送到%@轉錄，轉完就刪。說話者辨識在伺服器上做，聲紋只存在這台電腦；筆記、會議紀錄不會因為轉錄送出。",
+                server.Host, external.Phrase)
+            : L.F("轉錄：錄音會送到 %@（公司的伺服器），轉完就刪。說話者辨識也在伺服器上做，聲紋只存在這台電腦；筆記、會議紀錄不會因為轉錄送出。伺服器用的轉錄引擎：%@。",
+                server.Host, account.Engine == "qwen" ? L.T("Qwen3-ASR（阿里巴巴開源）") : L.T("Breeze ASR 25（聯發科）"))));
         // 分享（R125.8、M§99.5）：公司有開時
         if (account.Sharing is not null)
             column.Children.Add(Note(L.F("分享：你分享的會議（封包）存在 %@，直到你停止分享或到期；收到的人匯入後是他自己的一份。", server.Host)));
@@ -381,7 +456,7 @@ public static class AccountSettings
     }
 
     /// <summary>登入雲端時（M§109.3）：拿不到帳號資料時顯示上次的、沒有就只顯示信箱</summary>
-    static FrameworkElement Cloud(AppHost host)
+    static FrameworkElement Cloud(AppHost host, Window window)
     {
         var server = host.Enterprise;
         // 30 秒內不重拿；內容變了 EnterpriseServer.Changed 會讓這一頁重畫
@@ -413,6 +488,13 @@ public static class AccountSettings
         if (server.Account?.Sharing is not null)
             use.Children.Add(Note(L.T("分享：你分享的會議（封包）存在拾音雲端，直到你停止分享或到期；收到的人匯入後是他自己的一份。")));
         page.Children.Add(Ui.Card(use));
+        // 雲端紀錄（R144）：方案有提供時
+        if (server.Account?.Records == true)
+        {
+            var records = Ui.Column(10);
+            CloudRecordsUi.AddSettings(host, records, window);
+            page.Children.Add(Ui.Card(records));
+        }
         var manage = Ui.Link(L.T("管理帳號…"), () => AccountSignIn.OpenAccountPage(host));
         manage.VerticalAlignment = VerticalAlignment.Center;
         var signOut = Ui.Button(L.T("登出"), () => _ = AccountSignIn.SignOut(host));

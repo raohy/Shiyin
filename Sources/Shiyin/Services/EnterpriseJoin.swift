@@ -9,6 +9,8 @@ import AuthenticationServices
 enum EnterpriseJoin {
     static func isJoin(_ url: URL) -> Bool { url.scheme?.lowercased() == "shiyin" && url.host()?.lowercased() == "join" }
 
+    /// 加入成功：AppModel 套用默认（转录改企业服务器、服务器有提供整理时整理工具改「公司」）；参数是服务器有没有提供整理
+    static var onJoined: ((Bool) -> Void)?
     private static var busy = false
     private static var session: ASWebAuthenticationSession?
     private static let anchor = Anchor()
@@ -46,7 +48,7 @@ enum EnterpriseJoin {
         do {
             let callback = try await authenticate(attempt.loginURL)
             try await server.completeSignIn(attempt, callback: callback)
-            AppModel.shared.applyEnterpriseDefaults(llm: attempt.info.llm)
+            onJoined?(attempt.info.llm)
             notice(String(localized: "已加入「\(attempt.info.name)」"),
                    server.transcribes ? String(localized: "录音会交给公司的服务器转录。要改回这台 Mac，到「设置 → 账号」。") : joinedLocal(attempt.info))
         } catch let failure as ASWebAuthenticationSessionError where failure.code == .canceledLogin {

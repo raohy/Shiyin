@@ -1,6 +1,10 @@
 #!/bin/bash
-# 建置拾音：swift build → 组成 build/Shiyin.app → ad-hoc 签名。
+# 建置拾音：swift build → 组成 build/Shiyin.app → 签名（自签证书、ad-hoc，或 Developer ID）。
 # 用法：scripts/build-app.sh [--install | --debug]
+#   SHIYIN_DEVELOPER_ID=1  用 Developer ID 签（Hardened Runtime、时间戳、entitlements，design §112.2）；找不到身分就失败。
+#                          要连到 Apple 的时间戳服务器，平常的本机建置不用开。签名文件夹有 Developer ID 的描述档时嵌进去、加 iCloud 的权限
+#   SHIYIN_ICLOUD=1        测 iCloud 同步的版本（design §124.5）：用登录钥匙串的 Apple Development 身分签、嵌这台 Mac 的开发描述档，
+#                          iCloud 用 Development 环境。平常的 DEBUG 是 ad-hoc，没有 iCloud
 #   --install  先正常退出 ~/Applications/Shiyin.app，再替换安装
 #   --debug    建置 DEBUG 版（含验证用控制通道，见 scripts/dev/shiyinctl.swift），不能和 --install 一起用
 set -euo pipefail
@@ -98,9 +102,70 @@ xattr -cr "$APP"
 SIGN_DIR="$HOME/Library/Application Support/ShiyinSigning"
 SIGN_KC="$SIGN_DIR/shiyin-signing.keychain-db"
 IDENTITY=""
+# Developer ID（design §112.2）：要明說才用（SHIYIN_DEVELOPER_ID=1）。過渡版還是自簽的，換的那一版才打開；
+# 身分是「Developer ID Application: …（Team ID）」，Team ID 對才算
+TEAM_ID="YBKD3L94QR"
+DEVELOPER_ID=""
 if [ -f "$SIGN_KC" ] && [ -f "$SIGN_DIR/password" ]; then
   security unlock-keychain -p "$(cat "$SIGN_DIR/password")" "$SIGN_KC" 2>/dev/null || true
-  IDENTITY="$(security find-identity -v -p codesigning "$SIGN_KC" 2>/dev/null | awk '/Shiyin Self-Signed/ {print $2; exit}')"
+  if [ "${SHIYIN_DEVELOPER_ID:-}" = "1" ]; then
+    IDENTITY="$(security find-identity -v -p codesigning "$SIGN_KC" 2>/dev/null | awk -v team="($TEAM_ID)" '/Developer ID Application:/ && index($0, team) {print $2; exit}')"
+    DEVELOPER_ID="$IDENTITY"
+  else
+    IDENTITY="$(security find-identity -v -p codesigning "$SIGN_KC" 2>/dev/null | awk '/Shiyin Self-Signed/ {print $2; exit}')"
+  fi
+fi
+if [ "${SHIYIN_DEVELOPER_ID:-}" = "1" ] && [ -z "$DEVELOPER_ID" ]; then
+  echo "SHIYIN_DEVELOPER_ID=1，但簽章的鑰匙圈（${SIGN_KC}）裡找不到 Team ${TEAM_ID} 的 Developer ID Application 身分" >&2
+  exit 1
+fi
+# iCloud 同步（design §124.5）：描述檔嵌進 app、entitlements 加 iCloud 的容器、推播。沒有描述檔就不加（那版不能用 iCloud 同步）
+ICLOUD_ENV=""
+PROFILE=""
+DEV_IDENTITY=""
+if [ -n "$DEVELOPER_ID" ] && [ -f "$SIGN_DIR/Shiyin_Mac_Developer_ID.provisionprofile" ]; then
+  ICLOUD_ENV="Production"
+  PROFILE="$SIGN_DIR/Shiyin_Mac_Developer_ID.provisionprofile"
+elif [ -n "$DEVELOPER_ID" ]; then
+  echo "注意：簽章資料夾沒有 Developer ID 的描述檔，這一版不能用 iCloud 同步" >&2
+elif [ "${SHIYIN_ICLOUD:-}" = "1" ]; then
+  DEV_IDENTITY="$(security find-identity -v -p codesigning 2>/dev/null | awk '/Apple Development:/ {print $2; exit}')"
+  [ -n "$DEV_IDENTITY" ] || { echo "SHIYIN_ICLOUD=1，但登入鑰匙圈裡沒有 Apple Development 的簽章身分" >&2; exit 1; }
+  [ -f "$SIGN_DIR/Shiyin_Mac_Development.provisionprofile" ] || { echo "SHIYIN_ICLOUD=1，但簽章資料夾沒有 Shiyin_Mac_Development.provisionprofile" >&2; exit 1; }
+  ICLOUD_ENV="Development"
+  PROFILE="$SIGN_DIR/Shiyin_Mac_Development.provisionprofile"
+  IDENTITY=""   # 不用自簽憑證
+fi
+ENTITLEMENTS="Resources/Shiyin.entitlements"
+if [ -n "$ICLOUD_ENV" ]; then
+  APS=$([ "$ICLOUD_ENV" = "Production" ] && echo production || echo development)
+  ENTITLEMENTS="$SCRATCH/Shiyin-icloud.entitlements"
+  cat > "$ENTITLEMENTS" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>com.apple.security.device.audio-input</key>
+	<true/>
+	<key>com.apple.application-identifier</key>
+	<string>${TEAM_ID}.${BUNDLE_ID}</string>
+	<key>com.apple.developer.team-identifier</key>
+	<string>${TEAM_ID}</string>
+	<key>com.apple.developer.icloud-container-identifiers</key>
+	<array><string>iCloud.com.weiwei.shiyin</string></array>
+	<key>com.apple.developer.icloud-services</key>
+	<array><string>CloudKit</string></array>
+	<key>com.apple.developer.icloud-container-environment</key>
+	<string>${ICLOUD_ENV}</string>
+	<key>com.apple.developer.aps-environment</key>
+	<string>${APS}</string>
+</dict>
+</plist>
+PLIST
+  cp "$PROFILE" "$APP/Contents/embedded.provisionprofile"
+  xattr -c "$APP/Contents/embedded.provisionprofile"   # 從網站下載的有隔離屬性，codesign 不接受
+else
+  rm -f "$APP/Contents/embedded.provisionprofile"
 fi
 # codesign 只在钥匙串搜索清单里找签名身分（加了 --keychain 也一样，不然会 no identity found），
 # 签名期间暂时加进清单，签完或失败都还原
@@ -112,7 +177,12 @@ if [ -n "$IDENTITY" ]; then
   security list-keychains -d user -s "$SIGN_KC" ${ORIG_KCS[@]+"${ORIG_KCS[@]}"}
 fi
 sign() {
-  if [ -n "$IDENTITY" ]; then
+  if [ -n "$DEV_IDENTITY" ]; then
+    codesign --force --sign "$DEV_IDENTITY" --timestamp=none "$@"
+  elif [ -n "$DEVELOPER_ID" ]; then
+    # 公證的條件：Hardened Runtime、Apple 的時間戳
+    codesign --force --sign "$DEVELOPER_ID" --keychain "$SIGN_KC" --options runtime --timestamp "$@"
+  elif [ -n "$IDENTITY" ]; then
     codesign --force --sign "$IDENTITY" --keychain "$SIGN_KC" --timestamp=none "$@"
   else
     codesign --force --sign - "$@"
@@ -120,7 +190,16 @@ sign() {
 }
 sign "$APP/Contents/Frameworks/whisper.framework"
 sign "$APP/Contents/Frameworks/llama.framework"
-if [ -n "$IDENTITY" ]; then
+if [ -n "$DEV_IDENTITY" ]; then
+  sign --identifier "$BUNDLE_ID" --entitlements "$ENTITLEMENTS" "$APP"
+  echo "簽章：Apple Development（iCloud 同步用 Development 環境）"
+elif [ -n "$DEVELOPER_ID" ]; then
+  # entitlements：麥克風（Hardened Runtime 下收音要它），有描述檔時加 iCloud；框架先簽、app 最後簽
+  sign --identifier "$BUNDLE_ID" --entitlements "$ENTITLEMENTS" "$APP"
+  restore_keychains
+  trap - EXIT
+  echo "簽章：Developer ID（Team ${TEAM_ID}，Hardened Runtime${ICLOUD_ENV:+，iCloud ${ICLOUD_ENV}}）"
+elif [ -n "$IDENTITY" ]; then
   sign --identifier "$BUNDLE_ID" "$APP"
   restore_keychains
   trap - EXIT

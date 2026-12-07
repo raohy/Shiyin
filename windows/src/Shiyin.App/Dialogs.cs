@@ -22,12 +22,12 @@ public static partial class Dialogs
     /// <summary>DEBUG 的 state（sheet）：開著的、照 Sheet 樣子的對話框的標題（沒開是 null）</summary>
     public static string? OpenSheet { get; internal set; }
 
-    public static async Task Alert(MainWindow window, string title, string message)
+    public static async Task Alert(Window window, string title, string message)
     {
-        if (window.XamlRoot is null) return;
+        if (window.Content?.XamlRoot is not { } root) return;
         var dialog = new ContentDialog
         {
-            XamlRoot = window.XamlRoot, Title = Ui.DialogTitle(title), Content = Ui.Text(message, select: true), CloseButtonText = L.T("好"), DefaultButton = ContentDialogButton.Close,
+            XamlRoot = root, Title = Ui.DialogTitle(title), Content = Ui.Text(message, select: true), CloseButtonText = L.T("好"), DefaultButton = ContentDialogButton.Close,
         };
         await Show(dialog);
     }
@@ -36,9 +36,9 @@ public static partial class Dialogs
     /// 確認（R106.2，同 Mac 的 ConfirmSheet）：標題、說明、右上角 ✕；右下「取消」、確認的按鈕（destructive：刪除、移除這類，紅底白字；其他是主要按鈕）。
     /// Enter 是確認（打開時焦點在確認的按鈕）、Esc／✕／取消是取消
     /// </summary>
-    public static async Task<bool> Confirm(MainWindow window, string title, string message, string action, bool destructive = false)
+    public static async Task<bool> Confirm(Window window, string title, string message, string action, bool destructive = false)
     {
-        if (window.XamlRoot is null) return false;
+        if (window.Content?.XamlRoot is null) return false;
         var sheet = new SheetDialog(window, title, spacing: 22);
         var confirmed = false;
         var ok = Sheet.Pill(action, destructive ? Sheet.Kind.Destructive : Sheet.Kind.Primary);
@@ -103,15 +103,31 @@ public static partial class Dialogs
         return list;
     }
 
-    /// <summary>同時只能開一個 ContentDialog：前一個還開著時等它關掉</summary>
-    static readonly SemaphoreSlim Gate = new(1, 1);
+    /// <summary>
+    /// 同一個視窗（XamlRoot）同時只能開一個 ContentDialog：前一個還開著時等它關掉。閘門一個視窗一個，不同視窗的對話框互不擋
+    /// （設定視窗的確認不用等主視窗的匯出關掉）。用弱參照的表：視窗關了、XamlRoot 被回收時閘門跟著消失，不會把視窗留住
+    /// </summary>
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<XamlRoot, SemaphoreSlim> Gates = new();
+    /// <summary>還沒給 XamlRoot 的對話框（ShowAsync 自己會丟例外）共用這一個</summary>
+    static readonly SemaphoreSlim NoRootGate = new(1, 1);
 
     internal static async Task<ContentDialogResult> Show(ContentDialog dialog)
     {
-        await Gate.WaitAsync();
-        Ui.InterfaceLanguage(dialog);
-        try { return await dialog.ShowAsync(); }
-        finally { Gate.Release(); }
+        // root 一路拿到最後：表是照物件比對的，等的時候、開著的時候這個 XamlRoot 的包裝物件不能被回收（回收後再拿到的是新的物件、新的閘門，
+        // 同一個視窗就會同時開兩個）
+        var root = dialog.XamlRoot;
+        var gate = root is null ? NoRootGate : Gates.GetValue(root, _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync();
+        try
+        {
+            Ui.InterfaceLanguage(dialog);
+            return await dialog.ShowAsync();
+        }
+        finally
+        {
+            gate.Release();
+            GC.KeepAlive(root);
+        }
     }
 
     /// <summary>「大約幾個人」的選項：自動判斷、2～12 人</summary>
@@ -239,7 +255,10 @@ public static partial class Dialogs
             formatBox.IsEnabled = formats.Length > 1;
             checks.Visibility = item == ExportItem.Transcript ? Visibility.Visible : Visibility.Collapsed;
             times.IsEnabled = format is not ("srt" or "vtt");
-            hint.Text = item switch
+            // 公司打開匯出浮水印時（R142.4），PDF、Word 的說明換成這一句
+            var marked = (item == ExportItem.Notes && hasNotes || item == ExportItem.Transcript) && format is "pdf" or "docx"
+                && CompanyPolicy.Watermark(window.Host.Enterprise.Account, DateTime.Now) is not null;
+            hint.Text = marked ? L.T("會加上公司的浮水印（每一頁寫著你的名字和匯出時間）。") : item switch
             {
                 ExportItem.Notes when !hasNotes => L.T("這場會議還沒有會議紀錄（還在整理或整理失敗），匯出的會議紀錄只會有標題和基本資料。要留下內容，請改匯出逐字稿。"),
                 ExportItem.Notes => L.T("PDF 和 docx 的段落標題使用明體；Markdown 適合貼到 Notion、GitHub。"),
@@ -266,6 +285,8 @@ public static partial class Dialogs
         sheet.Form.Children.Add(Sheet.Pair(Sheet.Labeled(L.T("項目"), itemBox), Sheet.Labeled(L.T("格式"), formatBox)));
         sheet.Form.Children.Add(checks);
         sheet.Form.Children.Add(hint);
+        // 錄音只在雲端（本機只留最近的錄音，R152.3、M§127）：項目裡沒有「錄音」，寫原因、可以先下載
+        if (!hasAudio && host.Db.AudioInCloud(meetingId)) sheet.Form.Children.Add(CloudAudioRow(host, meetingId));
         sheet.Form.Children.Add(Sheet.Buttons(share, Sheet.Pill(L.T("取消"), click: sheet.Cancel), save));
         sheet.Submit = () => { action = 1; sheet.Close(); };
         sheet.Primary = save;
@@ -320,6 +341,23 @@ public static partial class Dialogs
     }
 
     static string ExportBusy(string running) => L.F("正在匯出 %@，完成或取消後再匯出。", running);
+
+    /// <summary>匯出視窗裡「這場的錄音在雲端」那一列：按「下載」開始下載（按了就停用）；這個帳號沒登入、雲端紀錄沒打開時只說明</summary>
+    static FrameworkElement CloudAudioRow(AppHost host, long meetingId)
+    {
+        if (host.Cloud.Status(meetingId) is null) return Ui.Text(LocalAudio.NeedsSignIn, 13, color: Ui.Secondary);
+        var text = Ui.Text(L.T("這場的錄音在雲端，下載回來才能匯出錄音"), 13, color: Ui.Secondary);
+        text.VerticalAlignment = VerticalAlignment.Center;
+        Button? download = null;
+        download = Ui.Button(L.T("下載"), () =>
+        {
+            download!.IsEnabled = false;
+            host.Controller.DownloadCloudAudio([meetingId]);
+        });
+        download.VerticalAlignment = VerticalAlignment.Center;
+        // 文字放中間那欄：英文比較長，視窗寬度放不下時換行
+        return Ui.Bar(null, text, download);
+    }
 
     // MARK: 重新辨識說話者（M§23.4、R22）
 

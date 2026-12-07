@@ -156,7 +156,10 @@ public sealed class JobRunner
             catch (Exception e) { Log.Error($"claim failed: {e.GetType().Name}"); }
             if (job is not null)
             {
-                await Execute(job, lane);
+                // 收尾時丟的例外（查工作狀態時資料庫忙、事件的處理函式出錯）不能讓這一線的迴圈結束：
+                // 結束了沒人知道，之後的會議都停在「排隊中」直到重開 app
+                try { await Execute(job, lane); }
+                catch (Exception e) { Log.Error($"job {job.Id} loop error: {e.GetType().Name}"); }
                 continue;
             }
             try { await wakeups[lane].WaitAsync(IdleDelay, stopping.Token); }
@@ -382,17 +385,34 @@ public sealed class JobRunner
         Log.Info("transcription switched to this computer");
     }
 
+    /// <summary>重新排的這個工作在這台電腦轉（比雲端方案的單場上限長、按了「改在這台電腦轉錄」，R136.7）：只在記憶體</summary>
+    public void MarkLocal(long jobId) { lock (gate) localJobs.Add(jobId); }
+
     bool IsLocal(Job job) { lock (gate) return job.Id is long id && localJobs.Contains(id); }
 
     /// <summary>
     /// 這場用企業伺服器轉錄：設定是伺服器而且公司有提供；或公司後來關掉伺服器轉錄、這場已經送出去（有 RemoteId）：照樣去拿、不再上傳
     /// （CollectsUploaded），伺服器的訊息照 R50.5 顯示（R50.9）。公司照樣提供、使用者自己改成這台電腦時照本機轉；按了「改在這台電腦轉錄」的不算
     /// </summary>
-    internal bool TranscribesOnServer(Job job, TranscribePayload payload) =>
-        (UsesEnterprise || payload.RemoteId is not null && CollectsUploaded) && !IsLocal(job);
+    internal bool TranscribesOnServer(Job job, TranscribePayload payload) => Decide(job, payload).Server;
+
+    (bool Server, bool CollectOnly) Decide(Job job, TranscribePayload payload) =>
+        ServerDecision(settings.TranscriptionEngine == "server", Enterprise is { HasAccount: true }, Enterprise is { Transcribes: true },
+            IsLocal(job), payload.RemoteId is not null);
 
     /// <summary>公司關掉了伺服器轉錄、帳號還在：之前送出去的轉錄照樣去伺服器拿（R50.9）</summary>
     bool CollectsUploaded => Enterprise is { HasAccount: true, Transcribes: false };
+
+    /// <summary>
+    /// 這一場走不走伺服器、是不是只去拿（R50.1、R50.5、R50.9）：純函式，跟 Mac 的 TranscriptionOptions.resolve 同一套規則，
+    /// 每一種組合照標準答案 server/decisions.json 對（M§119.1）。只去拿：公司關掉了伺服器轉錄、帳號還在、這場已經送出去
+    /// </summary>
+    public static (bool Server, bool CollectOnly) ServerDecision(bool settingIsServer, bool hasAccount, bool serverTranscribes, bool local, bool uploaded)
+    {
+        var collect = uploaded && hasAccount && !serverTranscribes;
+        var server = ((settingIsServer && serverTranscribes) || collect) && !local;
+        return (server, server && collect);
+    }
 
     void Transcribe(Job job, RunningJob state, CancellationToken cancel)
     {
@@ -408,6 +428,8 @@ public sealed class JobRunner
         TranscriptionResult? ran = null;
         var transcribedWith = options.TranscribedWith;
         var onServer = false;
+        // 伺服器上的工作：逐字稿存好了才刪（M§36.3），之前結束 app 的話下次直接再拿結果、不用重傳重轉
+        string? serverJob = null;
         try
         {
             if (TranscribesOnServer(job, payload))
@@ -415,7 +437,7 @@ public sealed class JobRunner
                 try
                 {
                     if (TranscribeOnServer(job, state, trimmed ?? paths.AudioPath(meeting), options, payload, cancel) is not { } remote) return;
-                    (ran, transcribedWith, onServer) = (remote.Transcription, remote.TranscribedWith, true);
+                    (ran, transcribedWith, onServer, serverJob) = (remote.Transcription, remote.TranscribedWith, true, remote.RemoteId);
                 }
                 catch (ServerTranscriber.SwitchToLocalException switched)
                 {
@@ -447,6 +469,12 @@ public sealed class JobRunner
             if (job.Id is long jobId) lock (gate) localJobs.Remove(jobId);
         }
         if (ran is not { } result) return;
+        // 拿到結果後被取消、會議被丟掉：不存逐字稿、不排後面的整理（同 Mac，每個引擎都經過這裡）；伺服器上那份也刪掉
+        if (!IsStillRunning(job))
+        {
+            RemoveServerJob(serverJob);
+            return;
+        }
         // 只轉錄前段時，會議長度維持整個錄音（播放、資訊列用）
         var savedDuration = trimmed is not null ? Math.Max(meeting.DurationSeconds ?? 0, result.Duration) : result.Duration;
         // 中文會議用簡體時，存檔前才轉（M§47.2、D154）
@@ -458,6 +486,11 @@ public sealed class JobRunner
         }).ToList();
         db.SaveTranscript(job.MeetingId, segments, (int)Math.Round(savedDuration, MidpointRounding.AwayFromZero),
             result.Speakers.Max() ?? 0, result.Voices, transcribedWith);
+        if (serverJob is not null)
+        {
+            if (job.Id is long jobId) db.SetJobPayload(jobId, Encode(payload with { RemoteId = null }));
+            RemoveServerJob(serverJob);
+        }
         // 匿名使用統計（M§30.1）：語音長度、實際花的時間、引擎；說話者辨識跟 pipeline 的條件一樣
         Usage?.Transcribed(result.Duration, (DateTime.UtcNow - startedAt).TotalSeconds, onServer ? "server" : transcribedWith, meeting.MeetingLanguage,
             meeting.Source == "import", options.Diarize && result.Duration > 5);
@@ -487,6 +520,12 @@ public sealed class JobRunner
         Wake();
     }
 
+    /// <summary>刪掉伺服器上的工作（不等它：連不上時不拖住後面的整理；刪不掉伺服器自己會過期）</summary>
+    void RemoveServerJob(string? remoteId)
+    {
+        if (remoteId is not null && Enterprise is { } enterprise) _ = ServerTranscriber.Remove(enterprise, remoteId);
+    }
+
     /// <summary>
     /// 交給企業伺服器（M§36.3、design-windows §12.11）：解碼成 16 kHz 單聲道、寫成 16-bit WAV 上傳；說話者也在伺服器辨識（聲紋是同一個模型）。
     /// 回傳 null 表示被取消
@@ -509,7 +548,7 @@ public sealed class JobRunner
                 ShouldContinue = () => IsStillRunning(job),
                 SwitchToLocal = () => IsLocal(job),
                 AutoLocalAfter = ServerAutoLocalAfter,
-                CollectOnly = !UsesEnterprise,
+                CollectOnly = Decide(job, payload).CollectOnly,
                 OnServer = note => { state.Server = note; Changed?.Invoke(); },
                 OnRemoteId = remoteId => { if (job.Id is long id) db.SetJobPayload(id, Encode(payload with { RemoteId = remoteId })); },
             };
@@ -613,6 +652,7 @@ public sealed class JobRunner
                 GlossaryTerms(), unnamed,
                 idx => names.TryGetValue(idx, out var n) ? n : language.DefaultSpeaker(idx),
                 segments.Select(s => (s.Start, s.Speaker, s.Text)).ToList());
+            using var use = LLMUse.Begin(job.MeetingId, "names");   // 送到雲端時帶這是哪一場的哪一種工作（M§109.7）
             var json = await llm.GenerateJson(provider, settings.Model, SpeakerNaming.System(language), SpeakerNaming.Prompt(context),
                 SpeakerNaming.Format, cancel);
             var suggestions = SpeakerNaming.Validate(ParseSuggestions(json, provider), context);
@@ -667,6 +707,7 @@ public sealed class JobRunner
             for (var start = 0; start < segments.Count; start += TranscriptCorrection.ChunkSize)
             {
                 var end = Math.Min(start + TranscriptCorrection.ChunkSize, segments.Count);
+                using var use = LLMUse.Begin(job.MeetingId, "correct");
                 var json = await llm.GenerateJson(provider, settings.Model, TranscriptCorrection.System(language),
                     TranscriptCorrection.Prompt(context, start, end), TranscriptCorrection.Format, cancel);
                 result.AddRange(TranscriptCorrection.Validate(ParseCorrections(json, provider), context, start, end));
@@ -717,13 +758,12 @@ public sealed class JobRunner
         state.Provider = provider;
         state.Stage = L.T("產生精簡版");
         var language = meeting.MeetingLanguage;
-        var names = db.Speakers(job.MeetingId).ToDictionary(s => s.Idx, s => s.Name);
-        var context = new TranscriptCleanup.Context(language, segments.Select(s =>
-            (s.Text, s.Speaker is int i ? names.TryGetValue(i, out var n) ? n : language.DefaultSpeaker(i) : null)).ToList());
+        var context = new TranscriptCleanup.Context(language, segments.Select(s => s.Text).ToList(), settings.SimplifiedChinese(language));
         var changed = new Dictionary<int, string>();
         for (var start = 0; start < segments.Count; start += TranscriptCleanup.ChunkSize)
         {
             var end = Math.Min(start + TranscriptCleanup.ChunkSize, segments.Count);
+            using var use = LLMUse.Begin(job.MeetingId, "cleanup");
             var json = await llm.GenerateJson(provider, settings.Model, TranscriptCleanup.System(language),
                 TranscriptCleanup.Prompt(context, start, end), TranscriptCleanup.Format, cancel);
             foreach (var line in TranscriptCleanup.Validate(ParseCleanLines(json, provider), context, start, end)) changed[line.Segment] = line.Text;
@@ -813,6 +853,7 @@ public sealed class JobRunner
         }
         else if (review && meeting.DecodedNotes is { } shown) prompt = NotesPrompt.MoreReview(context, shown, asked);
         else prompt = NotesPrompt.Summarize(context);
+        using var use = LLMUse.Begin(job.MeetingId, draft ? "draft" : review ? "review" : peopleOnly ? "people" : answers is null ? "summarize" : "revise");
         var notes = await llm.Generate(provider, settings.Model, NotesPrompt.System(meeting.MeetingLanguage, context.Documents is { Count: > 0 }), prompt, cancel);
         if (!IsStillRunning(job)) return false;
         // 中文會議用簡體時，整理完才轉（提示詞照舊，M§47.2、D154）
@@ -841,6 +882,8 @@ public sealed class JobRunner
             db.SaveNotes(job.MeetingId, notes, provider.Code(), L.T("草稿"), NotesSource.Draft, template?.Id);
             return true;
         }
+        if (answers is not null && meeting.DecodedNotes is { } startNotes && db.Meeting(job.MeetingId)?.DecodedNotes is { } savedNotes)
+            notes = notes.WithoutReviewItemsResolvedBetween(startNotes, savedNotes);
         var hadDraft = db.Meeting(job.MeetingId)?.NotesDraft ?? 0;
         var replacedEdited = db.SaveNotes(job.MeetingId, notes, provider.Code(), answers is null ? L.T("重新整理") : L.T("校稿"),
             answers is null ? NotesSource.Generated : NotesSource.Revised, template?.Id);

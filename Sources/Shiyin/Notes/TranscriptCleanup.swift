@@ -6,10 +6,17 @@ enum TranscriptCleanup {
     /// 每次送出的句数（同校正，design §17.4）
     static let chunkSize = 120
 
+    /// 只送每一句的文字，不送说话者的名字（GitHub #42）：一句一句去赘字用不到是谁说的，模型看不到名字就不会把名字写回来
     struct Context {
         var language: MeetingLanguage
-        var segments: [(text: String, speaker: String?)]
+        var segments: [String]
+        /// 这场存的是简体（R71 的「中文的字」选简体）：比较时不分繁简
+        var simplified = false
     }
+
+    /// 精简只能删字、补标点：结果里不是从原文来的字最多几个（design §70）。0：一个字都不能加，多一个「不」意思就反了；
+    /// 模型顺手改了错字的那一句也照原文（宁可少精简一句，不显示改过意思的句子）
+    static let maxAdded = 0
 
     struct Line: Codable, Hashable {
         /// 句子在整份逐字稿里的位置（从 0 开始）
@@ -69,15 +76,10 @@ enum TranscriptCleanup {
 
     static func prompt(_ c: Context, range: Range<Int>) -> String {
         let l = c.language
-        let colon = l.prompt(zh: "：", en: ": ", ja: "：")
         var lines = [l.prompt(zh: "逐字稿（每行开头的数字是句子编号，segment 字段填这个数字）：",
                               en: "Transcript (the number at the start of each line is the line number; put it in the \"segment\" field):",
                               ja: "文字起こし（各行の先頭の数字は行番号。segment 欄にこの数字を入れる）：")]  // l10n-skip
-        for i in range {
-            let segment = c.segments[i]
-            let speaker = segment.speaker.map { $0 + colon } ?? ""
-            lines.append("[\(i)] \(speaker)\(segment.text)")
-        }
+        for i in range { lines.append("[\(i)] \(c.segments[i])") }
         return lines.joined(separator: "\n")
     }
 
@@ -107,15 +109,94 @@ enum TranscriptCleanup {
         return result
     }
 
-    /// 丢掉不能用的句子：编号不在这一批、同一句重复（留第一个）、跟原文一样、比原文长太多（模型在补字或改写，照原文）
+    /// 丢掉不能用的句子：编号不在这一批、同一句重复（留第一个）、跟原文一样、比原文长太多、加了原文没有的字（模型在补字、改写、翻译，
+    /// 那一句照原文）。模型的输出管不住，不合格就不用，不去猜它做了什么再修；只有我们自己放在行首的编号被照抄时先拿掉。
+    /// 简体的会议（context.simplified）比较时不分繁简（R71）：存的是简体、提示词是繁体，模型常照繁体写回来，只差字形不算改字
+    /// （存的时候照设置转）。繁体的会议照字比：「周」改成「周」也是改字
     static func validate(_ raw: [Line], context: Context, range: Range<Int>) -> [Line] {
         var seen = Set<Int>()
         return raw.compactMap { item in
-            let text = item.text.trimmingCharacters(in: .whitespacesAndNewlines)
             guard range.contains(item.segment), seen.insert(item.segment).inserted else { return nil }
-            let original = context.segments[item.segment].text
-            guard text != original, text.count <= original.count + max(10, original.count / 5) else { return nil }
+            let original = context.segments[item.segment]
+            let text = stripEcho(item.text.trimmingCharacters(in: .whitespacesAndNewlines), speaker: nil, original: original)
+            let (a, b) = context.simplified ? (ChineseScript.toSimplified(text), ChineseScript.toSimplified(original)) : (text, original)
+            guard a != b, text.count <= original.count + max(10, original.count / 5),
+                  addedCount(a, original: b) <= maxAdded else { return nil }
             return Line(segment: item.segment, text: text)
         }
+    }
+
+    /// 结果里有几个字不是从原文来的：只看字母、数字（标点、空白、符号不算，英文不分大小写），照顺序对（最长共同子序列）。
+    /// 去赘字、删掉改口的前半、补标点都是 0；补了原文没有的词、换了说法、翻成别的语言就会有
+    static func addedCount(_ cleaned: String, original: String) -> Int {
+        let a = letters(cleaned), b = letters(original)
+        guard !a.isEmpty, !b.isEmpty else { return a.count }
+        var previous = [Int](repeating: 0, count: b.count + 1), current = previous
+        for x in a {
+            for (j, y) in b.enumerated() { current[j + 1] = x == y ? previous[j] + 1 : max(previous[j + 1], current[j]) }
+            swap(&previous, &current)
+        }
+        return a.count - previous[b.count]
+    }
+
+    /// 字母、数字、附加符号的 Unicode 纯量；先做 NFKC（全角半角、组合字符的写法不同不算改字），A～Z 换成小写
+    private static func letters(_ text: String) -> [UInt32] {
+        text.precomposedStringWithCompatibilityMapping.unicodeScalars.compactMap { scalar in
+            switch scalar.properties.generalCategory {
+            case .uppercaseLetter, .lowercaseLetter, .titlecaseLetter, .modifierLetter, .otherLetter,
+                 .nonspacingMark, .spacingMark, .enclosingMark, .decimalNumber, .letterNumber, .otherNumber:
+                return (65...90).contains(scalar.value) ? scalar.value + 32 : scalar.value
+            default: return nil
+            }
+        }
+    }
+
+    /// 开头的「[数字]」、「说话者＋冒号」拿掉；原文本来就这样开头的不动。冒号全角半角都算，后面的空白一起拿掉。
+    /// 两个用途：行首的编号是我们自己加的，模型照抄时拿掉（validate）；5.5.3 以前连说话者的名字一起送，模型有时把名字写回来
+    /// （GitHub #42），那时存下来的精简版读出来时拿掉（stripEchoes）
+    static func stripEcho(_ text: String, speaker: String?, original: String) -> String {
+        let blank: (Character) -> Bool = { $0 == " " || $0 == "\u{3000}" || $0 == "\t" }
+        // 开头是「[数字]」的话回传后面的；不是就 nil
+        func afterNumber(_ s: Substring) -> Substring? {
+            guard s.hasPrefix("["), let close = s.firstIndex(of: "]") else { return nil }
+            let digits = s[s.index(after: s.startIndex)..<close]
+            guard !digits.isEmpty, digits.allSatisfy({ ("0"..."9").contains($0) }) else { return nil }
+            return s[s.index(after: close)...].drop(while: blank)
+        }
+        // 开头是「说话者＋冒号」的话回传后面的
+        func afterSpeaker(_ s: Substring) -> Substring? {
+            guard let speaker, !speaker.isEmpty, s.hasPrefix(speaker) else { return nil }
+            let after = s.dropFirst(speaker.count).drop(while: blank)
+            guard let colon = after.first, colon == "：" || colon == ":" else { return nil }  // l10n-skip
+            return after.dropFirst().drop(while: blank)
+        }
+        var rest = Substring(text)
+        if let after = afterNumber(rest), afterNumber(Substring(original)) == nil { rest = after }
+        if let after = afterSpeaker(rest), afterSpeaker(Substring(original)) == nil { rest = after }
+        return String(rest)
+    }
+
+    /// 已经存下来的精简版（修正前产生的）读出来时也拿掉照抄的行首。names：说话者编号 → 名字（没取名的用默认的「说话者 N」）；
+    /// 旧记录可能包含繁体的默认标签。用户自定义的姓名只尝试原名和简体写法。
+    static func stripEchoes(_ lines: [Int64: String], segments: [Segment], names: [Int: String], language: MeetingLanguage) -> [Int64: String] {
+        guard !lines.isEmpty else { return lines }
+        var result = lines
+        // 每个说话者的两种写法只算一次（一场会议只有几个人，段落可能有几千句）
+        var spellings: [Int: (String, String)] = [:]
+        for segment in segments {
+            guard let id = segment.id, let text = lines[id], !text.isEmpty, let idx = segment.speaker else { continue }
+            let (name, alternate) = spellings[idx] ?? {
+                let name = names[idx] ?? language.defaultSpeaker(idx)
+                let alternate = names[idx] == nil && language.profile.transcription.simplified == true
+                    ? ChineseScript.toTaiwan(name) : ChineseScript.toSimplified(name)
+                let pair = (name, alternate)
+                spellings[idx] = pair
+                return pair
+            }()
+            var cleaned = stripEcho(text, speaker: name, original: segment.text)
+            if cleaned == text { cleaned = stripEcho(text, speaker: alternate, original: segment.text) }
+            if cleaned != text { result[id] = cleaned }
+        }
+        return result
     }
 }

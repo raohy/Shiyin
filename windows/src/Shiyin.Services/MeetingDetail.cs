@@ -116,6 +116,8 @@ public sealed class MeetingDetail
     public Dictionary<long, string> CleanLines { get; set; } = [];
     /// <summary>最後一次產生精簡版失敗的原因（可能是空字串）；沒失敗是 null</summary>
     public string? CleanFailure { get; set; }
+    /// <summary>錄音只在雲端（這台移走了、或等著下載，R152、M§127）</summary>
+    public bool AudioInCloud { get; set; }
 
     /// <summary>名字（不分大小寫、去掉頭尾空白）是這場哪一位說話者：待辦的負責人放頭像用（M§58.2）</summary>
     public int? SpeakerIdx(string name)
@@ -180,6 +182,10 @@ public sealed class MeetingDetail
     /// <summary>送去依回答修正、整理工具還沒改好的題號（R41.3、M§31.2；GitHub #32）：題目要等改完才從紀錄移除，
     /// 這段期間待確認不列、不標記、不算題數；工作失敗或取消就再出現</summary>
     public HashSet<int> RevisingReviewItems { get; private set; } = [];
+    /// <summary>排隊中、進行中的依回答修正送了哪些題目（可能好幾批，GitHub #41）</summary>
+    public HashSet<string> RevisingQuestions { get; set; } = [];
+    /// <summary>正在依回答修正（排隊中或進行中）：這時送出的回答排在後面接著改，不擋（M§31.2、GitHub #41）</summary>
+    public bool IsRevising => RevisingQuestions.Count > 0;
 
     /// <summary>這一條紀錄對到幾題待確認</summary>
     public int ReviewCountOf(NoteItemRef r) => ReviewLinks.TryGetValue(r, out var list) ? list.Count : 0;
@@ -191,12 +197,8 @@ public sealed class MeetingDetail
     public void LinkReviewItems()
     {
         RevisingReviewItems = [];
-        if (LatestJob is { Kind: JobKind.Revise, Status: JobStatus.Queued or JobStatus.Running } job && Notes is { } notes
-            && JobRunner.Decode<RevisePayload>(job.Payload) is { } payload)
-        {
-            var asked = payload.Answers.Select(a => a.Question).ToHashSet();
-            RevisingReviewItems = Enumerable.Range(0, notes.ReviewItems.Count).Where(i => asked.Contains(notes.ReviewItems[i].Question)).ToHashSet();
-        }
+        if (RevisingQuestions.Count > 0 && Notes is { } notes)
+            RevisingReviewItems = Enumerable.Range(0, notes.ReviewItems.Count).Where(i => RevisingQuestions.Contains(notes.ReviewItems[i].Question)).ToHashSet();
         var hidden = RevisingReviewItems;
         ReviewLinks = Notes is null ? [] : Model.ReviewLinks.Compute(Notes)
             .Select(p => (p.Key, Shown: p.Value.Where(i => !hidden.Contains(i)).ToList()))
@@ -229,11 +231,25 @@ public sealed class MeetingDetail
         if (db.Enrollment() is { } me) detail.SelfIdx = speakers.FirstOrDefault(s => s.PersonId == me.PersonId)?.Idx;
         detail.LoadDocuments(db.Documents(id));
         detail.SpeakerCandidates = db.VoiceprintCandidates(id);
-        detail.CleanLines = db.CleanLines(id);
+        // 修正前產生的精簡版可能帶著模型照抄的行首（說話者的名字，GitHub #42）：讀出來時拿掉。中文會議存的時候可能轉過簡體，兩種寫法都試
+        var language = meeting.MeetingLanguage;
+        var names = speakers.ToDictionary(s => s.Idx, s => s.Name);
+        // 每個說話者的兩種寫法只算一次（一場會議只有幾個人，段落可能有幾千句）
+        var spellings = new Dictionary<int, IReadOnlyList<string>>();
+        IReadOnlyList<string> SpellingsOf(int idx)
+        {
+            if (spellings.TryGetValue(idx, out var known)) return known;
+            var name = names.TryGetValue(idx, out var n) ? n : language.DefaultSpeaker(idx);
+            return spellings[idx] = [name, Shiyin.Text.ChineseScript.ToSimplified(name)];
+        }
+        detail.CleanLines = TranscriptCleanup.StripEchoes(db.CleanLines(id), detail.Segments.Where(s => s.Id is not null && s.Speaker is not null)
+            .Select(s => (s.Id!.Value, s.Text, SpellingsOf(s.Speaker!.Value))));
         detail.CleanFailure = db.LastJob(id, JobKind.Clean) is { Status: JobStatus.Failed } failed ? failed.Error ?? "" : null;
+        detail.AudioInCloud = meeting.AudioFile.Length == 0 && db.AudioInCloud(id);
         if (JobRunner.TranscribedUntil(db.LastTranscribePayload(id)) is double until && meeting.DurationSeconds is int duration && duration - until >= 60)
             detail.UntranscribedMinutes = (int)Math.Round((duration - until) / 60, MidpointRounding.AwayFromZero);
         detail.BuildIndexes();
+        detail.RevisingQuestions = db.RevisingPayloads(id).SelectMany(p => JobRunner.Decode<RevisePayload>(p)?.Answers.Select(a => a.Question) ?? []).ToHashSet();
         detail.LinkReviewItems();
         return detail;
     }

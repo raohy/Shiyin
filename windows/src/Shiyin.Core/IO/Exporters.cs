@@ -11,8 +11,14 @@ public sealed record ExportBundle(
     /// <summary>參考文件（M§39.5）：只有 .shiyin 封包用到</summary>
     public IReadOnlyList<MeetingDocument> Documents { get; init; } = [];
 
+    /// <summary>會議中的畫面（Mac 錄的，M§83.1）：只有 .shiyin 封包用到，跟著時間點留著</summary>
+    public IReadOnlyList<MeetingDocument> Screens { get; init; } = [];
+
     /// <summary>資料夾的名字（R118：會議只記 id，封包照舊寫名字，M§92.4）；不在資料夾是空字串。只有 .shiyin 封包用到</summary>
     public string FolderName { get; init; } = "";
+
+    /// <summary>資料夾的完整路徑（子資料夾，R153.8、M§128.4：封包的 folderPath）；不在資料夾是空的</summary>
+    public IReadOnlyList<string> FolderPath { get; init; } = [];
 
     public string? SpeakerName(int? idx) => idx is int i ? (Speakers.TryGetValue(i, out var n) ? n : Text.Speaker(i)) : null;
 

@@ -196,7 +196,9 @@ enum QwenEngine {
                            glossary: [String], control: WhisperEngine.Control, retry: Bool = true, guard useGuard: Bool = true) throws -> [TranscribedSegment] {
         let threads = Int32(max(2, min(8, ProcessInfo.processInfo.activeProcessorCount - 2)))
         guard let engine = qwen_load(modelPath, encoderPath, contextTokens, threads, true) else { throw WhisperError.loadFailed }
-        defer { qwen_free(engine) }
+        // 算进结束 app 时要等的 context（design §20.12）：还在 GPU 上算的时候 exit 会 abort
+        WhisperContexts.opened()
+        defer { qwen_free(engine); WhisperContexts.closed() }
         let context = self.context(glossary: glossary, language: language)
         let languageName = languageName(language)
         let total = Double(max(samples.count, 1))

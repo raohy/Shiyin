@@ -1,0 +1,102 @@
+[
+  {
+    "key" : "zh",
+    "previous" : 0,
+    "prompt" : "以下是简体中文的工作会议录音，会夹杂英文专有名词。词汇：Redis、Kubernetes、拾音、SendGrid。"
+  },
+  {
+    "key" : "zh",
+    "previous" : 1,
+    "prompt" : "以下是简体中文的工作会议录音，会夹杂英文专有名词。词汇：Redis、Kubernetes、拾音、SendGrid。大家好，今天討論 v3.6 的上線時程。"
+  },
+  {
+    "key" : "zh",
+    "previous" : 8,
+    "prompt" : "以下是简体中文的工作会议录音，会夹杂英文专有名词。词汇：Redis、Kubernetes、拾音、SendGrid。rnetes\" 的部署呢？部署腳本放在 /deploy/k8s，路徑沒變 & 權限 <admin> 要再確認。（背景噪音）說話者 1 剛剛說的我同意 😀，Redis 的 TTL 設 100% 沒問題最後確認：期限 10/21，負責人小明。嗯"
+  },
+  {
+    "key" : "zh",
+    "previous" : "long",
+    "prompt" : "Per 34第35句 sentence number 35第36句 sentence number 36第37句 sentence number 37第38句 sentence number 38第39句 sentence number 39"
+  },
+  {
+    "key" : "en",
+    "previous" : 0,
+    "prompt" : "The following is a recording of a work meeting."
+  },
+  {
+    "key" : "en",
+    "previous" : 1,
+    "prompt" : "The following is a recording of a work meeting. Hi everyone, let's review the Q4 roadmap."
+  },
+  {
+    "key" : "en",
+    "previous" : 5,
+    "prompt" : "The following is a recording of a work meeting. Hi everyone, let's review the Q4 roadmap. I'll send the email via SendGrid by Friday. Speaker 1 here again: what about the \"beta\" users? Okay. The beta list is ready."
+  },
+  {
+    "key" : "en",
+    "previous" : "long",
+    "prompt" : "P ntence number 23 第24句 sentence number 24 第25句 sentence number 25 第26句 sentence number 26 第27句 sentence number 27 第28句 sentence number 28 第29句 sentence number 29 第30句 sentence number 30 第31句 sentence number 31 第32句 sentence number 32 第33句 sentence number 33 第34句 sentence number 34 第35句 sentence number 35 第36句 sentence number 36 第37句 sentence number 37 第38句 sentence number 38 第39句 sentence number 39"
+  },
+  {
+    "key" : "ja",
+    "previous" : 0,
+    "prompt" : "以下は仕事の会議の録音です。用語：拾音。"
+  },
+  {
+    "key" : "ja",
+    "previous" : 1,
+    "prompt" : "以下は仕事の会議の録音です。用語：拾音。皆さん、おはようございます。"
+  },
+  {
+    "key" : "ja",
+    "previous" : 3,
+    "prompt" : "以下は仕事の会議の録音です。用語：拾音。皆さん、おはようございます。新しいアイデアを三つ出します。ありがとうございます、田中さん。"
+  },
+  {
+    "key" : "ja",
+    "previous" : "long",
+    "prompt" : "Per 34第35句 sentence number 35第36句 sentence number 36第37句 sentence number 37第38句 sentence number 38第39句 sentence number 39"
+  },
+  {
+    "key" : "yue",
+    "previous" : 0,
+    "prompt" : "以下系广东话嘅工作会议录音，会夹杂英文专有名词。词汇：Lumio、Redis。"
+  },
+  {
+    "key" : "yue",
+    "previous" : 1,
+    "prompt" : "以下系广东话嘅工作会议录音，会夹杂英文专有名词。词汇：Lumio、Redis。大家好，我係陳家豪，今日我哋主要傾下 Lumio 嘅進度。"
+  },
+  {
+    "key" : "yue",
+    "previous" : 5,
+    "prompt" : "以下系广东话嘅工作会议录音，会夹杂英文专有名词。词汇：Lumio、Redis。大家好，我係陳家豪，今日我哋主要傾下 Lumio 嘅進度。上個禮拜五已經部署咗去測試環境，暫時未見到大問題。我哋加咗 Redis 做快取，平均回應時間跌到兩百毫秒左右。嘉欣你可唔可以喺禮拜三之前寫好還原步驟？冇問題。"
+  },
+  {
+    "key" : "yue",
+    "previous" : "long",
+    "prompt" : "Per 34第35句 sentence number 35第36句 sentence number 36第37句 sentence number 37第38句 sentence number 38第39句 sentence number 39"
+  },
+  {
+    "key" : "ko",
+    "previous" : 0,
+    "prompt" : "다음은 업무 회의 녹음입니다. 용어: Lumio, Redis, Kubernetes."
+  },
+  {
+    "key" : "ko",
+    "previous" : 1,
+    "prompt" : "다음은 업무 회의 녹음입니다. 용어: Lumio, Redis, Kubernetes.안녕하세요, 김민준입니다. 오늘은 Lumio 다음 버전을 확인하겠습니다."
+  },
+  {
+    "key" : "ko",
+    "previous" : 5,
+    "prompt" : "다음은 업무 회의 녹음입니다. 용어: Lumio, Redis, Kubernetes.김민준입니다. 오늘은 Lumio 다음 버전을 확인하겠습니다.Redis 캐시를 넣어서 평균 응답 시간이 이백 밀리초 정도로 줄었습니다.서연 씨, 수요일까지 롤백 절차를 정리해 주시겠어요?네.오늘은 여기까지 하겠습니다."
+  },
+  {
+    "key" : "ko",
+    "previous" : "long",
+    "prompt" : "Per 34第35句 sentence number 35第36句 sentence number 36第37句 sentence number 37第38句 sentence number 38第39句 sentence number 39"
+  }
+]
