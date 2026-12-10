@@ -16,7 +16,28 @@ Mac、Windows 的帳號（拾音雲端／公司的伺服器／只用這台電腦
 
 ## 使用說明、官網
 
+- [~] **IW1 官網的 iPhone 版**（W17、website.md §22）：程式做完、本機驗過（§22.8：連網和離線建置、三種語言、桌機和手機、深淺色、iPhone 訪客的首屏切換；頁首改成平台並排和 ☰ 選單、全站 320～1440 寬沒有橫向捲動）。剩下：App Store Connect 的行銷網址、支援網址改成 `/iphone/`、`/guides/iphone/`（下次送審時）；QR code 用手機掃一次；要分來源統計時 `/download/iphone` 加 `pt`、`ct`。
 - [ ] **Windows 的官網截圖**：Mac 的已經照 website.md §16.5 重拍；Windows 版用同一份示範會議（`scripts/dev/site-shots/make-demo-*.py`）在虛擬機重拍（150%、`C:\ShiyinDemo`，website.md §16.4），分享預覽圖（`site/og.html`）跟著重產、`?v=` 加一。驗證：`node site/build.mjs` 建得起來、Windows 頁中英日看過。
+
+## 官網：定位、比較、準確度（W18、W19，website.md §23、§24）
+
+- [ ] **W18a 定位文案**：首頁第一屏第二行、功能順序、Windows 頁開頭、企業版頁開頭、README 第一段，照 §23 的順序寫草稿給使用者看，同意後改 `content.mjs`（中英日）。驗證：本機預覽中英日、桌機和手機截圖。
+- [ ] **W18b 比較文章更新**（中、英）：照 §23 加產品、用 2026-12-08 重新查證的資料，每一格附來源和日期。驗證：連結都打得開、`node site/build.mjs` 通過。
+- [ ] **W19 準確度頁**：先跟使用者定測試資料（來源、授權），跑 `asr-eval.py`，寫中英兩篇。驗證：數字跑兩次一樣、頁面附重現方法。
+
+## Windows 的 Claude Desktop 是 MSIX 套件（2026-12-10 做 R158 時發現）
+
+- [ ] **CD1 「加到 Claude Desktop」寫到 MSIX 版讀得到的設定檔**（design-windows §11.12）：MSIX 版的 Claude Desktop 讀的是 `%LOCALAPPDATA%\Packages\Claude_<代號>\LocalCache\Roaming\Claude\claude_desktop_config.json`（AppData 被導向），拾音寫的 `%APPDATA%\Claude\…` 它可能看不到，加了也沒作用。要先確認：找得到 `Packages\Claude_*` 時寫那一份（兩份都寫？），找不到時照舊。驗證：裝 MSIX 版 Claude Desktop 的 Windows（虛擬機要先能下載安裝），按「加到 Claude Desktop」後重開 Claude Desktop，看得到拾音的工具、讀得到會議；寫入的工具照 §11.80 被擋下並回原因。
+  - 讀的路徑也要看（5.9.0 發版前的 code review）：拾音沒開著（沒有 -wal、-shm）時 `OpenReadOnly` 會改用可寫的連線，在 MSIX 的程序裡新建的 -shm 會被導到套件自己的資料夾，之後拾音開著時 AI 工具用的是另一份 -shm，可能讀不到最新的內容。有套件身分時改成不建檔的開法（例如 `immutable=1`，只在沒有 -wal 時用），在 MSIX 版 Claude Desktop 叫起來的情況驗。
+
+## 穩定期（2026-12-08 使用者選：接下來 1～2 版只修 bug、補回歸測試）
+
+- [ ] **RG1 Windows 回歸測試腳本**：同 design §130 的步驟，在虛擬機用 `ctl.sh`、`uia.sh` 走一遍，查資料庫和 state。驗證：連跑兩次全過、跑完虛擬機的測試資料清乾淨。
+- [ ] **RG2 Mac 回歸測試補涵蓋**：錄音中（`record-sim`、標記重點、停止後轉錄）、編輯會議資訊（真的表單）、「+N」選單、段落拷貝（右鍵）、匯出 PDF／Word、會議連結。驗證：`scripts/dev/smoke.sh` 全過、不碰使用者的資料和設定。
+
+## 從網址匯入的整理（5.8.0 發版前的 code review，不影響使用）
+
+- [ ] **MI6 下載的狀態不要借用轉錄的**（design §131.5）：下載用的是 `MeetingStatus.transcribing／queued／cancelled`，側欄、會議頁、選單列、Windows 的 DetailView、MeetingDetail 各自再看 `latestJob?.kind == .download` 改字和按鈕，新的畫面很容易漏。改成自己的 `.downloading`（或狀態帶工作種類），兩邊一起；`LinkImport.resolveMedia` 的進度節流跟 `JobRunner.progressReporter` 重複，一起抽成共用的。驗證：smoke.sh、從網址匯入的下載中、排隊、取消、失敗四種狀態在側欄、會議頁、選單列的字和按鈕跟改之前一樣（截圖比對），Windows 測試全過。
 
 ## 架構整理（2026-12-01 對整個專案的審查）
 
@@ -58,8 +79,8 @@ Mac、Windows 的帳號（拾音雲端／公司的伺服器／只用這台電腦
 
 ## 從使用統計看到的三項改進（R148～R150，design §125、design-windows §11.74）
 
-- [~] **ST2 更新的統計：發布後看數字**（§125.2）：正式的 D1 已經加了五欄、worker 已部署（2026-12-03，version 87658c45）；要等有 R149 的版本發布
-  - 驗證：發布後隔天 `SELECT platform, SUM(update_prompted), SUM(update_later), SUM(update_started), SUM(update_failed), SUM(update_check_failed) FROM usage_daily WHERE date >= <發布日> GROUP BY platform` 有值
+- [~] **ST3 更新失敗的原因**（R149.4、§125.2、design-windows §11.74）：程式做完（Mac、Windows、worker）；正式的 D1 加了五欄、worker 已部署（2026-12-09，version f1c9a8c8，部署後照常收到資料）；5.8.0（2026-12-09）發布了，等資料
+  - 驗證：發布後隔天 `SELECT platform, SUM(update_failed), SUM(update_failed_busy), SUM(update_failed_permission), SUM(update_failed_download), SUM(update_failed_signature), SUM(update_failed_other) FROM usage_daily WHERE date >= <發布日> AND app_version >= '<新版>' GROUP BY platform`：原因有值、加起來等於 `update_failed`
 
 ## 等使用者決定
 

@@ -218,6 +218,12 @@ extension AppModel {
         if job.kind.usesSummarizer, let problem = AppSettings.summarizerProblem { errorMessage = problem.message; return }
         // 要用到录音的工作、录音只在云端（R152）：先下载
         if [.transcribe, .compress, .rediarize].contains(job.kind), let problem = cloudAudioProblem([id]) { noticeMessage = problem; return }
+        // 撤回了从网址导入的同意（R156.3）：先在「从网址导入」重新同意、预览，按「导入」才重新下载这一场
+        if job.kind == .download, !AppSettings.mediaImportConsented,
+           let payload = try? JSONDecoder().decode(MediaImport.Payload.self, from: Data((job.payload ?? "{}").utf8)) {
+            linkImport = LinkImport(text: payload.url, retrying: detail?.meeting)
+            return
+        }
         perform { try db.enqueue(id, kind: job.kind, payload: job.payload) }
         runner.wake()
     }

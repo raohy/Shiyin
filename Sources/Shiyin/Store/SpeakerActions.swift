@@ -123,15 +123,10 @@ extension AppModel {
         let fallback = language.defaultSpeaker(idx)  // l10n-skip
         let name = trimmed.isEmpty ? fallback : trimmed
         let old = detail?.speakers[idx]
+        // 记住这个人的声音（design §21.4；改回默认名称就忘掉这场会议的这一份）、记录里的旧名字换成新名字（design §21.6）
+        let learn = learnVoice ?? (detail?.speakerVoice[idx]?.learn ?? true)
         perform(.detail([.speakers, .meeting])) {
-            try db.renameSpeaker(id, idx: idx, name: name)
-            // 记住这个人的声音（design §21.4）；改回默认名称就忘掉这场会议的这一份
-            if AppSettings.voiceprints {
-                try db.learnVoiceprint(id, idx: idx, name: name, source: source, learn: learnVoice ?? (detail?.speakerVoice[idx]?.learn ?? true))
-            }
-            try db.clearSpeakerSuggestion(id, idx: idx)
-            // 会议记录里的旧名字换成新名字（design §21.6）
-            if let old { try db.replaceSpeakerNameInNotes(id, from: old, to: name) }
+            try db.renameSpeakerEverywhere(id, idx: idx, name: name, old: old, source: source, learn: learn)
         }
     }
 

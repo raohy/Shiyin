@@ -28,36 +28,63 @@ struct ReadingColumn<Content: View>: View {
 
 struct NotesSection<Content: View, Accessory: View>: View {
     let title: String
+    /// 「拷贝这一段」的文字（R155）：给了的话滑过段落时标题旁出现拷贝图标，标题右键也有
+    var copyText: String?
     /// 标题右边的按钮（「待办」的「加到提醒事项」，design §52.2）
     var accessory: Accessory
     var content: Content
+    @State private var hovering = false
 
-    init(title: String, @ViewBuilder content: () -> Content) where Accessory == EmptyView {
+    init(title: String, copyText: String? = nil, @ViewBuilder content: () -> Content) where Accessory == EmptyView {
         self.title = title
+        self.copyText = copyText
         self.accessory = EmptyView()
         self.content = content()
     }
 
-    init(title: String, @ViewBuilder accessory: () -> Accessory, @ViewBuilder content: () -> Content) {
+    init(title: String, copyText: String? = nil, @ViewBuilder accessory: () -> Accessory, @ViewBuilder content: () -> Content) {
         self.title = title
+        self.copyText = copyText
         self.accessory = accessory()
         self.content = content()
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            // 段落标题维持宋体、小一号，内容放进卡片（design §101.1、R127.1）
-            if Accessory.self == EmptyView.self {
-                Text(title).contentTitleFont(16)
+            if let copyText {
+                // 标题的右键（R155）：整行都收得到
+                titleRow
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                    .floatingContextMenu { [.action(String(localized: "拷贝这一段"), icon: "doc.on.doc") { Self.copy(copyText) }] }
             } else {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(title).contentTitleFont(16)
-                    Spacer()
-                    accessory
-                }
+                titleRow
             }
             NotesCard { content }
         }
+        .onHover { hovering = $0 }
+    }
+
+    /// 段落标题维持宋体、小一号，内容放进卡片（design §101.1、R127.1）
+    private var titleRow: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text(title).contentTitleFont(16)
+            if let copyText {
+                // 滑过整个段落才出现，不抢标题（R155）；看不到时也留着位置，标题列的高度不跳
+                QuietIconButton(systemImage: "doc.on.doc", label: String(localized: "拷贝这一段"), size: 13) { Self.copy(copyText) }
+                    .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
+                    .opacity(hovering ? 1 : 0)
+            }
+            if Accessory.self != EmptyView.self {
+                Spacer()
+                accessory
+            }
+        }
+    }
+
+    private static func copy(_ text: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
     }
 }
 
@@ -196,7 +223,10 @@ struct InlineReviewCard: View {
                     ReviewQuestionRow(index: index, number: detail.reviewNumber(index), item: items[index], language: detail.meeting.meetingLanguage, draft: draft)
                 }
                 HStack(spacing: 12) {
-                    Text("只送这一条的题目；有回答的交给整理工具依答案修正，略过的直接移除。")
+                    // 回答「是」不送整理工具（R41.4、GitHub #52）
+                    Text(shown.contains { items[$0].yesNo }
+                         ? "只送这一条的题目；打字的回答、「不是」加答案交给整理工具修正，回答「是」和略过的直接移除。"
+                         : "只送这一条的题目；有回答的交给整理工具依答案修正，略过的直接移除。")
                         .contentFont(.caption)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)

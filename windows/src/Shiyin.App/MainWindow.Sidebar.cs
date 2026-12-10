@@ -101,9 +101,10 @@ public sealed partial class MainWindow
                             var rule = State.RuleFor(folder);
                             // 共用資料夾（R151.2、M§126.2）：名稱旁邊灰色的小 People，滑過去看誰建立的、幾位成員
                             var sharing = State.FolderSharing(folder);
-                            // 會議拖到這裡＝移進去；從檔案總管拖來的錄音＝匯入到這個資料夾（R103.3）；別的資料夾拖到中間＝放進去（R153.4）
+                            // 會議拖到這裡＝移進去；從檔案總管拖來的錄音＝匯入到這個資料夾（R103.3），共用資料夾不收（同看著共用資料夾時匯入，R151.2）；
+                            // 別的資料夾拖到中間＝放進去（R153.4）
                             var drop = new RowDrop(key, ids => host.Controller.MoveToFolder(ids, folder), L.F("移到「%@」", path),
-                                files => ImportInto(files, folder), L.F("匯入到「%@」", path)) { Folder = folder };
+                                sharing != 0 ? null : files => ImportInto(files, folder), sharing != 0 ? null : L.F("匯入到「%@」", path)) { Folder = folder };
                             var row = FolderRow(name, info.Count, new Scope(false, folder), key, rows is not null, rule is null ? null : RuleBadge, drop,
                                 menu => FillFolderMenu(menu, folder), () => FolderRename(folder), () => FolderDelete(folder), sharing != 0, level);
                             var tip = string.Join("\n", new[] { sharing != 0 ? host.Controller.SharedFolderHelp(folder) : null, rule is null ? null : RuleTip(rule) }.OfType<string>());
@@ -488,7 +489,7 @@ public sealed partial class MainWindow
     }
 
     /// <summary>
-    /// 展開的一場：標題一行；點了打開（人物模式換回會議、下面的列表不換）。選到時青瓷綠粗體（不用清單的選取：上面的選取是目前的範圍，
+    /// 展開的一場：標題、下面一行日期；點了打開（人物模式換回會議、下面的列表不換）。選到時青瓷綠粗體（不用清單的選取：上面的選取是目前的範圍，
     /// 同一場也在下面的列表）；對比主題時粗體加一圈反白顏色的框。右鍵、「⋯」同會議列表（只這一場）
     /// </summary>
     SidebarItem PeekRow(MeetingRow row, string key, int level = 0)
@@ -496,11 +497,11 @@ public sealed partial class MainWindow
         var id = row.Id;
         var title = Ui.Text(row.Meeting.DisplayTitle, 13, wrap: false);
         title.Language = Ui.ContentLanguage(row.Meeting.MeetingLanguage);
-        // 錄音中、排隊、轉錄、整理、失敗時標題下面多一行狀態，錄音中前面加紅點（R101.7，同 Mac；UpdatePeekStatuses 每秒更新）。
-        // 平常只有標題，那一行收起來
+        // 標題下面一行日期，同下面的會議列表（R101.7、GitHub #51，同 Mac）。錄音中、排隊、轉錄、整理、失敗時日期後面接狀態，
+        // 錄音中前面加紅點（UpdatePeekStatuses 每秒更新）；完成、待確認不寫狀態
         var status = Ui.Text("", 12, wrap: false);
         status.Visibility = Visibility.Collapsed;
-        var text = Ui.Column(1, title, status);
+        var text = Ui.Column(1, title, Ui.Row(8, Ui.Text(ShortDate(row.Meeting.MeetingDate), 12, color: Ui.Secondary, wrap: false), status));
         text.VerticalAlignment = VerticalAlignment.Center;
         var dot = new Ellipse
         {
@@ -694,7 +695,7 @@ public sealed partial class MainWindow
     /// <summary>看著共用資料夾（只看這個資料夾）時列表最上面一行：「還有 N 場是同事放的・在網頁上看」；值變了才重建</summary>
     void UpdateSharedOthersBar(bool listShown)
     {
-        var record = listShown && State.FolderFilter is long folder ? State.FolderList.FirstOrDefault(f => f.Id == folder) : null;
+        var record = listShown && State.FolderFilter is long folder ? State.FolderTree.Get(folder) : null;
         var web = record is { Shared: not 0, SharedOthers: > 0 } ? host.Controller.SharedFolderWebUrl(record.Id) : null;
         var key = record is { Shared: not 0, SharedOthers: > 0 } ? $"{record.Id}\u001E{record.SharedOthers}\u001E{web}" : null;
         if (key == sharedOthersShown) return;
@@ -829,7 +830,7 @@ public sealed partial class MainWindow
         var sharing = State.FolderSharing(folder);
         if (sharing == 0) return "";
         var info = host.Controller.SharedFolderInfo(folder);
-        return $"{sharing}\u001D{State.FolderList.FirstOrDefault(f => f.Id == folder)?.SharedOthers}\u001D{info?.Members.Count}\u001D{info?.Owner.Display}";
+        return $"{sharing}\u001D{State.FolderTree.Get(folder)?.SharedOthers}\u001D{info?.Members.Count}\u001D{info?.Owner.Display}";
     }
 
     /// <summary>
@@ -838,7 +839,7 @@ public sealed partial class MainWindow
     /// </summary>
     SidebarItem? SharedOthersItem(long folder, string key)
     {
-        if (State.FolderList.FirstOrDefault(f => f.Id == folder) is not { Shared: not 0, SharedOthers: > 0 } record) return null;
+        if (State.FolderTree.Get(folder) is not { Shared: not 0, SharedOthers: > 0 } record) return null;
         var web = host.Controller.SharedFolderWebUrl(folder);
         var text = Ui.Text(L.F("還有 %lld 場是同事放的", record.SharedOthers), 13, color: Ui.Secondary, wrap: false);
         var line = Ui.Row(4, text);

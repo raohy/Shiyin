@@ -48,9 +48,17 @@ enum DebugControl {
         case "coach": coachCommand(Array(args.dropFirst()))
         case "select": model.showTrash = false; model.selection = id
         // notesview list|mindmap|people：记录标签页切换成条列、心智图或人物（design §42.5；写进共用设置，测完 defaults delete com.weiwei.shiyin notesView）
-        case "importlink":   // importlink [文字]：打开「从链接导入」，有文字就先填好（design §99.6）
+        case "importlink":   // importlink [文字]：打开「从网址导入」，有文字就先填好（design §99.6）
             model.showLinkImport(args.dropFirst().joined(separator: " "))
-        case "importlinkpassword":   // importlinkpassword <密码>：在「从链接导入」输入密码、按确定（R137.1）
+        // dragurl <网址> <输出.json>、dragfile <路径> <输出.json>：假的拖放交给主窗口收拖放的 view（剪贴板同浏览器拖链接、Finder 拖文件），
+        // 走 SwiftUI 的 dropDestination（design §131.8）；输出每一步的结果
+        case "dragurl", "dragfile":
+            guard args.count > 2, let window = NSApp.windows.first(where: { $0.identifier?.rawValue.hasPrefix("main") == true }) else { break }
+            let item = name == "dragurl" ? DebugDrag.urlItem(args[1], title: "影片") : DebugDrag.fileItem(args[1])   // l10n-skip
+            write(DebugDrag.drop([item], into: window), to: args[2])
+        case "dropurl":   // dropurl <网址>…：同拖进主窗口（design §131.8）；网址是 http、https 时打开「从网址导入」
+            model.handleDrop(args.dropFirst().compactMap { $0.hasPrefix("/") ? URL(fileURLWithPath: $0) : URL(string: $0) })
+        case "importlinkpassword":   // importlinkpassword <密码>：在「从网址导入」输入密码、按确定（R137.1）
             model.linkImport?.password = args.dropFirst().joined(separator: " ")
             model.linkImport?.submitPassword()
         case "importlinkstate":   // importlinkstate <输出.json>：弹窗的状态
@@ -69,8 +77,54 @@ enum DebugControl {
                 out["title"] = summary.title
                 out["from"] = summary.from.display
                 out["viewOnly"] = summary.viewOnly
+            // 从网址导入（design §131.7）
+            case .needsConsent(let link): out["status"] = "needsConsent"; out["direct"] = link.isDirect
+            case .installingTool(let received, let total): out["status"] = "installingTool"; out["received"] = received; out["total"] = total
+            case .loadingMedia(let host): out["status"] = "loadingMedia"; out["host"] = host
+            case .media(let link, let info):
+                out["status"] = "media"
+                out["direct"] = link.isDirect
+                out["media"] = ["title": info.title, "site": info.site, "uploader": info.uploader ?? "", "duration": info.duration ?? -1,
+                                "uploadDate": info.uploadDate ?? ""]
             }
+            out["consentChecked"] = state.consentChecked
+            out["consented"] = AppSettings.mediaImportConsented
+            out["templateId"] = state.templateId
+            out["language"] = state.language.rawValue
             write(out, to: args[1])
+        case "importlinkgo":   // importlinkgo：等于勾「我了解并同意」再按「同意并继续」，或在预览按「导入」（design §131.7）
+            guard let state = model.linkImport else { break }
+            if case .needsConsent = state.status {
+                state.consentChecked = true
+                state.acceptConsent()
+            } else if let media = state.media {
+                model.linkImport = nil
+                if let id = state.retrying {
+                    model.retryDownload(id, link: media.link, templateId: state.templateId, language: state.language)
+                } else {
+                    model.importMedia(media.link, info: media.info, templateId: state.templateId, language: state.language)
+                }
+            }
+        case "mediaconsent":   // mediaconsent on|off：同意、撤回从网址导入的使用说明（R156.3；off 同设置的「撤回同意」，排着的、下载中的也取消）
+            if args.count > 1 && args[1] == "on" { AppSettings.setMediaImportConsent(true) } else { model.withdrawMediaImportConsent() }
+        case "importlinkcheck":   // importlinkcheck：只勾「我了解并同意」（验网址栏按 Return 就是「同意并继续」）
+            model.linkImport?.consentChecked = true
+        case "mediatool":   // mediatool install|delete|check <输出.json>：yt-dlp 装、删、看版本（design §131.3）
+            let action = args.count > 1 ? args[1] : "check"
+            let output = args.count > 2 ? args[2] : nil
+            Task {
+                var out: [String: Any] = [:]
+                switch action {
+                case "install":
+                    do { try await MediaTool.ensureReady(force: true); out["ok"] = true } catch { out["error"] = error.localizedDescription }
+                case "delete": MediaTool.remove()
+                default: break
+                }
+                out["installed"] = MediaTool.isInstalled
+                out["version"] = await MediaTool.installedVersion() ?? ""
+                out["size"] = MediaTool.installedSize
+                if let output { write(out, to: output) }
+            }
         case "account":   // account <输出.json>：账号的种类、名称、云端的方案和用量（design §109.6）
             let server = EnterpriseServer.shared
             var out: [String: Any] = ["kind": "\(server.kind)", "displayName": server.displayName, "email": server.account?.email ?? "",
@@ -2022,7 +2076,9 @@ enum DebugControl {
             "models": ["breeze": "\(model.models.state)", "japanese": "\(model.models.state(.japanese))",
                        "qwen": "\(model.models.combinedState(.qwen))",
                        "languageDetection": "\(model.models.state(.languageDetection))", "diarizer": "\(model.models.diarizerState)",
-                       "nemotron": "\(model.models.nemotronState)", "diarizationModel": AppSettings.diarizationModel.rawValue],
+                       "nemotron": "\(model.models.nemotronState)", "diarizationModel": AppSettings.diarizationModel.rawValue,
+                       "source": AppSettings.modelSource.rawValue, "connectivityFailed": model.models.connectivityFailed,
+                       "diarizerFilesComplete": DiarizerFiles.isComplete()],
             "exportMeeting": model.exportMeetingId as Any,
             "search": ["query": model.searchQuery, "searched": model.searchedQuery, "rebuilding": model.rebuildingSearch, "results": model.searchResults.map { ["meeting": $0.meetingId, "kind": $0.kind.rawValue, "ref": $0.ref, "snippet": $0.snippet] }],
             "trash": model.trash.map { $0.id },
@@ -2038,6 +2094,7 @@ enum DebugControl {
             "hotkey": ["registered": GlobalHotKey.shared.isRegistered, "status": Int(GlobalHotKey.shared.status),
                        "bookmarkRegistered": GlobalHotKey.shared.isBookmarkRegistered],
             "notifications": model.notifier.recent,
+            "notificationSounds": model.notifier.sounds,
             "filteredIds": model.filteredMeetings.map(\.id),
             "highlightSegment": model.highlightSegment ?? -1,
             "errorMessage": model.errorMessage ?? "",
@@ -2280,6 +2337,7 @@ enum DebugControl {
             "phase": "\(cloud.phase)",
             "status": "\(EnterpriseServer.shared.status)",
             "notifications": model.notifier.recent,
+            "notificationSounds": model.notifier.sounds,
             "noticeMessage": model.noticeMessage ?? "",
             "errorMessage": model.errorMessage ?? "",
         ]

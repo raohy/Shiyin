@@ -11,6 +11,7 @@ using Shiyin.Notes;
 using Shiyin.Platform;
 using Shiyin.Services;
 using Shiyin.Services.Capture;
+using Shiyin.Services.Mcp;
 using Shiyin.Transcribe;
 using Shiyin.Whisper;
 
@@ -234,7 +235,9 @@ public sealed class SettingsWindow : Window
         "recording" => Ui.Column(16, Section(L.T("錄音來源"), RecordingSource()), Section(L.T("提醒與快捷鍵"), Alerts())),
         "transcription" => Ui.Column(16, Section(L.T("轉錄"), Transcription()), Section(L.T("語言"), Languages())),
         // 模型清單原本在「錄音與轉錄 → 轉錄」、儲存空間原本在「進階」
-        "models" => Ui.Column(16, Section(L.T("模型"), ModelRows()), Section(L.T("儲存空間"), StorageRows())),
+        "models" => MediaToolSection() is { } tool
+            ? Ui.Column(16, Section(L.T("模型"), ModelRows()), tool, Section(L.T("儲存空間"), StorageRows()))
+            : Ui.Column(16, Section(L.T("模型"), ModelRows()), Section(L.T("儲存空間"), StorageRows())),
         "speakers" => Ui.Card(Speakers()),
         "glossary" => Ui.Card(Glossary()),
         "general" => General(),
@@ -1010,6 +1013,9 @@ public sealed class SettingsWindow : Window
             id => S.Set(AppSettings.InputDeviceKey, id.Length == 0 ? null : id), L.T("麥克風"));
         mic.IsEnabled = S.RecordSource != "system";
         source.Children.Add(mic);
+        // 一開始先暫停麥克風（R116.8、M§90.3）：預設的來源不是「麥克風＋電腦聲音」也可以開（錄音按鈕旁可以換這一場的來源）
+        source.Children.Add(Ui.Toggle(L.T("錄「麥克風＋電腦聲音」時，一開始先暫停麥克風"), S.MicPausedAtStart, on => S.Set(AppSettings.MicPausedAtStartKey, on)));
+        source.Children.Add(Note(L.T("大部分時間是別人說話時用：開始錄音後只錄電腦聲音，要說話時按麥克風圖示或 Ctrl+Alt+Shift+M 繼續錄麥克風。")));
         source.Children.Add(Note(L.T("錄線上會議時選「麥克風＋電腦聲音」：你的聲音和對方的聲音會分別錄在左右聲道。")));
         source.Children.Add(Note(L.T("錄音按鈕旁的箭頭、錄音畫面的麥克風名稱也可以換麥克風。藍牙耳機連著時，Windows 可能自動改用耳機的麥克風，人不在旁邊就錄不到現場的聲音。")));
         source.Children.Add(Ui.Button(L.T("麥克風權限設定"), Shell.OpenMicrophonePrivacy));
@@ -1184,7 +1190,25 @@ public sealed class SettingsWindow : Window
                     _ => L.T("還沒檢查：下一次正式轉錄時檢查。"),
                 }));
         }
+        // 下載來源（R157、M§132.4）：連不到 Hugging Face、而且是簡體介面或地區是中國大陸時，上面加一列提示（同模型列的兩行：標題、小字）和「改用 hf-mirror.com」
+        var source = S.ModelDownloadSource;
+        if (ModelSource.SuggestsMirror(source, host.Models.ConnectivityFailed, L.Simplified, System.Globalization.RegionInfo.CurrentRegion.TwoLetterISORegionName))
+            models.Children.Add(Ui.Bar(null,
+                Ui.Column(4, Ui.Text(L.T("連不到 Hugging Face"), 14), Ui.Caption(L.T("在中國大陸的話，可以改從 hf-mirror.com 下載。"))),
+                Ui.Button(L.T("改用 hf-mirror.com"), () => ChooseModelSource(ModelSource.Mirror)), 12));
+        models.Children.Add(Ui.Combo(new[] { (ModelSource.HuggingFace, L.T("Hugging Face（官方）")), (ModelSource.Mirror, L.T("hf-mirror.com（鏡像）")) },
+            source, ChooseModelSource, L.T("下載來源")));
+        models.Children.Add(Note(L.T("hf-mirror.com 是第三方架設的鏡像，給連不到 Hugging Face 的地區（例如中國大陸）用。不管從哪裡下載，每個檔案都會比對拾音內建的 SHA-256，跟官方的不一樣就不使用。")));
         return models;
+    }
+
+    /// <summary>選了下載來源（R157.3）：存起來，下載中、失敗的模型改從新的來源下載</summary>
+    void ChooseModelSource(string source)
+    {
+        if (source == S.ModelDownloadSource) return;
+        S.Set(AppSettings.ModelDownloadSourceKey, source);
+        host.Models.SourceChanged();
+        Show();
     }
 
     /// <summary>元件已經載入時刪不掉（DLL 在用），重新開啟拾音之後才能刪</summary>
@@ -1286,10 +1310,32 @@ public sealed class SettingsWindow : Window
         column.Children.Add(Section(L.T("其他"),
             Ui.Button(L.T("重新顯示首次使用引導"), () => { S.Set(AppSettings.OnboardingKey, false); App.Current.ShowOnboarding(); }),
             Ui.Button(L.T("重建搜尋索引"), () => { host.Db.RebuildSearchIndex(); App.Current.Notice(L.T("搜尋索引已重建")); })));
+        // 從網址匯入的使用說明（R156.3、M§131.2）：同意的時間、撤回
+        if (MediaImport.Consented(S) && MediaImport.ConsentDate(S) is { } agreed)
+            column.Children.Add(Section(L.T("從網址匯入"), Ui.Bar(Ui.Text(L.F("已同意使用說明（%@）", DateText.String(DateOnly.FromDateTime(agreed.LocalDateTime))), 14), null,
+                Ui.Button(L.T("撤回同意"), () => { host.Controller.WithdrawMediaImportConsent(); Show(); }, tooltip: L.T("排著的、下載中的也會取消")))));
+        else
+            column.Children.Add(Section(L.T("從網址匯入"), Note(L.T("第一次從網址匯入影片、音檔時會先說明，同意後才能用。"))));
         // 匿名使用統計（M§30.5、R40.4）：有統計網址的版本才有。放在最下面、只留一行，開關收在「詳細…」裡
         if (host.Usage.IsOffered)
             column.Children.Add(Ui.Card(Ui.Bar(Ui.Text(L.T("匿名使用統計"), 14), null, Ui.Button(L.T("詳細…"), ShowUsageStats))));
         return column;
+    }
+
+    /// <summary>yt-dlp（從網址匯入用，R156.4、M§131.3）：裝了才列，版本、大小、刪除（下次用到再下載）</summary>
+    FrameworkElement? MediaToolSection()
+    {
+        if (!MediaTool.IsInstalled(host.Paths, S)) return null;
+        var detail = Ui.Text(Shiyin.Services.Capture.Recorder.ByteCount(MediaTool.InstalledSize(host.Paths, S)), 12, color: Ui.Secondary);
+        _ = FillVersion();
+        async Task FillVersion()
+        {
+            if (await MediaTool.InstalledVersion(host.Paths, S) is { } version) detail.Text = version + " · " + detail.Text;
+        }
+        var delete = Ui.Button(L.T("刪除"), () => { MediaTool.Remove(host.Paths, S); Show(); });
+        delete.IsEnabled = host.Runner.Running(JobLane.Download) is null;
+        return Section(L.T("從網址匯入"), Ui.Bar(Ui.Column(2, Ui.Text("yt-dlp", 14), detail), null, delete),  // l10n-skip
+            Note(L.T("從網址匯入影片、音檔時用的開源下載工具，每天檢查一次新版。刪掉的話下次用到再下載。")));
     }
 
     // MARK: 檢查與更新（R10.6、R108）：目前版本、更新；回報問題、關於拾音（原本「進階」的更新、其他）
@@ -1312,7 +1358,7 @@ public sealed class SettingsWindow : Window
         return column;
     }
 
-    // MARK: 讓 AI 工具讀取會議（本地 MCP，R69、M§44.4、design-windows §11.12）
+    // MARK: 讓 AI 工具讀取會議（本地 MCP，R69、M§44.4、design-windows §11.12）、AI 工具可以做的事（R158、M§133.5、design-windows §11.80）
 
     FrameworkElement Mcp()
     {
@@ -1321,8 +1367,9 @@ public sealed class SettingsWindow : Window
         var toggle = Ui.Toggle(L.T("讓 AI 工具讀取會議"), enabled, on => { if (on) S.Set(AppSettings.McpEnabledKey, true); else S.Remove(AppSettings.McpEnabledKey); Show(); });
         toggle.IsEnabled = !blocked;
         var column = Ui.Column(10, toggle, Note(blocked ? L.T("公司的企業伺服器關掉了這個功能。")
-            : L.T("Claude Code、Claude Desktop、Codex 等支援 MCP 的 AI 工具可以搜尋、讀你的會議紀錄和逐字稿（只能讀、不能改），拾音不用開著。讀到的內容會交給那個 AI 工具處理，跟整理會議紀錄一樣會離開這台電腦。")));
+            : L.T("Claude Code、Claude Desktop、Codex 等支援 MCP 的 AI 工具可以搜尋、讀你的會議紀錄和逐字稿，拾音不用開著。讀到的內容會交給那個 AI 工具處理，跟整理會議紀錄一樣會離開這台電腦。")));
         if (!enabled) return column;
+        column.Children.Add(McpAccessChoice());
         var server = McpServerPath();
         var home = Shiyin.Services.Mcp.McpSetup.CustomHome();
         var claude = host.Tools.Find("claude");
@@ -1375,6 +1422,38 @@ public sealed class SettingsWindow : Window
         column.Children.Add(result);
         return column;
     }
+
+    /// <summary>
+    /// AI 工具可以做的事（R158.1、M§133.5、design-windows §11.80）：三個選項，下面一行說明照選的。
+    /// 修改、刪除要使用者自己選；只能讀取時不留值（同 Mac）。shiyin-mcp.exe 每次叫工具都重讀設定，改了馬上生效
+    /// </summary>
+    FrameworkElement McpAccessChoice()
+    {
+        McpAccess[] options = [McpAccess.Read, McpAccess.Edit, McpAccess.Delete];
+        var current = S.McpAccess;
+        var choice = new RadioButtons { Header = L.T("AI 工具可以做的事") };
+        foreach (var label in new[] { L.T("只能讀取"), L.T("可以修改"), L.T("可以修改和刪除") }) choice.Items.Add(label);
+        choice.SelectedIndex = Array.IndexOf(options, current);
+        var note = Note(McpAccessNote(current));
+        choice.SelectionChanged += (_, _) =>
+        {
+            if (choice.SelectedIndex < 0) return;
+            var chosen = options[choice.SelectedIndex];
+            // 載入時、選回原本的不寫設定
+            if (chosen == S.McpAccess) return;
+            if (chosen == McpAccess.Read) S.Remove(AppSettings.McpAccessKey); else S.Set(AppSettings.McpAccessKey, chosen.Code());
+            note.Text = McpAccessNote(chosen);
+        };
+        return Ui.Column(6, choice, note);
+    }
+
+    /// <summary>選的權限能做什麼（同 Mac 的 MCPSettings.accessNote）</summary>
+    static string McpAccessNote(McpAccess access) => access switch
+    {
+        McpAccess.Edit => L.T("AI 工具可以改會議紀錄、標題、日期、參與者、資料夾、說話者的名字，也可以取代逐字稿裡的字。改過的會議紀錄可以從版本紀錄復原。正在錄音、轉錄或整理的會議不能改。"),
+        McpAccess.Delete => L.T("AI 工具可以改會議紀錄、標題、日期、參與者、資料夾、說話者的名字，也可以取代逐字稿裡的字，或把會議移到垃圾桶（30 天內可以還原）。改過的會議紀錄可以從版本紀錄復原。正在錄音、轉錄或整理的會議不能改。"),
+        _ => L.T("AI 工具只能搜尋、讀會議，不能改。"),
+    };
 
     /// <summary>shiyin-mcp.exe：安裝版跟 Shiyin.exe 同一個資料夾；DEBUG 可以用 SHIYIN_MCP_SERVER 指到 dotnet build 的輸出</summary>
     static string McpServerPath()

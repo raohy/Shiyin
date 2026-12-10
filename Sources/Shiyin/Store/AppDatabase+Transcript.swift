@@ -12,8 +12,11 @@ extension AppDatabase {
 
     /// 语言档里每种语言的默认说话者名称（design §41.1）：「说话者 %lld」→「说话者 \d+」，接成一个样式
     private static let defaultSpeakerPattern: Regex<AnyRegexOutput> = {
-        // 每种语言的写法，加上中文用简体时的写法（「说话者 %lld」，design §47.2）
-        let speakers = LanguageProfiles.all.flatMap { [$0.speaker, ChineseScript.toSimplified($0.speaker)] }
+        // 中文和粤语使用简体，同时识别已经存在的繁体默认名称。
+        let speakers = LanguageProfiles.all.flatMap { profile in
+            let names = [profile.speaker, ChineseScript.toSimplified(profile.speaker)]
+            return profile.transcription.simplified == true ? names + [ChineseScript.toTaiwan(profile.speaker)] : names
+        }
         let forms = Array(Set(speakers)).sorted().map { speaker -> String in
             let parts = speaker.components(separatedBy: "%lld")
             return parts.map { NSRegularExpression.escapedPattern(for: $0) }.joined(separator: "\\d+")

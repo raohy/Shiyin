@@ -3,14 +3,15 @@ import XCTest
 @testable import Shiyin
 
 final class UpstreamMigrationTests: XCTestCase {
-    func testForkV25UpgradesNewUpstreamMigrationsWithoutLosingAssistance() throws {
+    func testForkV30UpgradesWithoutLosingAssistanceOrFolders() throws {
         let queue = try DatabaseQueue()
         let migrator = AppDatabase.makeMigrator(sidebarKeys: false)
-        try migrator.migrate(queue, upTo: "v25")
+        try migrator.migrate(queue, upTo: "v30")
         try queue.write { db in
+            try db.execute(sql: "INSERT INTO folders (id, name, created_at) VALUES (3, '项目', '2026-01-01')")
             try db.execute(sql: """
-                INSERT INTO meetings (id, title, meeting_date, source_filename, audio_file, created_at, updated_at)
-                VALUES (1, '例会', '2026-01-01', '', '', '2026-01-01', '2026-01-01')
+                INSERT INTO meetings (id, title, meeting_date, source_filename, audio_file, created_at, updated_at, folder_id)
+                VALUES (1, '例会', '2026-01-01', '', '', '2026-01-01', '2026-01-01', 3)
                 """)
             try db.execute(sql: "INSERT INTO meeting_assistance (meeting_id, state) VALUES (1, '{\"summary\":\"保留\"}')")
             try db.execute(sql: "INSERT INTO jobs (meeting_id, kind, status, payload, created_at) VALUES (1, 'transcribe', 'queued', '', '2026-01-01')")
@@ -25,7 +26,9 @@ final class UpstreamMigrationTests: XCTestCase {
             XCTAssertTrue(try db.tableExists("cloud_links"))
             XCTAssertTrue(try db.columns(in: "meetings").contains { $0.name == "cloud_edited_at" })
             XCTAssertTrue(try db.columns(in: "folders").contains { $0.name == "parent_id" })
-            XCTAssertEqual(try String.fetchOne(db, sql: "SELECT identifier FROM grdb_migrations ORDER BY rowid DESC LIMIT 1"), "v30")
+            XCTAssertEqual(try String.fetchOne(db, sql: "SELECT identifier FROM grdb_migrations ORDER BY rowid DESC LIMIT 1"), "v31")
+            XCTAssertEqual(try String.fetchOne(db, sql: "SELECT source_url FROM meetings WHERE id = 1"), "")
+            XCTAssertEqual(try Int.fetchOne(db, sql: "SELECT folder_id FROM meetings WHERE id = 1"), 3)
             XCTAssertTrue(try db.columns(in: "meetings").contains { $0.name == "shared_id" })
             XCTAssertTrue(try db.columns(in: "speakers").contains { $0.name == "learn_voice" })
             XCTAssertTrue(try Row.fetchAll(db, sql: "PRAGMA foreign_key_check").isEmpty)

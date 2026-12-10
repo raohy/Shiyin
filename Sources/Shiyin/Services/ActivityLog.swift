@@ -9,6 +9,7 @@ final class ActivityLog {
 
     enum Kind: String, Codable {
         case recorded, transcribed, transcribeFailed, draft, summarized, summarizeFailed, serverFallback, shared, announcement
+        case downloadFailed   // 从网址导入的下载失败（R156.7）
     }
 
     struct Item: Codable, Identifiable, Equatable {
@@ -350,6 +351,8 @@ extension ActivityLog.Item {
             return (String(localized: "会议记录整理好了"), count > 0 ? String(localized: "\(name)，有 \(count) 题待确认") : name)
         case .summarizeFailed:
             return (String(localized: "整理失败"), self.detail.map { String(localized: "\(name)：\($0)") } ?? name)
+        case .downloadFailed:
+            return (String(localized: "下载失败"), self.detail.map { String(localized: "\(name)：\($0)") } ?? name)
         case .serverFallback:
             return (EnterpriseServer.named(String(localized: "企业服务器连不上，已改在这台电脑转录"), cloud: String(localized: "拾音云端连不上，已改在这台电脑转录")), name)
         case .shared:
@@ -367,7 +370,7 @@ extension ActivityLog.Item {
         case .recorded: "waveform"
         case .transcribed: "text.quote"
         case .draft, .summarized: "doc.text"
-        case .transcribeFailed, .summarizeFailed: "exclamationmark.triangle"
+        case .transcribeFailed, .summarizeFailed, .downloadFailed: "exclamationmark.triangle"
         case .serverFallback: "icloud.slash"
         case .shared: "person.2"
         case .announcement:

@@ -69,6 +69,8 @@ final class AppDatabase: @unchecked Sendable {
         self.documentsRoot = documentsRoot
         var config = Configuration()
         config.foreignKeysEnabled = true
+        // AI 工具（MCP）可能同时在另一个程序写入：等一下再写，不要马上失败（design §133.3）
+        config.busyMode = .timeout(5)
         storage = try DatabasePool(path: path, configuration: config)
         let migrator = Self.migrator
         let applied = try pool.read { try migrator.appliedIdentifiers($0) }
@@ -117,6 +119,22 @@ final class AppDatabase: @unchecked Sendable {
             config.readonly = false
             storage = try DatabasePool(path: path, configuration: config)
         }
+        try Self.checkVersion(storage)
+    }
+
+    /// 可以写、但不跑 migration、不备份（本地 MCP 的修改工具，design §133.3）：检查同 readOnlyPath；
+    /// app 可能同时开着，写入时等一下再写
+    init(writablePath path: String) throws {
+        documentsRoot = nil
+        var config = Configuration()
+        config.foreignKeysEnabled = true
+        config.busyMode = .timeout(5)
+        storage = try DatabasePool(path: path, configuration: config)
+        try Self.checkVersion(storage)
+    }
+
+    /// 数据库的版本跟这版程序相同：比较新就是 newerDatabase，还有没跑的 migration 就是 needsUpgrade
+    private static func checkVersion(_ pool: DatabasePool) throws {
         let migrator = Self.migrator
         let (superseded, completed) = try pool.read { db in
             (try migrator.hasBeenSuperseded(db), try migrator.hasCompletedMigrations(db))

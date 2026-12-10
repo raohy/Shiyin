@@ -354,7 +354,7 @@ extension AppModel {
         NSApp.activate()
         do {
             let summary = try await EnterpriseShares.summary(link)
-            // 只能看（R137.2）：不导入，改开「从链接导入」，那里的按钮是「在网页上看」
+            // 只能看（R137.2）：不导入，改开「从网址导入」，那里的按钮是「在网页上看」
             if summary.viewOnly { showLinkImport(url.absoluteString); return }
             if ((try? db.meetingsFromShare(link.id)) ?? []).isEmpty {
                 let alert = NSAlert()
@@ -366,7 +366,7 @@ extension AppModel {
             }
             await importFromLink(link, summary: summary)
         } catch EnterpriseServer.Failure.server(let kind, _) where kind == "password_required" || kind == "wrong_password" {
-            // 密码链接（R137.1）：改开「从链接导入」，在那里输入密码
+            // 密码链接（R137.1）：改开「从网址导入」，在那里输入密码
             showLinkImport(url.absoluteString)
         } catch EnterpriseServer.Failure.loginExpired {
             errorMessage = String(localized: "要先在「设置 → 账号」登录 \(EnterpriseServer.displayHost(link.server))，才打得开这个分享")
@@ -381,13 +381,13 @@ extension AppModel {
         NSWorkspace.shared.open(EnterpriseShares.ShareLink(server: server, id: item.id, token: nil).webURL)
     }
 
-    /// 打开「从链接导入」（R135）；主窗口关着时先打开
+    /// 打开「从网址导入」（R135）；主窗口关着时先打开
     func showLinkImport(_ text: String = "") {
         openMainWindow?()
         linkImport = LinkImport(text: text)
     }
 
-    /// 链接的分享确认要导入之后（shiyin://share 问过、「从链接导入」的预览按了「导入」）：之前导入的那份还在时问取代或另存（R125.5）
+    /// 链接的分享确认要导入之后（shiyin://share 问过、「从网址导入」的预览按了「导入」）：之前导入的那份还在时问取代或另存（R125.5）
     func importFromLink(_ link: EnterpriseShares.ShareLink, summary: EnterpriseShares.Summary) async {
         guard !shareIsBusy() else { return }
         let previous = (try? db.meetingsFromShare(link.id)) ?? []

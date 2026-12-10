@@ -642,6 +642,27 @@ public sealed class AppTests : IDisposable
     }
 
     /// <summary>
+    /// 待確認只有確認、略過時的提示（GitHub #52、M§31.3）：「不是」沒填正確答案跟略過一樣移除、不排修正，
+    /// 但提示不說「不用修改」（code review 2026-12-08）
+    /// </summary>
+    [Fact]
+    public void ReviewNoWithoutCorrectionIsHonest()
+    {
+        var settings = AppSettings.InMemory(new Dictionary<string, string> { ["llmProvider"] = "none" });
+        var controller = Controller(settings, out _);
+        var notices = new List<string>();
+        controller.Notice += notices.Add;
+        var id = db.InsertMeeting(new Meeting { SourceFilename = "a" }, null).Id!.Value;
+        db.SaveTranscript(id, [new Segment { MeetingId = id, Seq = 0, Start = 0, End = 2, Text = "一", Speaker = 1 }], 2, 1);
+        db.SaveNotes(id, new MeetingNotes { Title = "週會", Summary = [new("決定省錢")], ReviewItems = [new("00:01", "省一成？"), new("00:01", "負責人是小王？")] },
+            "anthropic", "整理", NotesSource.Generated);
+        Assert.True(controller.SubmitReview(id, new Dictionary<int, string> { [0] = "是", [1] = "不是" }, new HashSet<int>()));
+        Assert.Equal(["已處理 2 題；回答「不是」的 1 題沒有填正確答案，會議紀錄沒有修改"], notices);
+        Assert.Empty(db.Meeting(id)!.DecodedNotes!.ReviewItems);
+        Assert.Null(db.LatestJob(id));
+    }
+
+    /// <summary>
     /// 修正中的題目（R41.3、M§31.2；GitHub #32）：送去依回答修正的題目在工作排隊、進行中時不列、不標、不算題數，
     /// 畫面上的題號跳過它；工作失敗後再出現
     /// </summary>
@@ -1013,43 +1034,69 @@ public sealed class AppTests : IDisposable
         Assert.Equal(1, slow.Downloads);
     }
 
-    /// <summary>檢查、下載都失敗的平台（更新的統計用）；取消時丟 OperationCanceledException</summary>
+    /// <summary>檢查、下載都失敗的平台（更新的統計用）；取消時丟 OperationCanceledException，下載丟 DownloadError</summary>
     sealed class BrokenUpdates : IUpdatePlatform
     {
+        public Exception DownloadError = new IOException("disk full");
         public string CurrentVersion => "3.6.0";
         public string Arch => "x64";
         public Task<(string Version, string? Notes)?> Check(CancellationToken cancel) => throw new HttpRequestException("offline");
         public Task<IReadOnlyDictionary<string, string>> Download(string v, Action<int> progress, CancellationToken cancel)
         {
             cancel.ThrowIfCancellationRequested();
-            throw new IOException("disk full");
+            throw DownloadError;
         }
         public Task<(byte[] Manifest, string Signature)> FetchManifest(string v, CancellationToken cancel) => throw new NotSupportedException();
         public void DeleteDownloads(string v) { }
         public void ApplyAndRestart(string v) { }
     }
 
-    /// <summary>更新的匿名統計（R149、M§125.2）：檢查失敗、開始下載、更新失敗各記一次；取消的不算失敗；錄音中被擋下算失敗</summary>
+    /// <summary>
+    /// 更新的匿名統計（R149、M§125.2）：檢查失敗、開始下載、更新失敗各記一次，失敗再記原因（R149.4）；取消的不算失敗；錄音中被擋下算失敗。
+    /// HttpClient 逾時（沒有人取消的 OperationCanceledException）算下載失敗；Velopack 自己的例外算其他，狀態不會停在下載中
+    /// </summary>
     [Fact]
     public async Task UpdaterReportsUsageEvents()
     {
         var events = new List<string>();
         var busy = false;
-        var updater = new Updater(new BrokenUpdates(), UpdateSignature.Generate().Public, AppSettings.InMemory(), () => busy, events.Add);
+        var platform = new BrokenUpdates();
+        var updater = new Updater(platform, UpdateSignature.Generate().Public, AppSettings.InMemory(), () => busy, events.Add);
         await updater.Check(userInitiated: false);
         Assert.Equal(["checkFailed"], events);
         events.Clear();
         Assert.Equal("disk full", await updater.Install("3.6.1"));
-        Assert.Equal(["started", "failed"], events);
+        Assert.Equal(["started", "failed", "failedDownload"], events);
         events.Clear();
         using var cancel = new CancellationTokenSource();
         cancel.Cancel();
         Assert.Equal("已取消更新，舊版沒有改動", await updater.Install("3.6.1", cancel.Token));
         Assert.Equal(["started"], events);
         events.Clear();
+        platform.DownloadError = new TaskCanceledException("timeout");
+        Assert.Equal("timeout", await updater.Install("3.6.1"));
+        Assert.Equal(["started", "failed", "failedDownload"], events);
+        events.Clear();
+        platform.DownloadError = new InvalidOperationException("velopack");
+        Assert.Equal("velopack", await updater.Install("3.6.1"));
+        Assert.Equal(["started", "failed", "failedOther"], events);
+        Assert.IsType<Updater.State.Failed>(updater.Current);
+        events.Clear();
         busy = true;
         Assert.Contains("進行中", await updater.Install("3.6.1"));
-        Assert.Equal(["started", "failed"], events);
+        Assert.Equal(["started", "failed", "failedBusy"], events);
+    }
+
+    /// <summary>更新失敗的原因（R149.4）：鍵同 Mac 的 UsageStats.UpdateFailure（Mac 的 testUpdateFailureReason）</summary>
+    [Fact]
+    public void UpdateFailureKeys()
+    {
+        Assert.Equal("failedBusy", Updater.FailureKey(new UpdateException("x", UpdateFailure.Busy)));
+        Assert.Equal("failedDownload", Updater.FailureKey(new UpdateException("x", UpdateFailure.Download)));
+        Assert.Equal("failedSignature", Updater.FailureKey(new UpdateException("x", UpdateFailure.Signature)));
+        Assert.Equal("failedOther", Updater.FailureKey(new UpdateException("x")));
+        Assert.Equal("failedDownload", Updater.FailureKey(new HttpRequestException("x")));
+        Assert.Equal("failedOther", Updater.FailureKey(new UnauthorizedAccessException()));
     }
 
     // MARK: 提問、回報問題

@@ -50,6 +50,17 @@ final class Updater {
         }
     }
 
+    /// 更新失败记在匿名统计的哪一种（R149.4、§125.2）：连不到、HTTP 错误、下载中断、SHA-256 不符都算下载
+    nonisolated static func failureReason(_ error: Error) -> UsageStats.UpdateFailure {
+        if error is URLError { return .download }
+        switch error as? UpdateError {
+        case .busy: return .busy
+        case .http, .checksum: return .download
+        case .signature: return .signature
+        default: return .other
+        }
+    }
+
     static let urlKey = "updateURL"
     private static let lastCheckedKey = "updateLastChecked"
 
@@ -186,9 +197,9 @@ final class Updater {
             let work = try Paths.makeTempDirectory()
             workDir = work
             let dmg = work.appendingPathComponent("update.dmg")
-            let code = try await UpdateDownloader(destination: dmg) { received, total in
+            let code = try await FileDownloader(destination: dmg) { received, total in
                 Task { @MainActor [weak self] in self?.report(received, total) }
-            }.run(dmgURL)
+            }.run(dmgURL).status
             progress = nil
             guard code == 200 else { throw UpdateError.http(code) }
             let hash = try await Task.detached { try ModelStore.sha256(dmg) }.value
@@ -204,7 +215,7 @@ final class Updater {
             guard FileManager.default.isWritableFile(atPath: target.deletingLastPathComponent().path) else {
                 // 一般用户账号不能改 /Applications：打开 DMG 让用户自己拖
                 NSWorkspace.shared.open(dmg)
-                UsageStats.shared.updateEvent("failed")
+                UsageStats.shared.updateFailed(.permission)
                 state = .failed(String(localized: "没有权限替换「\(target.deletingLastPathComponent().path)」里的拾音，已经打开下载好的 DMG，请把拾音拖进「应用程序」取代旧版"))
                 return
             }
@@ -220,7 +231,7 @@ final class Updater {
             progress = nil
             // 失败时把下载和解出来的文件都删掉，旧版完全不受影响
             if let workDir { try? FileManager.default.removeItem(at: workDir) }
-            UsageStats.shared.updateEvent("failed")
+            UsageStats.shared.updateFailed(Self.failureReason(error))
             state = .failed(error.localizedDescription)
             model.errorMessage = String(localized: "更新失败：\(error.localizedDescription)")
         }
@@ -316,54 +327,5 @@ final class Updater {
         process.standardError = FileHandle.nullDevice
         try process.run()
         return process
-    }
-}
-
-/// 下载更新的 DMG（design §12，4.7.1）：自己的 URLSession 加 delegate 才拿得到进度（同 ModelStore）。回传 HTTP 状态码
-private final class UpdateDownloader: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
-    private let destination: URL
-    private let onProgress: @Sendable (Int64, Int64) -> Void
-    private let lock = NSLock()
-    private var continuation: CheckedContinuation<Int, Error>?
-    private var status = 0
-    private var moveError: Error?
-
-    init(destination: URL, onProgress: @escaping @Sendable (Int64, Int64) -> Void) {
-        self.destination = destination
-        self.onProgress = onProgress
-    }
-
-    func run(_ url: URL) async throws -> Int {
-        let session = URLSession(configuration: .ephemeral, delegate: self, delegateQueue: nil)
-        defer { session.finishTasksAndInvalidate() }
-        return try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation { continuation in
-                lock.withLock { self.continuation = continuation }
-                session.downloadTask(with: url).resume()
-            }
-        } onCancel: {
-            session.invalidateAndCancel()
-        }
-    }
-
-    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64,
-                    totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64) {
-        onProgress(totalBytesWritten, max(0, totalBytesExpectedToWrite))
-    }
-
-    /// 暂存档在这个方法回传后就会被删掉，要在这里搬走
-    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
-        let code = (downloadTask.response as? HTTPURLResponse)?.statusCode ?? 0
-        let error: Error?
-        do { try FileManager.default.moveItem(at: location, to: destination); error = nil } catch let e { error = e }
-        lock.withLock { status = code; moveError = error }
-    }
-
-    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-        let (continuation, status, moveError) = lock.withLock { () -> (CheckedContinuation<Int, Error>?, Int, Error?) in
-            defer { self.continuation = nil }
-            return (self.continuation, self.status, self.moveError)
-        }
-        if let error = error ?? moveError { continuation?.resume(throwing: error) } else { continuation?.resume(returning: status) }
     }
 }

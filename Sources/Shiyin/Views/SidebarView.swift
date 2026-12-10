@@ -55,22 +55,16 @@ struct SidebarView: View {
                     .foregroundStyle(.secondary)
                     .disabled(model.trash.isEmpty)
                 } else {
-                    // 点字＝导入文件；旁边的箭头是自己画的菜单，还有「从链接导入…」（R135、R105.5）
-                    HStack(spacing: 0) {
-                        Button { model.showFileImporter = true } label: {
-                            Label("导入", systemImage: "square.and.arrow.down")
-                        }
-                        .buttonStyle(.borderless)
-                        FloatingMenuDropdown(name: String(localized: "更多导入方式"), entries: {
-                            [.action(String(localized: "导入录音或文件…"), icon: "square.and.arrow.down", shortcut: "⌘O") { model.showFileImporter = true },
-                             .action(String(localized: "从链接导入…"), icon: "link", shortcut: "⇧⌘O") { model.showLinkImport() }]
-                            // iCloud 同步（R147.7）：没打开时打开设置，打开了马上同步一次；没有 iCloud 权限的版本没有这一项（R147.1）
-                            + (ICloudSync.supported ? [.action(String(localized: "iCloud 同步"), icon: "icloud") { model.syncICloudNow() }] : [])
-                        }) { EmptyView() }
+                    // 点了跳自己画的菜单：导入文件、从网址导入（R156.12、D249，原本点字直接选档，网址导入藏在箭头里找不到）
+                    FloatingMenuDropdown(String(localized: "导入"), systemImage: "square.and.arrow.down",
+                                         help: String(localized: "导入录音、视频、逐字稿或 .shiyin 封包（⌘O），或从网址导入视频、音档（⇧⌘O）")) {
+                        [.action(String(localized: "导入录音或文件…"), icon: "square.and.arrow.down", shortcut: "⌘O") { model.showFileImporter = true },
+                         .action(String(localized: "从网址导入…"), icon: "link", shortcut: "⇧⌘O",
+                                 detail: String(localized: "视频、音档、分享链接")) { model.showLinkImport() }]
+                        // iCloud 同步（R147.7）：没打开时打开设置，打开了马上同步一次；没有 iCloud 权限的版本没有这一项（R147.1）
+                        + (ICloudSync.supported ? [.action(String(localized: "iCloud 同步"), icon: "icloud") { model.syncICloudNow() }] : [])
                     }
-                    .fixedSize()
                     .foregroundStyle(.secondary)
-                    .help("导入录音、视频、逐字稿或 .shiyin 封包（⌘O）；箭头里可以粘贴分享的网址（⇧⌘O）")
                 }
             }
             .font(.callout)

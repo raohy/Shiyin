@@ -11,9 +11,13 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     var onIdleAction: ((String) -> Void)?
     /// 定时停止倒数的通知按钮（design §84）：stop、continue
     var onStopTimerAction: ((String) -> Void)?
+    /// 正在录音：其他通知不出声（D243：用喇叭时提示音会被麦克风录进会议）。AppModel 设
+    var isRecording: () -> Bool = { false }
     #if DEBUG
     /// 验证用：最近要发的通知内容（没有通知权限时也记录）
     private(set) var recent: [[String: Any]] = []
+    /// 验证用：最近发的通知有没有声音（D243：录音中只有录音的提示出声），新的在前
+    private(set) var sounds: [String] = []
     #endif
 
     func activate() {
@@ -59,7 +63,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
             content.userInfo = ["bundle": app.bundleID]
         }
         content.sound = .default
-        post(content)
+        post(content, recordingPrompt: true)
     }
 
     /// 收音提醒（R42.1、design §31.5）：内容跟录音画面同一句，点了打开录音中的会议
@@ -74,7 +78,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         #if DEBUG
         recent = Array(([["title": content.title, "body": content.body, "meetingId": meetingId, "hint": kind]] + recent).prefix(10))
         #endif
-        post(content)
+        post(content, recordingPrompt: true)
     }
 
     /// 录音中很久没人说话（R48.1）：按钮「停止录音」「继续录」，点通知本身打开录音中的会议
@@ -88,7 +92,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         #if DEBUG
         recent = Array(([["title": content.title, "body": content.body, "meetingId": meetingId, "idle": "prompt"]] + recent).prefix(10))
         #endif
-        post(content)
+        post(content, recordingPrompt: true)
     }
 
     /// 没人说话太久，自动停止了（R48.2）：点了打开那场会议
@@ -128,7 +132,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         #if DEBUG
         recent = Array(([["title": content.title, "body": content.body, "meetingId": meetingId, "timer": "countdown"]] + recent).prefix(10))
         #endif
-        post(content)
+        post(content, recordingPrompt: true)
     }
 
     /// 倒数完、自动停止了（R110.4、design §84）
@@ -192,12 +196,16 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         // 动态（design §123.1）：同一件事，字在显示时组
         let activity = ActivityLog.shared
         let id = meeting.id ?? 0
+        // 从网址导入的下载（R156.7）：下载完接着转录，转录完才通知；失败才发
+        if job.kind == .download && error == nil { return }
         if let error {
-            content.title = job.kind == .transcribe ? String(localized: "转录失败") : String(localized: "整理失败")
+            content.title = job.kind == .transcribe ? String(localized: "转录失败")
+                : job.kind == .download ? String(localized: "下载失败") : String(localized: "整理失败")
             // 只取第一行（design §40.2）：额度用完的第二行是 CLI 的原文，放不下就不要挤进来
             let firstLine = error.localizedDescription.split(whereSeparator: \.isNewline).first.map(String.init) ?? error.localizedDescription
             content.body = String(localized: "\(title)：\(String(firstLine.prefix(60)))")
-            activity.jobFinished(job.kind == .transcribe ? .transcribeFailed : .summarizeFailed, meetingId: id, title: title, detail: String(firstLine.prefix(60)))
+            activity.jobFinished(job.kind == .transcribe ? .transcribeFailed : job.kind == .download ? .downloadFailed : .summarizeFailed,
+                                 meetingId: id, title: title, detail: String(firstLine.prefix(60)))
         } else if job.kind == .transcribe {
             content.title = String(localized: "转录完成")
             content.body = title
@@ -237,8 +245,12 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         post(content)
     }
 
-    private func post(_ content: UNNotificationContent) {
+    /// recordingPrompt：叫正在录的人注意这场录音的提示（会议结束了、收音、忘了停止、定时停止），录音中照样出声；
+    /// 其他的（别场转录完成、分享、公告…）录音中不出声，横幅照常（D243，code review 2026-12-07）
+    private func post(_ content: UNMutableNotificationContent, recordingPrompt: Bool = false) {
+        if !recordingPrompt && isRecording() { content.sound = nil }
         #if DEBUG
+        sounds = Array(([content.sound == nil ? "silent" : "sound"] + sounds).prefix(10))
         // -debugNoNotifications YES：测试版不跳系统通知、不问权限（不打扰用户；要发的内容看 recent、state 的 notifications）
         if UserDefaults.standard.bool(forKey: "debugNoNotifications") { return }
         #endif

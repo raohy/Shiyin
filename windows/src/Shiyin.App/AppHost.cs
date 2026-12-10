@@ -99,7 +99,8 @@ public sealed class AppHost
         // 資料夾改用 id（R118、M§92.1）：migration v18 之後側欄展開、排序、收合的鍵從名字換成 id（同 Mac 的 replaceFolderKeys）；
         // 同一次升級跑了 v14 時，上一行換出來的 folder:名稱 也在這裡換掉
         if (Db.MigratedFolders.Count > 0) SidebarCollapse.ReplaceFolderKeys(Settings, Db.MigratedFolders);
-        Models = new ModelStore(Paths.Models, Http);
+        // 模型的下載來源（R157）：每個檔案送出要求前讀設定（--set modelDownloadSource=hf-mirror 只在這次有效）
+        Models = new ModelStore(Paths.Models, Http) { Source = () => Settings.ModelDownloadSource };
         // 顯示卡加速：NVIDIA 用官方的 CUDA 版（R27 R4.6）、AMD 用拾音的 Vulkan 版（R4.7）、只有 Intel 時也用 Vulkan 版但先檢查（R4.8），都只有 x64。
         // DEBUG 的 --set debugNvidia=YES、--set debugAmd=YES、--set debugIntel=YES 當作有那張顯示卡（虛擬機測自動下載）
         var nvidia = SystemInfo.HasNvidiaGpu() || (Debug && Settings.Flag("debugNvidia", false));
@@ -163,7 +164,10 @@ public sealed class AppHost
         // 企業伺服器連不上多久自動改本機（R93）：DEBUG 用 --set serverAutoLocalSeconds=20 縮短
         var autoLocal = Debug && double.TryParse(Settings.String("serverAutoLocalSeconds"), NumberStyles.Float, CultureInfo.InvariantCulture, out var autoLocalSeconds) && autoLocalSeconds > 0
             ? TimeSpan.FromSeconds(autoLocalSeconds) : ServerTranscriber.DefaultAutoLocalAfter;
-        Runner = new JobRunner(Db, Settings, Paths, Models, Llm, Decoder, engines, Compressor, power) { Usage = Usage, Enterprise = Enterprise, ServerAutoLocalAfter = autoLocal };
+        Runner = new JobRunner(Db, Settings, Paths, Models, Llm, Decoder, engines, Compressor, power)
+        {
+            Usage = Usage, Enterprise = Enterprise, ServerAutoLocalAfter = autoLocal, Http = Http,
+        };
         Recorder = new Recorder(Settings, Paths, power, new Recorder.Hooks(MakeSources, MakeLive, DetectLanguage, Shell.AvailableBytes, MicrophoneList, DefaultMicrophone, PlayingApps));
         // 忘了停止錄音（M§35.2）：DEBUG 用 --set idleRemindSeconds=60 --set idleStopSeconds=180 縮短
         if (Debug)
@@ -263,14 +267,8 @@ public sealed class AppHost
     static string? BuiltUsageUrl => typeof(AppHost).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
         .FirstOrDefault(a => a.Key == "ShiyinUsageURL")?.Value;
 
-    /// <summary>介面語言（design-windows §11.4、§11.15、D57）：設定的 zh、zh-Hans、en，沒設定時跟著 Windows 的顯示語言：
-    /// 中國大陸、新加坡的中文（zh-CN、zh-SG、zh-Hans*）是簡體，其他中文是繁體，中文以外都用英文</summary>
-    public static string InterfaceLanguage(string? setting) => setting switch
-    {
-        "zh" or "zh-Hans" or "en" => setting,
-        _ => CultureInfo.CurrentUICulture.TwoLetterISOLanguageName != "zh" ? "en"
-            : CultureInfo.CurrentUICulture.Name is "zh-CN" or "zh-SG" || CultureInfo.CurrentUICulture.Name.StartsWith("zh-Hans", StringComparison.Ordinal) ? "zh-Hans" : "zh",
-    };
+    /// <summary>介面語言（design-windows §11.4、§11.15、D57）：設定的 zh、zh-Hans、en，沒設定時跟著 Windows 的顯示語言（InterfaceLanguages，shiyin-mcp.exe 共用）</summary>
+    public static string InterfaceLanguage(string? setting) => InterfaceLanguages.Resolve(setting);
 
     /// <summary>Velopack 的安裝、更新 hook 用（這時還沒有 AppHost）：照設定的介面語言，捷徑、檔案類型的名稱才會對</summary>
     public static void UseSavedInterfaceLanguage()
@@ -279,38 +277,8 @@ public sealed class AppHost
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException) { }
     }
 
-    static void UseInterfaceLanguage(string? setting)
-    {
-        var language = InterfaceLanguage(setting);
-        if (language == "zh") { L.Use(null); return; }
-        if (language == "zh-Hans")
-        {
-            // 簡體（M§48.3）：兩份翻譯表的 zh-Hans，同一個鍵以 Windows 的為準；查不到的鍵 L.T 執行時轉
-            var hans = new Dictionary<string, string>();
-            foreach (var name in new[] { "Localizable.xcstrings", "Windows.xcstrings" })
-            {
-                using var stream = typeof(AppHost).Assembly.GetManifestResourceStream(name);
-                if (stream is null) continue;
-                using var reader = new StreamReader(stream);
-                foreach (var (k, v) in L.ReadXcstringsHans(reader.ReadToEnd())) hans[k] = v;
-            }
-            L.UseSimplified(hans);
-            return;
-        }
-        var table = new Dictionary<string, string>();
-        var plurals = new Dictionary<string, (string, string)>();
-        // 先讀 Mac 的，再讀 Windows 才有的（同一個鍵以 Windows 的為準）
-        foreach (var name in new[] { "Localizable.xcstrings", "Windows.xcstrings" })
-        {
-            using var stream = typeof(AppHost).Assembly.GetManifestResourceStream(name);
-            if (stream is null) continue;
-            using var reader = new StreamReader(stream);
-            var (t, p) = L.ReadXcstrings(reader.ReadToEnd());
-            foreach (var (k, v) in t) table[k] = v;
-            foreach (var (k, v) in p) plurals[k] = v;
-        }
-        L.Use(table, plurals);
-    }
+    /// <summary>翻譯表嵌在 Shiyin.App（Localizable.xcstrings、Windows.xcstrings）</summary>
+    static void UseInterfaceLanguage(string? setting) => InterfaceLanguages.Use(setting, typeof(AppHost).Assembly);
 
     /// <summary>切回 UI 執行緒（服務的事件都在背景執行緒）</summary>
     /// <summary>
@@ -326,6 +294,8 @@ public sealed class AppHost
     });
 
     volatile bool shuttingDown;
+    /// <summary>AI 工具改了資料庫的具名事件（留著，app 結束時才放掉）</summary>
+    EventWaitHandle? mcpChanged;
 
     /// <summary>照公司伺服器的規定清掉舊的錄音、會議（拾音雲端、沒登入時不做）</summary>
     public CompanyPolicy.RetentionResult? ApplyDeviceRetention(DateTimeOffset? now = null) =>
@@ -344,6 +314,8 @@ public sealed class AppHost
         Gpu.ProbeFirstLoad(() => WhisperEngine.GpuDevice);
         Controller.Start();
         Cloud.Start();
+        // AI 工具（本地 MCP）改了資料庫（M§133.4、design-windows §11.80）：shiyin-mcp.exe 寫完叫醒這個事件，回 UI 執行緒重新載入
+        mcpChanged = Shiyin.Services.Mcp.McpChangeNotice.Observe(Paths.Home, () => Post(Controller.ExternalChange));
         Detector.Prompted += p => Post(() => ShowMeetingPrompt?.Invoke(p));
         Detector.Start();
         HotKeys.RecordPressed += () => Post(() => Controller.ToggleRecording(null));
@@ -362,6 +334,9 @@ public sealed class AppHost
         {
             HotKeyError = HotKeys.SetBookmarkEnabled(Settings.BookmarkHotKey);
             HotKeys.SetMicEnabled(Settings.MicHotKey);
+            // 一開始先暫停麥克風（R116.8）：提示一次，怕忘了打開
+            if (Recorder.MicPaused)
+                Notifier.Notice(Settings.MicHotKey ? L.T("麥克風先暫停了：要說話時按麥克風圖示或 Ctrl+Alt+Shift+M 繼續錄") : L.T("麥克風先暫停了：要說話時按麥克風圖示繼續錄"));
         });
         Recorder.Finished += _ => Post(() =>
         {
@@ -549,6 +524,7 @@ public sealed class AppHost
     {
         Detector.Stop();
         HotKeys.Dispose();
+        mcpChanged?.Dispose();
         Player.Dispose();
         Db.Dispose();
     }

@@ -27,10 +27,12 @@ final class UsageStats: @unchecked Sendable {
         var summarizeDraftErrors = 0
         /// 「其他」是哪一种（R86、§61.1）：FailureCause 的键 → 次数
         var summarizeOther: [String: Int] = [:]
-        /// 通过企业服务器分享会议（R125.10、§99.4）：分享、从「与我分享」导入、停止分享、从链接导入的次数
+        /// 通过企业服务器分享会议（R125.10、§99.4）：分享、从「与我分享」导入、停止分享、从网址导入的次数
         var shares = ["shared": 0, "imported": 0, "stopped": 0, "linkImported": 0]
-        /// app 内更新（R149、§125.2）：跳出询问、按「稍后」、开始下载、更新失败、检查更新失败的次数
-        var updates = ["prompted": 0, "later": 0, "started": 0, "failed": 0, "checkFailed": 0]
+        /// app 内更新（R149、§125.2）：跳出询问、按「稍后」、开始下载、更新失败、检查更新失败的次数；
+        /// 更新失败再分原因（R149.4），加起来等于 failed
+        var updates = ["prompted": 0, "later": 0, "started": 0, "failed": 0, "checkFailed": 0,
+                       "failedBusy": 0, "failedPermission": 0, "failedDownload": 0, "failedSignature": 0, "failedOther": 0]
 
         static let summarizeErrorKinds = ["notInstalled", "notLoggedIn", "missingKey", "notConfigured", "keyRejected",
                                           "limited", "timeout", "unreachable", "badOutput", "other"]
@@ -71,6 +73,12 @@ final class UsageStats: @unchecked Sendable {
     }
 
     enum Failure: String { case recording, transcribe, diarize, summarize }
+
+    /// 更新失败的原因（R149.4、§125.2）：录音转录整理中被挡下、没有权限替换、下载、签名不符、其他
+    enum UpdateFailure: String {
+        case busy = "failedBusy", permission = "failedPermission", download = "failedDownload"
+        case signature = "failedSignature", other = "failedOther"
+    }
 
     private let lock = NSLock()
     private var cached: Store?
@@ -145,9 +153,17 @@ final class UsageStats: @unchecked Sendable {
         add { $0.shares[key, default: 0] += 1 }
     }
 
-    /// app 内更新的一件事（R149）：prompted、later、started、failed、checkFailed
+    /// app 内更新的一件事（R149）：prompted、later、started、checkFailed；失败用 updateFailed
     func updateEvent(_ key: String) {
         add { $0.updates[key, default: 0] += 1 }
+    }
+
+    /// app 内更新失败（R149.1、R149.4）：failed 和原因那一格各加一；不记错误消息
+    func updateFailed(_ reason: UpdateFailure) {
+        add {
+            $0.updates["failed", default: 0] += 1
+            $0.updates[reason.rawValue, default: 0] += 1
+        }
     }
 
     /// 重新识别说话者完成

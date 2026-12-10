@@ -36,6 +36,10 @@ public sealed class AppSettings
     public const string BookmarkHotKeyKey = "bookmarkHotKey";
     /// <summary>錄音中 Ctrl+Alt+Shift+M 暫停或繼續錄麥克風（R116.6）：同 Mac 的 micHotKey</summary>
     public const string MicHotKeyKey = "micHotKey";
+    public const string MicPausedAtStartKey = "micPausedAtStart";   // 錄「麥克風＋電腦聲音」時一開始先暫停麥克風（R116.8）
+    public const string MediaImportConsentKey = "mediaImportConsent";   // 從網址匯入的使用說明同意的版本（R156.3、M§131.2）
+    public const string MediaImportConsentAtKey = "mediaImportConsentAt";
+    public const string MediaToolCheckedAtKey = "mediaToolCheckedAt";   // 上次檢查 yt-dlp 新版的時間（M§131.3）
     /// <summary>很久沒人說話時提醒，30 分鐘後自動停止（M§35、R48.5）</summary>
     public const string IdleStopKey = "idleStop";
     /// <summary>NVIDIA 顯示卡加速已經自動下載過（R27 R4.6）：只自動一次，使用者刪掉後不再下載</summary>
@@ -56,6 +60,8 @@ public sealed class AppSettings
     public const string NotesViewKey = "notesView";
     /// <summary>讓 AI 工具讀取會議（本地 MCP，M§44.1），預設關</summary>
     public const string McpEnabledKey = "mcpEnabled";
+    /// <summary>AI 工具可以做的事：read / edit / delete（沒有值 = read，M§133.1、R158）</summary>
+    public const string McpAccessKey = "mcpAccess";
     /// <summary>分享畫面時藏起拾音的視窗（R77、design-windows §11.19），預設關</summary>
     public const string HideFromScreenSharingKey = "hideFromScreenSharing";
     /// <summary>在螢幕上方顯示錄音島，預設開（M§57.2、R81.8、design-windows §11.21）</summary>
@@ -80,6 +86,8 @@ public sealed class AppSettings
     public const string InterfaceLanguageKey = "interfaceLanguage";
     /// <summary>設定視窗上次停在哪一頁（R108.5、M§82）：SettingsPages 的代號，鍵同 Mac</summary>
     public const string SettingsPageKey = "settingsPage";
+    /// <summary>模型的下載來源（R157、M§132.1）：huggingface（沒有值、不認得的值都算）／hf-mirror，鍵同 Mac</summary>
+    public const string ModelDownloadSourceKey = "modelDownloadSource";
 
     readonly string? path;
     readonly object gate = new();
@@ -328,6 +336,7 @@ public sealed class AppSettings
     public bool SummarizerReady => SummarizerProblem is null;
     public bool AutoSummarize => Flag(AutoSummarizeKey, true);
     public bool McpEnabled => Flag(McpEnabledKey, false);
+    public Mcp.McpAccess McpAccess => Mcp.McpPermissions.Parse(String(McpAccessKey));
     public bool HideFromScreenSharing => Flag(HideFromScreenSharingKey, false);
     public bool CompressAudio => Flag(CompressAudioKey, true);
     /// <summary>本機只留最近幾天的錄音（R152）：7、30、90；0 是關（預設）</summary>
@@ -367,6 +376,7 @@ public sealed class AppSettings
     public MeetingGrouping MeetingGrouping => MeetingGroupings.Parse(String(MeetingGroupingKey)) ?? MeetingGrouping.None;
     public bool BookmarkHotKey => Flag(BookmarkHotKeyKey, true);
     public bool MicHotKey => Flag(MicHotKeyKey, true);
+    public bool MicPausedAtStart => Flag(MicPausedAtStartKey, false);
     public bool IdleStop => Flag(IdleStopKey, true);
     /// <summary>正式轉錄用快速辨識（Mac 的「macOS 內建」，D45）：設定值同 Mac 是 system</summary>
     public bool UseFastTranscriber => String(TranscriptionEngineKey) == "system";
@@ -374,6 +384,8 @@ public sealed class AppSettings
     public string TranscriptionEngine => String(TranscriptionEngineKey) ?? "breeze";
     public bool UseQwen => TranscriptionEngine == "qwen";
     public string CompatibleBaseUrl => String(CompatibleBaseUrlKey) ?? "";
+    /// <summary>模型從哪裡下載（R157）：ModelSource.HuggingFace（預設）或 ModelSource.Mirror</summary>
+    public string ModelDownloadSource => ModelSource.Parse(String(ModelDownloadSourceKey));
 
     /// <summary>中文會議用簡體（R71、M§47.2）：設定是簡體、會議語言是中文時。轉錄、整理、匯出各自在做的時候看</summary>
     public bool SimplifiedChinese(MeetingLanguage language) => language == MeetingLanguage.Zh && ChineseScript == "simplified";

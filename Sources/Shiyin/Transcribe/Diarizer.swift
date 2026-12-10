@@ -81,6 +81,8 @@ enum Diarizer {
     static func prepare() async throws -> OfflineDiarizerManager {
         if let manager { return manager }
         try FileManager.default.createDirectory(at: modelsDirectory, withIntermediateDirectories: true)
+        // 下载来源选了镜像：拾音自己下载、比对内置的 SHA-256（design §132.3），FluidAudio 就不会连网
+        try await DiarizerFiles.ensure()
         let manager = OfflineDiarizerManager(config: config())
         try await manager.prepareModels(directory: modelsDirectory)
         // 短句再确认的声纹模型（R34）一起准备好；下载不了不挡说话者识别
@@ -138,6 +140,7 @@ enum Diarizer {
             clustering?.minSpeakers = minSpeakers
         }
         let manager: OfflineDiarizerManager
+        if config != nil || clustering != nil { try await DiarizerFiles.ensure() }
         if let config {
             manager = OfflineDiarizerManager(config: config)
             try await manager.prepareModels(directory: modelsDirectory)

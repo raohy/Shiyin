@@ -61,7 +61,7 @@ public static partial class Dialogs
 
     /// <summary>
     /// 再匯入分享的會議、之前匯入的那份還在（M§99.4）：「取代之前匯入的那份」（true）、「另存一份」（false）、取消／Esc／✕（null）。
-    /// detail 放在固定的說明前面（從連結匯入時寫來自哪一台）
+    /// detail 放在固定的說明前面（從網址匯入時寫來自哪一台）
     /// </summary>
     public static async Task<bool?> ChooseReimport(MainWindow window, string title, string? detail)
     {
@@ -455,7 +455,10 @@ public static partial class Dialogs
         var title = Sheet.TextField(meeting.DisplayTitle, L.T("標題"));
         var date = Sheet.Date(new CalendarDatePicker());
         if (DateText.Date(meeting.MeetingDate) is { } d) date.Date = new DateTimeOffset(d.ToDateTime(TimeOnly.MinValue));
-        var participants = Sheet.TextField(meeting.Participants, L.T("用逗號分隔"));
+        // 與會者：原本填的加上會議頁上方的說話者（GitHub #50）；沒動過就照原樣存，說話者之後改名，這裡才不會留著舊名字
+        var speakers = AppHost.Current.Db.Speakers(meeting.Id!.Value).OrderBy(s => s.Idx).Select(s => s.Name).ToList();
+        var prefilled = meeting.ParticipantsWithSpeakers(speakers, L.T("、"));
+        var participants = Sheet.TextField(prefilled, L.T("用逗號分隔"));
         var heading = L.T("編輯會議資訊");
         var sheet = new SheetDialog(window, heading);
         var saved = false;
@@ -464,6 +467,13 @@ public static partial class Dialogs
         sheet.Form.Children.Add(Sheet.Labeled(L.T("標題"), title));
         sheet.Form.Children.Add(Sheet.Labeled(L.T("會議日期"), date));
         sheet.Form.Children.Add(Sheet.Labeled(L.T("與會者"), participants));
+        // 從網址匯入的來源（R156.8）：點了用瀏覽器打開
+        if (meeting.SourceUrl.Length > 0 && Uri.TryCreate(meeting.SourceUrl, UriKind.Absolute, out var source))
+        {
+            var link = new HyperlinkButton { Content = MediaLink.SiteName(source), NavigateUri = source, Padding = new Thickness(0) };
+            ToolTipService.SetToolTip(link, meeting.SourceUrl);
+            sheet.Form.Children.Add(Ui.Row(4, Ui.Text(L.T("來源："), 13, color: Ui.Secondary), link));
+        }
         sheet.Form.Children.Add(Sheet.Buttons(null, Sheet.Pill(L.T("取消"), click: sheet.Cancel), primary));
         sheet.Submit = () => { saved = true; sheet.Close(); };
         sheet.Primary = primary;
@@ -473,7 +483,8 @@ public static partial class Dialogs
         // 標題欄預先填的是顯示用的標題（還沒命名時是檔名）；沒動過就照原樣存，不然會被當成自訂標題鎖住，整理時不會再取名
         var edited = title.Text.Trim();
         var dateText = date.Date is { } picked ? DateText.String(DateOnly.FromDateTime(picked.Date)) : meeting.MeetingDate;
-        AppHost.Current.Controller.UpdateInfo(meeting.Id!.Value, edited == meeting.DisplayTitle ? meeting.Title : edited, dateText, participants.Text);
+        AppHost.Current.Controller.UpdateInfo(meeting.Id!.Value, edited == meeting.DisplayTitle ? meeting.Title : edited, dateText,
+            participants.Text == prefilled ? meeting.Participants : participants.Text);
     }
 
     // MARK: 定時停止（R110、M§84）

@@ -267,15 +267,18 @@ private struct SidebarPeekRow: View {
     var body: some View {
         let selected = model.sidebarMode == .meetings && !model.showTrash && model.selection == row.id
         let open = { model.openFromSidebar(row.id) }
-        // 录音中、排队、转录、整理、失败也写在这里（GitHub #38）：放进文件夹的会议在下面的清单看不到时，只剩这一列。
-        // 平常（完成、待确认）照旧只有标题，展开的几列才安静
+        // 标题下面一行日期，同下面的会议列表（R101.7、GitHub #51）。录音中、排队、转录、整理、失败接在日期后面（GitHub #38）：
+        // 放进文件夹的会议在下面的清单看不到时，只剩这一列。完成、待确认不写状态，展开的几列才安静
         let status = model.status(row)
         SidebarPeekLine(recording: status == .recording, indent: indent) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(row.meeting.displayTitle).lineLimit(1)
-                if let note = Self.note(status) {
-                    Text(note.text).font(.caption).foregroundStyle(note.color).lineLimit(1)
+                HStack(spacing: 8) {
+                    Text(MeetingRowView.shortDate(row.meeting.meetingDate)).monospacedDigit().foregroundStyle(.secondary)
+                    if let note = Self.note(status) { Text(note.text).foregroundStyle(note.color) }
                 }
+                .font(.caption)
+                .lineLimit(1)
             }
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)

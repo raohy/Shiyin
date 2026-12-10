@@ -14,7 +14,7 @@ struct GuideView: View {
         Step(symbol: "list.bullet.rectangle", title: String(localized: "准备会议与会中提问"),
              body: String(localized: "按「准备会议」填写主要内容、本场目标、角色和已有问题，保存后点「开始这场会议的录音」。开启会中提问助手后，会前资料和实时定稿文字会交给当前整理工具处理，约每 30 秒更新建议；可以点「立即分析」，把问题标成「已问」或「忽略」。录音结束后，在「提问」标签页查看全部问题；会后整理也会参考这些目标和问题。")),
         Step(symbol: "record.circle", title: String(localized: "录音或导入"),
-             body: String(localized: "按工具列的「录音」（⌘R）开始录；点按钮旁的箭头可以选录音来源和麦克风，在线会议请选「麦克风＋电脑声音（在线会议）」，对方的声音也会录进来。录音画面的音量条旁写着正在用哪一支麦克风，点一下可以换；蓝牙耳机连着时，系统可能自动改用耳机的麦克风，现场会议记得换成这台 Mac 的麦克风。已经有录音档的话，拖进窗口、按「导入」（⌘O），或拖到 Dock 上的拾音图标都可以。")),
+             body: String(localized: "按工具列的「录音」（⌘R）开始录；点按钮旁的箭头可以选录音来源和麦克风，在线会议请选「麦克风＋电脑声音（在线会议）」，对方的声音也会录进来。录音画面的音量条旁写着正在用哪一支麦克风，点一下可以换；蓝牙耳机连着时，系统可能自动改用耳机的麦克风，现场会议记得换成这台 Mac 的麦克风。已经有录音档的话，拖进窗口、按侧栏下面的「导入」（⌘O），或拖到 Dock 上的拾音图标都可以。视频、音档在网络上的话，按「导入」选「从网址导入…」（⇧⌘O）粘贴网址，或把浏览器的网址拖进窗口：只用在你有权使用的内容（自己的、公司内部的、取得授权的），拾音只下载声音再转录，第一次用会先说明、要你同意。")),
         Step(symbol: "text.bubble", title: String(localized: "边录边看、边记"),
              body: String(localized: "录音中画面左边是实时逐字稿，讲完几秒内就会出现；右边「我的笔记」每换一行会自动记下当时的录音时间（录完在逐字稿标签页顶部的「我的笔记」还能改）。重要的地方按「标记重点」（⌘B），在其他 app 里也可以按 ⌃⌥⌘B。需要中断时按「暂停」（⇧⌘P），暂停的时间不会录进去。截屏、翻译、字幕、只暂停麦克风，看下面的「录音中」。")),
         Step(symbol: "waveform", title: String(localized: "正式转录、分辨说话者"),
@@ -24,7 +24,7 @@ struct GuideView: View {
         Step(symbol: "questionmark.bubble", title: String(localized: "回答待确认、修改"),
              body: String(localized: "整理时没把握的人名、专有名词、负责人和期限会列成待确认的题目。记录里有疑问的那一条旁边会有「？」，点了就能当场回答；记录上方右边的「待确认 N」点开可以一次看完。能用是或否回答的直接按「是」「不是」（按「是」不用等整理工具），其他的在「你的回答」字段回答，按「送出」，会议记录就会依你的答案修正；看不懂或不重要的按「略过」，或一次「全部略过」。也可以按铅笔图标直接改。改错了按铅笔旁的「复原上一版」图标。")),
         Step(symbol: "square.and.arrow.up", title: String(localized: "导出、分享"),
-             body: String(localized: "按右上角的「导出」（⌘E）：会议记录可以存成 Markdown、PDF、Word，心智图可以存成 PNG、PDF、SVG；逐字稿可以存成 txt、srt、vtt、Word；录音可以存成 m4a、wav；「整场会议（.shiyin）」可以传给同事，对方双击就能导入。「导出」旁边的箭头可以直接复制会议记录或心智图的图片，贴到 Notion、Slack 或邮件。会议标题旁的「分享」按钮：登录公司的服务器时可以传给同事、建立链接（对方在侧栏的「与我分享」导入，或把网址贴到「导入」旁箭头里的「从链接导入…」）；没有的话用「用 email 寄出…」，拾音做好 PDF、Word 或整场会议的附件，打开你的邮件 app 的新邮件。")),
+             body: String(localized: "按右上角的「导出」（⌘E）：会议记录可以存成 Markdown、PDF、Word，心智图可以存成 PNG、PDF、SVG；逐字稿可以存成 txt、srt、vtt、Word；录音可以存成 m4a、wav；「整场会议（.shiyin）」可以传给同事，对方双击就能导入。「导出」旁边的箭头可以直接复制会议记录或心智图的图片，贴到 Notion、Slack 或邮件。会议标题旁的「分享」按钮：登录公司的服务器时可以传给同事、建立链接（对方在侧栏的「与我分享」导入，或把网址贴到「导入」里的「从网址导入…」）；没有的话用「用 email 寄出…」，拾音做好 PDF、Word 或整场会议的附件，打开你的邮件 app 的新邮件。")),
     ]
 
     var body: some View {
@@ -77,7 +77,7 @@ struct GuideView: View {
                 GuideBullet(String(localized: "侧栏上方的「搜索所有会议」会同时搜标题、逐字稿、会议记录和你的笔记，点结果就跳到那一段。"))
                 GuideBullet(String(localized: "点任何时间点或窗口底部的时间轴就从那里播放，空白键播放或暂停；播放列右边可以选 0.75×～2× 的速度。"))
                 GuideBullet(String(localized: "逐字稿里琥珀色的段落识别信心比较低，值得回头听；时间轴上的三角形是待确认题目、圆点是你标的重点；时间轴上面的色块是议题，点了从那个议题开始听。"))
-                GuideBullet(String(localized: "会议可以分文件夹：在会议上按右键（或「更多」）选「移到文件夹」→「新文件夹…」。侧栏的文件夹点一下就在原地展开最近 5 场，下面的「其他会议」只列不在文件夹里的会议。展开后点「显示全部」，下面的列表就只看这个文件夹，这时新录的和导入的会议都会放进去。文件夹按右键可以重命名或删除（会议会保留）。"))
+                GuideBullet(String(localized: "会议可以分文件夹：在会议上按右键（或「更多」）选「移到文件夹」→「新文件夹…」。侧栏的文件夹点一下就在原地展开最近 5 场，下面的「其他会议」只列不在文件夹里的会议。展开后点「显示全部」，下面的列表就只看这个文件夹，这时新录的和导入的会议都会放进去（共用文件夹除外，要自己移进去）。文件夹按右键可以重命名或删除（会议会保留）。"))
                 GuideBullet(String(localized: "会议多了可以整理：列表上方那一行右边的「显示方式」（菜单列的「显示方式」也有）可以照日期、标题、长度排序，依月份或文件夹分组，只看有待确认、有你的待办、某个人参加或某个模板的会议。文件夹按右键选「自动加入的条件…」，例如标题有「周会」、某几个人都参加，新的会议整理完就自动放进去。"))
                 GuideBullet(String(localized: "侧栏太长时可以收起来：点「文件夹」「其他会议」这些标题就收起或展开；展开的会议点一下直接打开。"))
                 GuideBullet(String(localized: "每一种东西都可以直接改：侧栏的会议、文件夹、人物按右键，或鼠标移上去时右边的「⋯」；选到时按 Return 重命名、按 Delete 删除。会议记录的每一条双击就能改，按右键可以删掉那一条（改错了用「会议 → 复原上一版会议记录」）。会议页上方的说话者点名字就能重命名。"))
@@ -113,7 +113,9 @@ struct GuideView: View {
             GuideSection(title: String(localized: "让 AI 工具读取会议")) {
                 GuideBullet(String(localized: "Claude Code、Claude Desktop、Codex 等支持 MCP 的 AI 工具可以直接读拾音的会议：到「设置 → AI 工具」打开「让 AI 工具读取会议」，再按「加到 Claude Code」「加到 Codex」或「加到 Claude Desktop」。其他工具用「复制」自己粘贴设置。拾音不用开着。"))
                 GuideBullet(String(localized: "加好之后在 AI 工具里直接问，例如「列出我这周的会议」「上周所有会议的待办有哪些」「找出提到预算的会议，整理成一段给主管」，也可以跟其他工具一起用（把待办开成工单、写周报）。回答里的会议链接点了会打开拾音、跳到那个时间点。"))
-                GuideBullet(String(localized: "只能读、不能改；垃圾桶里的会议、正在录的会议读不到。读到的会议内容会交给那个 AI 工具处理，跟整理会议记录一样会离开这台 Mac；关掉开关就读不到了。"))
+                // 修改、删除（design §133.5、R158）
+                GuideBullet(String(localized: "默认只能读。在「AI 工具可以做的事」选「可以修改」，AI 工具也能帮你改会议记录（例如回答待确认）、标题、日期、参与者、文件夹、说话者的名字，或取代听错的字；选「可以修改和删除」还能把会议移到垃圾桶（30 天内可以还原）。改过的会议记录可以从版本记录复原；正在录音、转录或整理的会议不能改。"))
+                GuideBullet(String(localized: "垃圾桶里的会议、正在录的会议读不到。读到的会议内容会交给那个 AI 工具处理，跟整理会议记录一样会离开这台 Mac；关掉开关就读不到了。"))
             }
 
             GuideSection(title: String(localized: "设置（⌘,）")) {
@@ -181,6 +183,7 @@ struct GuideView: View {
                     shortcut("⇧⌘M / ⌃⌥⌘M", String(localized: "录音中暂停或继续录麦克风（⌃⌥⌘M 在其他 app 里也能按）"))
                     shortcut("⌃⌥⌘T", String(localized: "录音中打开或收起字幕窗口"))
                     shortcut("⌘O", String(localized: "导入"))
+                    shortcut("⇧⌘O", String(localized: "从网址导入"))
                     shortcut("⌘E", String(localized: "导出"))
                     shortcut(String(localized: "空白键"), String(localized: "播放或暂停"))
                     shortcut(String(localized: "⌘1～⌘3"), String(localized: "切换记录、逐字稿、提问"))

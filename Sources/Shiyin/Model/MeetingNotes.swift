@@ -207,7 +207,12 @@ struct MeetingNotes: Codable, Hashable {
     /// 说话者改名后，会议记录里的旧名字换成新名字（design §21.6）。
     /// 旧名字是「说话者 1」这种默认名称时，后面不能接数字，「说话者 1」不会换到「说话者 10」
     func replacingSpeakerName(_ old: String, with new: String, isDefaultName: Bool) -> MeetingNotes {
-        guard isDefaultName, let regex = try? NSRegularExpression(pattern: NSRegularExpression.escapedPattern(for: old) + "(?![0-9])") else {
+        guard isDefaultName else { return replacing(old, with: new) }
+        // 同一场旧会议的记录和说话者表可能使用不同的简繁字形。
+        let chineseLabel = old.hasPrefix("说话者 ") || old.hasPrefix("說話者 ")  // l10n-skip
+        let names = chineseLabel ? [ChineseScript.toSimplified(old), ChineseScript.toTaiwan(old)] : [old]
+        let alternatives = names.map(NSRegularExpression.escapedPattern(for:)).joined(separator: "|")
+        guard let regex = try? NSRegularExpression(pattern: "(?:" + alternatives + ")(?![0-9])") else {
             return replacing(old, with: new)
         }
         let template = NSRegularExpression.escapedTemplate(for: new)
@@ -242,6 +247,20 @@ struct MeetingNotes: Codable, Hashable {
         for section in custom { lines.append(section.title); lines += section.items.map(\.text) }
         lines += reviewItems.map(\.question)
         return lines.filter { !$0.isEmpty }.joined(separator: "\n")
+    }
+
+    // 段落的「拷贝这一段」（R155、GitHub #53）：只有内容、每条一行，不带段落标题和时间点（同在画面上选中那些字）
+
+    static func copyText(_ items: [Item]) -> String { items.map(\.text).joined(separator: "\n") }
+
+    /// 待办：负责人、事项、期限用 tab 分开，贴到试算表是三栏
+    static func copyText(_ items: [ActionItem]) -> String {
+        items.map { "\($0.owner)\t\($0.task)\t\($0.due)" }.joined(separator: "\n")
+    }
+
+    /// 议题：名称一行、下面是它的重点，议题之间空一行
+    static func copyText(_ topics: [Topic]) -> String {
+        topics.map { ([$0.title] + $0.points.map(\.text)).joined(separator: "\n") }.joined(separator: "\n\n")
     }
 
     // 给 Claude --json-schema、Codex --output-schema、OpenAI strict json_schema、Anthropic tool input_schema。

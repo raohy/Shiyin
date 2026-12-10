@@ -23,6 +23,18 @@ final class SmallLogicTests: ShiyinTestCase {
         XCTAssertFalse(Updater.isNewer("5.5.1", than: "5.5.2"))
     }
 
+    /// 更新失敗的原因（R149.4）：匿名統計只記這幾種，同 Windows 的 Updater.FailureKey
+    @MainActor func testUpdateFailureReason() {
+        XCTAssertEqual(Updater.failureReason(Updater.UpdateError.busy), .busy)
+        XCTAssertEqual(Updater.failureReason(URLError(.networkConnectionLost)), .download)
+        XCTAssertEqual(Updater.failureReason(Updater.UpdateError.http(404)), .download)
+        XCTAssertEqual(Updater.failureReason(Updater.UpdateError.checksum), .download)
+        XCTAssertEqual(Updater.failureReason(Updater.UpdateError.signature("x")), .signature)
+        XCTAssertEqual(Updater.failureReason(Updater.UpdateError.noApp), .other)
+        XCTAssertEqual(Updater.failureReason(CocoaError(.fileWriteOutOfSpace)), .other)
+        XCTAssertEqual(UsageStats.UpdateFailure.busy.rawValue, "failedBusy")
+    }
+
     /// 依回答修正的期間題目被確認、略過了（GitHub #41）：整份換掉時也拿掉，其他題目、整理工具新問的留著
     func testRevisedNotesDropReviewItemsResolvedMeanwhile() {
         func notes(_ questions: [String]) -> MeetingNotes {
@@ -68,5 +80,64 @@ final class SmallLogicTests: ShiyinTestCase {
         // 舊的伺服器、在伺服器自己轉：沒有 external
         let old = try JSONDecoder().decode(EnterpriseServer.Info.Transcription.self, from: Data(#"{"engine": "breeze", "languages": ["zh"]}"#.utf8))
         XCTAssertNil(old.external)
+    }
+
+    /// 「編輯會議資訊」的與會者預先帶入說話者（GitHub #50）：原本的在前、去掉重複（大小寫不分）、預設名稱不算；沒有要加的照原字串
+    func testParticipantsWithSpeakers() {
+        var m = Meeting(meetingDate: "2026-12-07", sourceFilename: "a.m4a", templateId: "general", source: "import")
+        XCTAssertEqual(m.participantsWithSpeakers(["劉家豪", "說話者 2", "说话者 3", "Speaker 4", "趙文華"], separator: "、"), "劉家豪、趙文華")
+        m.participants = "Amy, 劉家豪"
+        XCTAssertEqual(m.participantsWithSpeakers(["amy", "劉家豪", "趙文華"], separator: "、"), "Amy、劉家豪、趙文華")
+        XCTAssertEqual(m.participantsWithSpeakers(["AMY", "說話者 1"], separator: "、"), "Amy, 劉家豪")
+        XCTAssertEqual(m.participantsWithSpeakers([], separator: ", "), "Amy, 劉家豪")
+    }
+
+    /// 段落的「拷貝這一段」（R155、GitHub #53）：同 Windows 的 UtilTests.SectionCopyText
+    func testSectionCopyText() {
+        typealias N = MeetingNotes
+        XCTAssertEqual(N.copyText([N.Item(text: "第一條", time: "00:05"), N.Item(text: "第二條", time: "")]), "第一條\n第二條")
+        XCTAssertEqual(N.copyText([N.ActionItem(owner: "張志明", task: "後端介面", due: "下週三", time: "00:12"),
+                                   N.ActionItem(owner: "", task: "補文件", due: "", time: "")]), "張志明\t後端介面\t下週三\n\t補文件\t")
+        XCTAssertEqual(N.copyText([N.Topic(title: "時程", start: "00:00", points: [N.Item(text: "目標 10/21", time: "")]),
+                                   N.Topic(title: "部署", start: "00:04", points: [])]), "時程\n目標 10/21\n\n部署")
+    }
+
+    /// 側欄一列放下時做什麼（design §77）：能不能放和放下都照同一個判斷。GitHub #51：可以放子資料夾的資料夾列，拖會議過去要是「會議」
+    func testSidebarDropAction() {
+        let folderRow = SidebarRowDrop(meetings: { _ in }, item: { _, _ in }, files: { _ in }, into: { _ in }, accepts: { key, _ in key != "folderid:9" })
+        func act(_ drop: SidebarRowDrop, folder: Bool = false, meetings: Bool = false, files: Bool = false, y: CGFloat = 14, dragging: String? = nil) -> SidebarDropAction? {
+            drop.action(folder: folder, meetings: meetings, files: files, y: y, height: 28, dragging: dragging)
+        }
+        // 會議、檔案拖到資料夾：放進去，不會被當成拖資料夾
+        XCTAssertEqual(act(folderRow, meetings: true), .meetings)
+        XCTAssertEqual(act(folderRow, meetings: true, y: 2), .meetings)
+        XCTAssertEqual(act(folderRow, files: true), .files)
+        // 共用資料夾不收 Finder 的檔案（files 是 nil，R151.2），會議照樣可以拖進去
+        let sharedRow = SidebarRowDrop(meetings: { _ in }, item: { _, _ in }, files: nil, into: { _ in }, accepts: nil)
+        XCTAssertNil(act(sharedRow, files: true))
+        XCTAssertEqual(act(sharedRow, meetings: true), .meetings)
+        // 資料夾拖到資料夾：上四分之一排在前面、中間放進去、下四分之一排在後面；不能放的資料夾不收
+        XCTAssertEqual(act(folderRow, folder: true, y: 3, dragging: "folderid:2"), .folder(.before))
+        XCTAssertEqual(act(folderRow, folder: true, y: 14, dragging: "folderid:2"), .folder(.into))
+        XCTAssertEqual(act(folderRow, folder: true, y: 25, dragging: "folderid:2"), .folder(.after))
+        XCTAssertNil(act(folderRow, folder: true, dragging: "folderid:9"))
+        // 第三層、共用資料夾（收不了子資料夾）：只能排序，上半前、下半後
+        let noInto = SidebarRowDrop(meetings: { _ in }, item: { _, _ in }, files: { _ in })
+        XCTAssertEqual(act(noInto, folder: true, y: 10), .folder(.before))
+        XCTAssertEqual(act(noInto, folder: true, y: 18), .folder(.after))
+        XCTAssertEqual(act(noInto, meetings: true), .meetings)
+        // 只收會議的列（不收檔案）、什麼都不收
+        XCTAssertNil(act(SidebarRowDrop(meetings: { _ in }), files: true))
+        XCTAssertNil(act(SidebarRowDrop(), meetings: true))
+    }
+
+    /// 待確認只有確認、略過時送出後的提示（GitHub #52）：同 Windows 的 ReviewResolvedNotice
+    @MainActor func testReviewResolvedNotice() {
+        XCTAssertNil(AppModel.resolvedNotice(confirmed: 0, skipped: 0))
+        XCTAssertEqual(AppModel.resolvedNotice(confirmed: 2, skipped: 0), "已确认 2 题，会议记录不用修改")
+        XCTAssertEqual(AppModel.resolvedNotice(confirmed: 0, skipped: 3), "已略过 3 题，会议记录不用修改")
+        XCTAssertEqual(AppModel.resolvedNotice(confirmed: 1, skipped: 4), "已确认 1 题、略过 4 题，会议记录不用修改")
+        // 「不是」沒填正確答案算在略過裡，但不能說「不用修改」（code review 2026-12-08）
+        XCTAssertEqual(AppModel.resolvedNotice(confirmed: 1, skipped: 2, rejected: 1), "已处理 3 题；回答「不是」的 1 题没有填正确答案，会议记录没有修改")
     }
 }

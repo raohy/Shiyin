@@ -35,7 +35,9 @@ struct Meeting: SnakeCaseRecord, Identifiable, Hashable {
     // v2（design §4）
     var templateId: String = "general"
     var userNotes: String = ""
-    var source: String = "import"        // recording / import / package / transcript
+    var source: String = "import"        // recording / import / package / transcript / url
+    /// 从网址导入的来源网址（R156.8、design §131.6）；其他来源是空的
+    var sourceUrl: String = ""
     var channels: String = "mic"         // mic / system / both
     var deletedAt: String?
     // v18（design §92、R118）：在哪个文件夹，nil 是不在文件夹；名字问 AppModel.folderName
@@ -81,6 +83,17 @@ struct Meeting: SnakeCaseRecord, Identifiable, Hashable {
     var participantList: [String] {
         participants.split(whereSeparator: { $0 == "," || $0 == "，" || $0 == "、" })  // l10n-skip
             .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+    }
+
+    /// 「编辑会议信息」的与会者预先填的（GitHub #50）：原本填的，加上会议页上方看得到名字的说话者（默认的「说话者 N」不算），
+    /// 大小写不分去掉重复。没有要加的就照原本的字符串（分隔符号不变）
+    func participantsWithSpeakers(_ speakers: [String], separator: String) -> String {
+        var list = participantList
+        for name in speakers where !AppDatabase.isDefaultSpeakerName(name)
+            && !list.contains(where: { $0.caseInsensitiveCompare(name) == .orderedSame }) {
+            list.append(name)
+        }
+        return list.count == participantList.count ? participants : list.joined(separator: separator)
     }
 }
 
@@ -244,6 +257,7 @@ enum JobKind: String, Codable, CaseIterable {
     case nameSpeakers   // 猜说话者（design §21.5）
     case rediarize   // 只重新识别说话者（design §23）
     case clean   // 精简逐字稿（design §70）
+    case download   // 从网址导入：下载视频、音档的声音（design §131.5）
 
     /// 转录线、整理线、辅助线（design §21.2）：校正、猜说话者在辅助线，跟整理同时跑
     var lane: JobLane {
@@ -251,6 +265,7 @@ enum JobKind: String, Codable, CaseIterable {
         case .transcribe, .compress, .rediarize: return .transcribe
         case .summarize, .revise: return .llm
         case .correct, .nameSpeakers, .clean: return .assist
+        case .download: return .download
         }
     }
 
@@ -261,7 +276,8 @@ enum JobKind: String, Codable, CaseIterable {
     var isAuxiliary: Bool { self == .compress || self == .correct || self == .nameSpeakers || self == .rediarize || self == .clean }
 }
 
-enum JobLane: String, CaseIterable { case transcribe, llm, assist }
+/// download：从网址导入的下载（design §131.5），不排在转录后面、也不挡转录
+enum JobLane: String, CaseIterable { case transcribe, llm, assist, download }
 
 enum JobStatus: String, Codable {
     case queued, running, done, failed, cancelled

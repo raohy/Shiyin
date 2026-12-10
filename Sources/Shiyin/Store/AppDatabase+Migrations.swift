@@ -373,6 +373,10 @@ extension AppDatabase {
         migrator.registerMigration("v30") { db in
             try db.execute(sql: Self.subfoldersSQL)
         }
+        // 从网址导入的来源网址（design §131.6、R156.8）
+        migrator.registerMigration("v31") { db in
+            try db.execute(sql: Self.sourceURLSQL)
+        }
         return migrator
     }
 
@@ -410,6 +414,11 @@ extension AppDatabase {
             BEGIN
                 UPDATE meetings SET cloud_edited_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = NEW.id;
             END;
+        """
+
+    /// migration v31 的 SQL（design §131.6；Windows 的 MigrationSql.V30 逐字相同）：从网址导入的来源网址
+    nonisolated static let sourceURLSQL = """
+        ALTER TABLE meetings ADD COLUMN source_url TEXT NOT NULL DEFAULT '';
         """
 
     /// migration v29 的 SQL（design §126.2、§127；Windows 的 MigrationSql.V28 逐字相同）：

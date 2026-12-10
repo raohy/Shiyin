@@ -81,7 +81,8 @@ enum SettingsPage: String, CaseIterable, Identifiable {
              String(localized: "自动检测会议语言"), String(localized: "翻译"), String(localized: "显示方式"), "Breeze", "Qwen", "Whisper", "Nemotron"]
         case .models:
             [String(localized: "模型"), String(localized: "保存空间"), String(localized: "资料位置"),
-             String(localized: "转录完成后把录音压缩成 m4a（约每小时 10～30 MB）"), "Breeze", "Qwen", "Whisper"]
+             String(localized: "转录完成后把录音压缩成 m4a（约每小时 10～30 MB）"), String(localized: "下载来源"), "Breeze", "Qwen", "Whisper",
+             "Hugging Face", "hf-mirror"]
         case .speakers: [String(localized: "记住说话者的声音，之后的会议自动带入名字"), String(localized: "我的声音"), String(localized: "认识的人")]
         case .glossary: [String(localized: "添加词汇")]
         case .general:

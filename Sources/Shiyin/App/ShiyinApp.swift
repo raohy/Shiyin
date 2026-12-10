@@ -98,8 +98,8 @@ struct AppCommands: Commands {
             // 主窗口关着时先打开，不然对话框要等到下次打开主窗口才会跳出来
             Button("导入…") { model.openMainWindow?(); model.showFileImporter = true }
                 .keyboardShortcut("o")
-            // 粘贴分享的网址导入（R135）
-            Button("从链接导入…") { model.showLinkImport() }
+            // 粘贴分享的网址、视频和音档的网址导入（R135、R156）
+            Button("从网址导入…") { model.showLinkImport() }
                 .keyboardShortcut("o", modifiers: [.command, .shift])
             // 建一个空的文件夹（R104、design §78）
             Button("新文件夹…") { model.openMainWindow?(); model.renameTarget = .newFolder([]) }

@@ -239,7 +239,7 @@ enum EnterpriseShares {
         return ShareLink(server: server, id: id.lowercased(), token: token)
     }
 
-    /// 贴进「从链接导入」的网址（R135、design §99.4）
+    /// 贴进「从网址导入」的网址（R135、design §99.4）
     enum PastedLink: Equatable {
         /// 已经知道是哪一场：shiyin://share、通知信的 /shares/<id>
         case share(ShareLink)
@@ -264,6 +264,21 @@ enum EnterpriseShares {
             }
         }
         return nil
+    }
+
+    /// 第一个 http、https 网址看起来是拾音分享的网址（路径是 `/s/<代码>`、`/shares/<id>`，或停在 `/s/`、`/shares/`），
+    /// 却不是 `parsePastedLink` 认得的：多半是复制不完整、公司的服务器不是 https。不当成视频的网址交给 yt-dlp（R135、design §131.1）。
+    /// 只认路径一开头就是 s、shares 的：Reddit 的分享网址 `/r/<版>/s/<代码>` 这类是视频（5.8.0 发版前的 code review）
+    nonisolated static func looksLikeShareLink(_ text: String) -> Bool {
+        guard let candidate = urlCandidates(text).first(where: { !$0.lowercased().hasPrefix("shiyin://") }),
+              let url = URL(string: candidate), !MediaLink.directExtensions.contains(url.pathExtension.lowercased()) else { return false }
+        let parts = url.pathComponents.filter { $0 != "/" }
+        guard let kind = parts.first, ["s", "shares"].contains(kind) else { return false }
+        return parts.count <= 2
+    }
+
+    nonisolated static var incompleteShareLinkMessage: String {
+        String(localized: "这个分享网址不完整，或分享的服务器不是 https：请回到分享的地方重新复制整个网址。")
     }
 
     /// 文字里 https://、http://、shiyin:// 开头（不分大小写）的每一段：遇到空白、不是 ASCII、引号、括号就断，尾巴的 .,;:!? 去掉

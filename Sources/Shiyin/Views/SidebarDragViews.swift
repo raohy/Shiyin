@@ -18,75 +18,85 @@ struct SidebarRowDrop {
     var accepts: ((String, SidebarDropState) -> Bool)? = nil
 }
 
+/// 放在一列上会做什么（R103、R153.4）：能不能放（亮不亮）和放下时走哪一支都照这一个决定。
+/// 以前两边各判断一次、条件不一样，拖会议时放下走到了文件夹那一支，会议放不进文件夹（GitHub #51）
+enum SidebarDropAction: Equatable {
+    /// 拖的是侧栏的文件夹：排在前面、后面，或放进去（子文件夹）
+    case folder(SidebarDropState)
+    case meetings
+    case files
+
+    /// 列上显示的样子
+    var state: SidebarDropState { if case .folder(let state) = self { state } else { .into } }
+}
+
+extension SidebarRowDrop {
+    /// 拖过来的东西有哪几种（`DropInfo.hasItemsConforming` 看的）、光标在列里的高度、拖着的文件夹的键 → 要做什么。
+    /// 收文件夹放进去的列：上下各四分之一是排序，中间是放进去；拖的是侧栏里的文件夹（把手记着键）时，不能放的位置不收
+    func action(folder: Bool, meetings hasMeetings: Bool, files hasFiles: Bool, y: CGFloat, height: CGFloat, dragging: String?) -> SidebarDropAction? {
+        if item != nil || into != nil, folder {
+            let state: SidebarDropState = into == nil ? (y < height / 2 ? .before : .after)
+                : y < height / 4 ? .before : y > height * 3 / 4 ? .after : .into
+            if state != .into && item == nil { return nil }
+            if let accepts, let dragging, !accepts(dragging, state) { return nil }
+            return .folder(state)
+        }
+        if meetings != nil, hasMeetings { return .meetings }
+        if files != nil, hasFiles { return .files }
+        return nil
+    }
+}
+
 struct SidebarRowDropDelegate: DropDelegate {
     let drop: SidebarRowDrop
     let height: CGFloat
     @Binding var state: SidebarDropState?
 
-    private func kind(_ info: DropInfo) -> SidebarDropState? {
-        if drop.item != nil || drop.into != nil, info.hasItemsConforming(to: [.shiyinSidebarItem]) {
-            // 收文件夹放进去的列：上下各四分之一是排序，中间是放进去（R153.4）
-            let y = info.location.y
-            let state: SidebarDropState = drop.into == nil ? (y < height / 2 ? .before : .after)
-                : y < height / 4 ? .before : y > height * 3 / 4 ? .after : .into
-            if state != .into && drop.item == nil { return nil }
-            // 拖的是侧栏里的文件夹（把手记着键）：不能放的位置不显示
-            if let accepts = drop.accepts, let dragged = SidebarDragHandle.draggingItem, !accepts(dragged, state) { return nil }
-            return state
-        }
-        if drop.meetings != nil, info.hasItemsConforming(to: [.shiyinMeetingIDs]) { return .into }
-        if drop.files != nil, info.hasItemsConforming(to: [.fileURL]) { return .into }
-        return nil
+    private func action(_ info: DropInfo) -> SidebarDropAction? {
+        drop.action(folder: info.hasItemsConforming(to: [.shiyinSidebarItem]), meetings: info.hasItemsConforming(to: [.shiyinMeetingIDs]),
+                    files: info.hasItemsConforming(to: [.fileURL]), y: info.location.y, height: height, dragging: SidebarDragHandle.draggingItem)
     }
 
-    func validateDrop(info: DropInfo) -> Bool { kind(info) != nil }
-    func dropEntered(info: DropInfo) { state = kind(info) }
+    func validateDrop(info: DropInfo) -> Bool { action(info) != nil }
+    func dropEntered(info: DropInfo) { state = action(info)?.state }
     func dropExited(info: DropInfo) { state = nil }
 
     func dropUpdated(info: DropInfo) -> DropProposal? {
-        let current = kind(info)
-        if state != current { state = current }
-        guard current != nil else { return DropProposal(operation: .forbidden) }
-        return DropProposal(operation: info.hasItemsConforming(to: [.fileURL]) ? .copy : .move)
+        let current = action(info)
+        if state != current?.state { state = current?.state }
+        guard let current else { return DropProposal(operation: .forbidden) }
+        return DropProposal(operation: current == .files ? .copy : .move)
     }
 
     func performDrop(info: DropInfo) -> Bool {
-        let current = kind(info)
+        let current = action(info)
         #if DEBUG
         DebugControl.note("drop: \(String(describing: current))")
         #endif
         state = nil
         switch current {
-        case .before?, .after?:
-            guard let provider = info.itemProviders(for: [.shiyinSidebarItem]).first, let item = drop.item else { return false }
-            let before = current == .before
+        case .folder(let target)?:
+            guard let provider = info.itemProviders(for: [.shiyinSidebarItem]).first else { return false }
+            let (item, into) = (drop.item, drop.into)
             provider.loadDataRepresentation(forTypeIdentifier: UTType.shiyinSidebarItem.identifier) { data, _ in
                 guard let data, let key = String(data: data, encoding: .utf8) else { return }
-                DispatchQueue.main.async { item(key, before) }
+                DispatchQueue.main.async {
+                    if target == .into { into?(key) } else { item?(key, target == .before) }
+                }
             }
             return true
-        case .into?:
-            if let into = drop.into, let provider = info.itemProviders(for: [.shiyinSidebarItem]).first {
-                provider.loadDataRepresentation(forTypeIdentifier: UTType.shiyinSidebarItem.identifier) { data, _ in
-                    guard let data, let key = String(data: data, encoding: .utf8) else { return }
-                    DispatchQueue.main.async { into(key) }
-                }
-                return true
+        case .meetings?:
+            guard let meetings = drop.meetings, let provider = info.itemProviders(for: [.shiyinMeetingIDs]).first else { return false }
+            provider.loadDataRepresentation(forTypeIdentifier: UTType.shiyinMeetingIDs.identifier) { data, _ in
+                let ids = data.flatMap { String(data: $0, encoding: .utf8) }?.split(separator: ",").compactMap { Int64($0) } ?? []
+                DispatchQueue.main.async { if !ids.isEmpty { meetings(ids) } }
             }
-            if let meetings = drop.meetings, let provider = info.itemProviders(for: [.shiyinMeetingIDs]).first {
-                provider.loadDataRepresentation(forTypeIdentifier: UTType.shiyinMeetingIDs.identifier) { data, _ in
-                    let ids = data.flatMap { String(data: $0, encoding: .utf8) }?.split(separator: ",").compactMap { Int64($0) } ?? []
-                    DispatchQueue.main.async { if !ids.isEmpty { meetings(ids) } }
-                }
-                return true
-            }
-            if let files = drop.files {
-                let providers = info.itemProviders(for: [.fileURL])
-                guard !providers.isEmpty else { return false }
-                SidebarRowDropDelegate.loadURLs(providers) { files($0) }
-                return true
-            }
-            return false
+            return true
+        case .files?:
+            let providers = info.itemProviders(for: [.fileURL])
+            guard let files = drop.files, !providers.isEmpty else { return false }
+            SidebarRowDropDelegate.loadURLs(providers) { files($0) }
+            return true
         case nil:
             return false
         }
@@ -172,12 +182,13 @@ struct SidebarFolderRows: View {
         // 有自动加入条件的文件夹加齿轮标记，滑过去看条件（design §72）
         let rule = model.folderRule(folderId)
         let shared = model.folderSharing(folderId) != 0
+        // 从 Finder 拖来的文件不直接导入共用文件夹（同看着共用文件夹时导入，R151.2）：放进去同事就看得到，要自己移进去、经过说明
         return FolderRow(name: item.name, count: item.count, symbol: "folder",
                          selected: !people && model.folderFilter == folderId,
                          folder: .init(expanded: model.isRowExpanded(key), badge: rule == nil ? nil : "gearshape.fill", shared: shared),
                          dragKey: key,
                          drop: SidebarRowDrop(meetings: { model.moveToFolder($0, folderId: folderId) }, item: reorder,
-                                              files: { model.importDropped($0, into: folderId) }, into: into,
+                                              files: shared ? nil : { model.importDropped($0, into: folderId) }, into: into,
                                               accepts: { dragged, state in model.canDropSidebarItem(dragged, on: key, state) }),
                          menu: { model.folderMenu(folderId) }, indent: item.depth, action: toggle)
             .help([shared ? model.sharedFolderHelp(folderId) : nil, rule.map { model.folderRuleSummary($0) }].compactMap { $0 }.joined(separator: "\n"))

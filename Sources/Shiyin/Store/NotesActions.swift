@@ -181,6 +181,7 @@ extension AppModel {
         // 只有要改内容的回答（打字的、「不是」）才送整理工具依回答修正
         var confirmed: Set<Int> = []
         var dismissed = dismissed
+        var rejected = 0
         var modified: [(Int, ReviewAnswer)] = []
         for (index, text) in answers {
             let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -190,6 +191,7 @@ extension AppModel {
                 confirmed.insert(index)
             } else if let choice = YesNoAnswer(trimmed, language: language), choice.isYes == false, choice.correction.isEmpty {
                 dismissed.insert(index)   // 「不是」没填答案：有问题但不知道对的是什么，跟略过一样（R41.4）
+                rejected += 1
             } else {
                 modified.append((index, ReviewAnswer(time: item.time, question: item.question, answer: trimmed)))
             }
@@ -205,20 +207,37 @@ extension AppModel {
             errorMessage = problem.message
             return false
         }
-        perform {
+        // 写不进数据库时（perform 已经显示错误）不提示「已确认」、不清掉画面上的回答
+        guard perform(.all, {
             if !confirmed.isEmpty || !dismissed.isEmpty { try db.resolveReviewItems(id, confirmed: confirmed, dismissed: dismissed) }
             if !answered.isEmpty {
                 let payload = String(decoding: try JSONEncoder().encode(RevisePayload(answers: answered)), as: UTF8.self)
                 try db.enqueue(id, kind: .revise, payload: payload)
             }
-        }
+        }) else { return false }
         runner.wake()
         if revising && !answered.isEmpty { noticeMessage = String(localized: "前面的回答还在修正，这次的回答排在后面接着改") }
+        let skipped = dismissed.filter { notes.reviewItems.indices.contains($0) }.count
+        // 只有确认、略过（不用整理工具）：说清楚做了什么，不然只看到「都处理完了」会以为 AI 没处理（GitHub #52）
+        if answered.isEmpty, let notice = Self.resolvedNotice(confirmed: confirmed.count, skipped: skipped, rejected: rejected) { noticeMessage = notice }
         // 题目都处理完时记录顶部可以接着再找（R114.5）；还有题目、校稿还没好时画面不显示
         reviewFinished.insert(id)
         // 匿名统计（R41.7）：只记题数
-        UsageStats.shared.reviewed(answered: answered.count, confirmed: confirmed.count,
-                                   skipped: dismissed.filter { notes.reviewItems.indices.contains($0) }.count)
+        UsageStats.shared.reviewed(answered: answered.count, confirmed: confirmed.count, skipped: skipped)
         return true
+    }
+
+    /// 送出的题目都是确认、略过时的提示（同 Windows 的 ResolvedNotice）。skipped 含 rejected（「不是」没填正确答案）：
+    /// 有 rejected 时不能说「不用修改」（用户刚说了不对），照实说没有修改、为什么
+    nonisolated static func resolvedNotice(confirmed: Int, skipped: Int, rejected: Int = 0) -> String? {
+        if rejected > 0 {
+            return String(localized: "已处理 \(confirmed + skipped) 题；回答「不是」的 \(rejected) 题没有填正确答案，会议记录没有修改")
+        }
+        switch (confirmed, skipped) {
+        case (0, 0): return nil
+        case (let c, 0): return String(localized: "已确认 \(c) 题，会议记录不用修改")
+        case (0, let d): return String(localized: "已略过 \(d) 题，会议记录不用修改")
+        case (let c, let d): return String(localized: "已确认 \(c) 题、略过 \(d) 题，会议记录不用修改")
+        }
     }
 }

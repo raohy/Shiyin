@@ -29,6 +29,7 @@ enum AppSettings {
     static let defaultTemplateKey = "defaultTemplate"
     static let globalHotKeyKey = "globalHotKey"
     static let transcriptionEngineKey = "transcriptionEngine"   // breeze / qwen / system（没有值 = breeze，design §32.6）
+    static let modelSourceKey = "modelDownloadSource"   // huggingface / hf-mirror（没有值 = huggingface，design §132.1）
     static let defaultMeetingLanguageKey = "defaultMeetingLanguage"   // zh / en / ja
     static let voiceprintsKey = "voiceprints"
     static let meetingDetectionKey = "meetingDetection"
@@ -36,11 +37,16 @@ enum AppSettings {
     static let screenshotHotKeyKey = "screenshotHotKey"
     static let subtitleHotKeyKey = "subtitleHotKey"   // 录音中 ⌃⌥⌘T 打开或收起字幕窗口（R132.7）
     static let micHotKeyKey = "micHotKey"   // 录音中 ⌃⌥⌘M 暂停或继续录麦克风（R116.6）
+    static let micPausedAtStartKey = "micPausedAtStart"   // 录「麦克风＋电脑声音」时一开始先暂停麦克风（R116.8）
+    static let mediaImportConsentKey = "mediaImportConsent"   // 从网址导入的使用说明同意的版本（R156.3、design §131.2）
+    static let mediaImportConsentAtKey = "mediaImportConsentAt"
+    static let mediaToolCheckedAtKey = "mediaToolCheckedAt"   // 上次检查 yt-dlp 新版的时间（design §131.3）
     static let compatibleSendsImagesKey = "compatibleSendsImages"
     static let idleStopKey = "idleStop"
     static let textSizeKey = "contentTextSize"   // 会议内容的文字大小，−1～5，0 是 100%（design §38.5）
     static let notesViewKey = "notesView"   // 记录标签页：list（条列）／mindMap（心智图，design §42.4）
     static let mcpEnabledKey = "mcpEnabled"   // 让 AI 工具读取会议（本地 MCP，design §44.1），默认关
+    static let mcpAccessKey = "mcpAccess"     // AI 工具可以做的事：read / edit / delete（没有值 = read，design §133.1）
     static let hideFromScreenSharingKey = "hideFromScreenSharing"   // 分享画面时藏起拾音的窗口，默认关（design §53）
     static let showDockIconKey = "showDockIcon"   // 在 Dock 显示拾音，默认开；关掉时没有开着的窗口就只留菜单列（design §113）
     static let remindersListKey = "remindersListId"   // 提醒事项里「拾音」列表的 id（design §52.1）
@@ -117,6 +123,7 @@ enum AppSettings {
     }
     static var autoSummarize: Bool { flag(autoSummarizeKey, default: true) }
     static var mcpEnabled: Bool { flag(mcpEnabledKey, default: false) }
+    static var mcpAccess: MCPAccess { MCPAccess(setting: d.string(forKey: mcpAccessKey)) }
     static var compressAudio: Bool { flag(compressAudioKey, default: true) }
     /// 本机只留最近几天的录音（R152）：7、30、90；0 是关（默认）
     static var localAudioDays: Int { max(0, d.integer(forKey: localAudioDaysKey)) }
@@ -169,6 +176,19 @@ enum AppSettings {
     static var screenshotHotKey: Bool { flag(screenshotHotKeyKey, default: true) }
     static var subtitleHotKey: Bool { flag(subtitleHotKeyKey, default: true) }
     static var micHotKey: Bool { flag(micHotKeyKey, default: true) }
+    static var micPausedAtStart: Bool { flag(micPausedAtStartKey, default: false) }
+    /// 从网址导入：同意了现在这一版的使用说明才能用（R156.3）
+    static var mediaImportConsented: Bool { d.integer(forKey: mediaImportConsentKey) >= MediaImport.consentVersion }
+    static var mediaImportConsentDate: Date? { d.object(forKey: mediaImportConsentAtKey) as? Date }
+    static func setMediaImportConsent(_ agreed: Bool) {
+        if agreed {
+            d.set(MediaImport.consentVersion, forKey: mediaImportConsentKey)
+            d.set(Date(), forKey: mediaImportConsentAtKey)
+        } else {
+            d.removeObject(forKey: mediaImportConsentKey)
+            d.removeObject(forKey: mediaImportConsentAtKey)
+        }
+    }
     /// OpenAI 兼容 API 整理时附上会议中的画面（design §83.5），默认关
     static var compatibleSendsImages: Bool { flag(compatibleSendsImagesKey, default: false) }
     /// 很久没人说话时提醒，30 分钟后自动停止（design §35、R48.5）
@@ -180,6 +200,8 @@ enum AppSettings {
         let value = d.string(forKey: transcriptionEngineKey) ?? ""
         return ["breeze", "qwen", "system", "server"].contains(value) ? value : "breeze"
     }
+    /// 模型的下载来源（design §132.1、R157）：没有值、不认得的值都是官方的 Hugging Face
+    static var modelSource: ModelSource { ModelSource(setting: d.string(forKey: modelSourceKey)) }
     /// 正式转录用企业服务器（design §36.3、R50.1）：选了而且登录过（登录失效也算，工作停着等重新登录）；公司关掉服务器转录时照本机（R50.9）
     @MainActor static var usesEnterpriseTranscription: Bool {
         transcriptionEngine == "server" && EnterpriseServer.shared.transcribes

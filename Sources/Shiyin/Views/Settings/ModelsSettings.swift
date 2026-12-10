@@ -8,6 +8,7 @@ struct ModelsSettings: View {
     var body: some View {
         Form {
             Section("模型") { ModelRows() }
+            MediaToolSection()
             Section("保存空间") { StorageSection() }
             if model.legacyBytes > 0 {
                 Section("第二版留下的文件") {
@@ -24,6 +25,7 @@ struct ModelsSettings: View {
 /// 模型清單（R10.3；R108 在「模型與空間」一頁）
 struct ModelRows: View {
     @Environment(AppModel.self) private var model
+    @AppStorage(AppSettings.modelSourceKey) private var source = ""
 
     private var transcribing: Bool { model.runner.running[.transcribe] != nil }
 
@@ -53,8 +55,47 @@ struct ModelRows: View {
             ModelRow(title: String(localized: "說話者辨識模型 Nemotron-3（NVIDIA）"), state: model.models.nemotronState,
                      start: model.models.prepareNemotron, pause: nil,
                      delete: { model.models.deleteNemotron() }, deleteDisabled: transcribing)
-            Text("說話者辨識選「Nemotron-3」時用，約 190 MB。").font(.caption).foregroundStyle(.secondary)
+            // 版本没有固定、没有内置哈希：只从官方下载（design §132.3）
+            Text(ModelSource(setting: source) == .hfMirror ? String(localized: "说话者识别选「Nemotron-3」时用，约 190 MB。这个模型只从 Hugging Face 下载。")
+                 : String(localized: "说话者识别选「Nemotron-3」时用，约 190 MB。"))
+                .font(.caption).foregroundStyle(.secondary)
         }
+        ModelSourceRows()
+    }
+}
+
+/// 下载来源（design §132.4、R157）：官方或镜像；连不到官方时提示改用镜像。换了就让下载中、失败的模型从新的来源重新下载
+private struct ModelSourceRows: View {
+    @Environment(AppModel.self) private var model
+    @AppStorage(AppSettings.modelSourceKey) private var stored = ""
+
+    private var source: ModelSource { ModelSource(setting: stored) }
+
+    var body: some View {
+        if ModelSource.suggestsMirror(source: source, connectivityFailed: model.models.connectivityFailed,
+                                      simplifiedInterface: MeetingLanguage.simplifiedInterface, region: Locale.current.region?.identifier) {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("连不到 Hugging Face")
+                    Text("在中国大陆的话，可以改从 hf-mirror.com 下载。").font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button("改用 hf-mirror.com") { choose(.hfMirror) }.primaryActionStyle()
+            }
+        }
+        Picker("下载来源", selection: Binding(get: { source }, set: choose)) {
+            Text("Hugging Face（官方）").tag(ModelSource.huggingFace)
+            Text("hf-mirror.com（镜像）").tag(ModelSource.hfMirror)
+        }
+        Text("hf-mirror.com 是第三方架设的镜像，给连不到 Hugging Face 的地区（例如中国大陆）用。不管从哪里下载，每个文件都会比对拾音内置的 SHA-256，跟官方的不一样就不使用。")
+            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func choose(_ new: ModelSource) {
+        guard new != source else { return }
+        // 官方是默认：不留值
+        if new == .huggingFace { UserDefaults.standard.removeObject(forKey: AppSettings.modelSourceKey) } else { stored = new.rawValue }
+        model.models.sourceChanged()
     }
 }
 
@@ -132,6 +173,34 @@ struct ModelRow: View {
             case .paused, .failed: Button("繼續下載", action: start)
             case .missing: Button("下載", action: start).primaryActionStyle()
             }
+        }
+    }
+}
+
+/// yt-dlp（从网址导入用，R156.4、design §131.3）：装了才列，版本、大小、删除（下次用到再下载）
+private struct MediaToolSection: View {
+    @Environment(AppModel.self) private var model
+    @State private var installed = MediaTool.isInstalled
+    @State private var version: String?
+
+    var body: some View {
+        if installed {
+            Section("从网址导入") {
+                LabeledContent {
+                    Button("删除", role: .destructive) {
+                        MediaTool.remove()
+                        installed = MediaTool.isInstalled
+                    }
+                    .disabled(model.runner.running[.download] != nil)
+                } label: {
+                    Text("yt-dlp")  // l10n-skip
+                    Text([version, ByteCountFormatter.string(fromByteCount: MediaTool.installedSize, countStyle: .file)]
+                        .compactMap { $0 }.joined(separator: " · "))
+                }
+                Text("从网址导入视频、音档时用的开源下载工具，每天检查一次新版。删掉的话下次用到再下载。")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            .task { version = await MediaTool.installedVersion() }
         }
     }
 }

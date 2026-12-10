@@ -42,16 +42,30 @@ extension AppModel {
     }
 
     /// 同一层的文件夹（parent nil 是第一层）：拖动排过的照 sidebarOrder，没排过的（新的）在后面，照名称
-    func sidebarChildren(_ parent: Int64?) -> [SidebarFolderItem] {
+    func sidebarChildren(_ parent: Int64?) -> [SidebarFolderItem] { sidebarChildren(parent, sidebarOrderContext) }
+
+    /// 排侧栏要用的：各文件夹的场数、拖动排过的顺序。走整棵树（每次重画）时只算一次，
+    /// 原本每个文件夹都把所有会议重算一次（O(文件夹 × 会议)，code review 2026-12-07）
+    private struct SidebarOrderContext {
+        let counts: [Int64: Int]
+        let rank: [String: Int]
+    }
+
+    private var sidebarOrderContext: SidebarOrderContext {
+        SidebarOrderContext(counts: Dictionary(grouping: meetings.compactMap(\.meeting.folderId), by: { $0 }).mapValues(\.count),
+                            rank: Dictionary(sidebarOrder.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a }))
+    }
+
+    private func sidebarChildren(_ parent: Int64?, _ context: SidebarOrderContext) -> [SidebarFolderItem] {
         let tree = folderTree
-        let counts = Dictionary(grouping: meetings.compactMap(\.meeting.folderId), by: { $0 }).mapValues(\.count)
+        let counts = context.counts
         let depth = parent.map { tree.depth($0) } ?? 0
         let defaults = tree.childIds(parent).compactMap { id in tree.folder(id).map { SidebarFolderItem(folderId: id, name: $0.name, count: counts[id] ?? 0, depth: depth) } }
             .sorted { a, b in
                 let order = a.name.localizedStandardCompare(b.name)
                 return order == .orderedSame ? a.folderId < b.folderId : order == .orderedAscending
             }
-        let rank = Dictionary(sidebarOrder.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a })
+        let rank = context.rank
         return defaults.enumerated().sorted { a, b in
             switch (rank[a.element.key], rank[b.element.key]) {
             case let (x?, y?): return x < y
@@ -69,8 +83,9 @@ extension AppModel {
     private func sidebarFolderItems(replacing: (parent: Int64?, items: [SidebarFolderItem])?) -> [SidebarFolderItem] {
         var out: [SidebarFolderItem] = []
         var seen: Set<Int64> = []
+        let context = sidebarOrderContext
         func visit(_ parent: Int64?) {
-            let items = replacing.flatMap { $0.parent == parent ? $0.items : nil } ?? sidebarChildren(parent)
+            let items = replacing.flatMap { $0.parent == parent ? $0.items : nil } ?? sidebarChildren(parent, context)
             for item in items where seen.insert(item.folderId).inserted {
                 out.append(item)
                 visit(item.folderId)
@@ -85,8 +100,9 @@ extension AppModel {
     var sidebarFolderLines: [SidebarFolderLine] {
         var out: [SidebarFolderLine] = []
         var seen: Set<Int64> = []
+        let context = sidebarOrderContext
         func visit(_ parent: Int64?) {
-            for item in sidebarChildren(parent) where seen.insert(item.folderId).inserted {
+            for item in sidebarChildren(parent, context) where seen.insert(item.folderId).inserted {
                 out.append(.folder(item))
                 guard isRowExpanded(item.key) else { continue }
                 visit(item.folderId)

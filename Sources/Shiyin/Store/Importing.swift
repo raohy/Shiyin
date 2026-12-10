@@ -7,6 +7,15 @@ import os
 extension AppModel {
     // MARK: 导入（R3）
 
+    /// 拖进主窗口（R3.1、R156.12）：有文件照旧导入；只有网址（浏览器的网址列、页面上的链接、shiyin://share）时打开「从网址导入」、带好网址
+    func handleDrop(_ urls: [URL]) {
+        let files = urls.filter(\.isFileURL)
+        if !files.isEmpty { requestImport(files); return }
+        if let link = urls.first(where: { ["http", "https", "shiyin"].contains($0.scheme?.lowercased() ?? "") }) {
+            showLinkImport(link.absoluteString)
+        }
+    }
+
     func requestImport(_ urls: [URL]) {
         // 文件加到选中中的会议（R61.1、R61.3）；其他照旧导入
         let documents = urls.filter(DocumentReader.isDroppedDocument)
@@ -74,7 +83,7 @@ extension AppModel {
 
     static func isMedia(_ url: URL) -> Bool {
         guard let type = (try? url.resourceValues(forKeys: [.contentTypeKey]))?.contentType else {
-            return ["m4a", "mp3", "wav", "aac", "flac", "mp4", "mov", "caf", "aiff", "aif", "m4v"].contains(url.pathExtension.lowercased())
+            return MediaLink.directExtensions.contains(url.pathExtension.lowercased())
         }
         return Importer.contentTypes.contains { type.conforms(to: $0) }
     }

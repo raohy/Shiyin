@@ -242,16 +242,21 @@ final class CloudRecords {
     /// （一边连不上就下一轮再删，不会因为另一边删了一半，下一轮又用新的 id 推回去）
     static func exclude(_ id: Int64) async throws {
         guard let model = server.model ?? icloud.model else { return }
-        // 录音只在云端（R152.6）：云端那份删了录音就没了，先下载回来
-        if let problem = model.cloudAudioProblem([id]) {
-            model.noticeMessage = problem == CloudRecordsText.audioNeedsSignIn ? problem
-                : String(localized: "这场的录音只在云端，先下载回来，好了再选「不再同步这场」")
-            return
-        }
+        // 录音只在云端（R152.6）：菜单那里跳确认前就挡了（excludeBlocked），这里是确认期间又变了的时候
+        if excludeBlocked(id, model: model) { return }
         try model.db.excludeFromCloudQueuingDeletes(id)
         all.forEach { $0.refreshCounts() }
         model.reload()
         for channel in all where channel.enabled { Task { await channel.sync() } }
+    }
+
+    /// 「不再同步这场」做不了：录音只在云端（R152.6），云端那份删了录音就没了。开始下载、说明「先下载回来」，回传 true。
+    /// 菜单在跳确认之前先问：不然读完「云端上的这场会删掉」按了「不再同步」才说要先下载（code review 2026-12-07）
+    static func excludeBlocked(_ id: Int64, model: AppModel) -> Bool {
+        guard let problem = model.cloudAudioProblem([id]) else { return false }
+        model.noticeMessage = problem == CloudRecordsText.audioNeedsSignIn ? problem
+            : String(localized: "这场的录音只在云端，先下载回来，好了再选「不再同步这场」")
+        return true
     }
 
     /// 这场在打开的任何一边（画面用：云朵、删除的说明）

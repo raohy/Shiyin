@@ -556,6 +556,9 @@ public static partial class ControlPipe
                 if (args.Length > 1 && args[1] == "reset") DebugMetrics.Reset();
                 return result;
             }
+            // cancel <會議 id>、retry <會議 id>：等於會議頁的「取消」「重試／重新下載」（名稱同 Mac）
+            case "cancel" when args.Length > 1 && long.TryParse(args[1], out var cancelId): host.Controller.CancelJobs(cancelId); return Ok;
+            case "retry" when args.Length > 1 && long.TryParse(args[1], out var retryId): host.Controller.Retry(retryId); return Ok;
             case "llmprovider" when args.Length > 1:
                 host.Settings.DebugProvider = LLMProviders.Parse(args[1]);
                 host.Settings.DebugModel = args.Length > 2 ? args[2] : null;
@@ -830,6 +833,9 @@ public static partial class ControlPipe
             ["meetings"] = main?.State.Meetings.Count,
             ["running"] = running,
             ["models"] = models,
+            // 模型的下載來源、最近一次是不是連不上（R157、design-windows §11.79）
+            ["modelDownloadSource"] = host.Settings.ModelDownloadSource,
+            ["modelConnectivityFailed"] = host.Models.ConnectivityFailed,
             ["transcriptionEngine"] = host.Settings.TranscriptionEngine,
             ["provider"] = host.Settings.Provider.Code(),
             // 找到的 claude、codex、agy：使用者自己裝的，或桌面版附的（M§37.4、design-windows §10）
@@ -906,6 +912,7 @@ public static partial class ControlPipe
             ["inputDevice"] = host.Settings.InputDevice,
             ["notifications"] = host.Notifier.Enabled,
             ["lastToast"] = host.Notifier.LastShown is { } toast ? new JsonObject { ["title"] = toast.Title, ["body"] = toast.Body } : null,
+            ["lastNotice"] = main?.LastNotice,
         };
     }
 

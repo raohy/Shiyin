@@ -150,6 +150,14 @@ struct MeetingHeader: View {
             }
             Text("\(meeting.meetingDate) \(DateText.weekday(meeting.meetingDate))")
             if meeting.durationSeconds != nil { Text(TimeFormat.duration(meeting.durationSeconds)) }
+            // 从网址导入的来源（R156.8、design §131.8）：网站名称，点了用浏览器打开
+            if !meeting.sourceUrl.isEmpty, let url = URL(string: meeting.sourceUrl) {
+                Button { NSWorkspace.shared.open(url) } label: {
+                    Label(MediaLink.siteName(url), systemImage: "link")
+                }
+                .buttonStyle(.plain)
+                .help(meeting.sourceUrl)
+            }
             // 云端记录（design §117.5）：已同步、等着上传
             if let id = meeting.id { CloudMeetingBadge(meetingId: id) }
             if let minutes = detail.untranscribedMinutes {
@@ -158,19 +166,16 @@ struct MeetingHeader: View {
                     .help("录音中很久没人说话，拾音自动停止了录音。要转录全部的话，用「更多 → 重新处理 → 重新转录」。")
             }
             if !detail.speakers.isEmpty {
-                // 与会者：头像加名字，最多 4 位，其他收成「+N」（design §59、R84.1）
+                // 与会者：头像加名字，最多 4 位，其他收成「+N」（design §59、R84.1）。
+                // 放不下时少放几位、其他收进「+N」：不然手动改的名字会被挤到看不见（GitHub #50）。文件夹、日期这些先排，与会者用剩下的宽
                 let ids = detail.speakers.keys.sorted()
-                HStack(spacing: 10) {
-                    ForEach(ids.prefix(Self.visibleSpeakers), id: \.self) { idx in speakerChip(idx) }
-                    if ids.count > Self.visibleSpeakers {
-                        // 自己画的菜单（R105.5、design §79）
-                        FloatingMenuDropdown(name: String(localized: "其他与会者"), chevron: false, help: String(localized: "其他与会者"), entries: {
-                            ids.dropFirst(Self.visibleSpeakers).map { idx in .action(detail.speakers[idx] ?? "") { model.tab = .transcript } }
-                        }) {
-                            Text("+\(ids.count - Self.visibleSpeakers)")
-                        }
-                    }
+                ViewThatFits(in: .horizontal) {
+                    speakerChips(ids, visible: 4)
+                    speakerChips(ids, visible: 3)
+                    speakerChips(ids, visible: 2)
+                    speakerChips(ids, visible: 1)
                 }
+                .layoutPriority(-1)
             } else if !meeting.participantList.isEmpty {
                 Text(meeting.participantList.joined(separator: String(localized: "、")))
             }
@@ -180,8 +185,26 @@ struct MeetingHeader: View {
         .foregroundStyle(.secondary)
     }
 
-    /// 会议页上方最多显示几位与会者（design §59）
-    private static let visibleSpeakers = 4
+    /// 前 visible 位与会者，其他收成「+N」菜单（design §59）：每一位一个子菜单，内容同点他的名字（R84.1；GitHub #50）
+    private func speakerChips(_ ids: [Int], visible: Int) -> some View {
+        let more = Array(ids.dropFirst(visible))
+        return HStack(spacing: 10) {
+            ForEach(ids.prefix(visible), id: \.self) { idx in speakerChip(idx) }
+            if !more.isEmpty {
+                // 自己画的菜单（R105.5、design §79）
+                FloatingMenuDropdown(name: String(localized: "其他与会者"), chevron: false, help: String(localized: "其他与会者"), entries: {
+                    more.map { idx in .submenu(detail.speakers[idx] ?? "", nameMenu(idx)) }
+                }) {
+                    Text("+\(more.count)")
+                }
+                // 收在「+N」里的人改名：输入框从「+N」弹出
+                .popover(isPresented: Binding(get: { renamingSpeaker.map(more.contains) ?? false },
+                                              set: { if !$0 { renamingSpeaker = nil } }), arrowEdge: .bottom) {
+                    if let idx = renamingSpeaker { renameForm(idx) }
+                }
+            }
+        }
+    }
 
     /// 一位与会者：头像加名字。菜单按钮只画得出文字，头像放在菜单外面
     @ViewBuilder
@@ -190,7 +213,7 @@ struct MeetingHeader: View {
         HStack(spacing: 5) {
             PersonAvatar(name: name, color: Color.speaker(idx), size: 20, isMe: idx == detail.selfIdx, scales: false)
             if detail.speakerSources[idx] == "voiceprint" {
-                AutoSpeakerName(idx: idx, name: name, others: detail.speakerCandidates[idx] ?? [])
+                AutoSpeakerName(name: name) { nameMenu(idx) }
             } else {
                 // 名字是灰字，说话者的颜色只留在头像（design §102.2、R128.3）
                 Button { startRenaming(idx) } label: { Text(name) }
@@ -201,27 +224,47 @@ struct MeetingHeader: View {
         // 自己画的右键菜单（R105.5）：app 层级看右键，按钮吃不掉
         .floatingContextMenu { speakerMenu(idx) }
         .popover(isPresented: Binding(get: { renamingSpeaker == idx }, set: { if !$0 { renamingSpeaker = nil } }), arrowEdge: .bottom) {
-            // 同弹窗的组件（R106、design §80）
-            VStack(alignment: .leading, spacing: 12) {
-                Text("说话者名字").font(.title3).fontWeight(.bold)
-                SheetTextField(placeholder: String(localized: "名字"), text: $speakerName, focusOnAppear: true) { saveSpeakerName(idx) }
-                    .frame(width: 260)
-                if detail.speakerVoice[idx]?.learnable == true, LearnVoiceToggle.shows(for: speakerName) {
-                    LearnVoiceToggle(isOn: $speakerLearn).frame(width: 260, alignment: .leading)
-                }
-                HStack(spacing: 8) {
-                    Spacer()
-                    Button("取消") { renamingSpeaker = nil }
-                        .buttonStyle(SheetPillButtonStyle(.secondary))
-                        .keyboardShortcut(.cancelAction)
-                    Button("保存") { saveSpeakerName(idx) }
-                        .buttonStyle(SheetPillButtonStyle(.primary))
-                        .keyboardShortcut(.defaultAction)
-                        .disabled(speakerName.trimmingCharacters(in: .whitespaces).isEmpty)
-                }
-            }
-            .padding(16)
+            renameForm(idx)
         }
+    }
+
+    /// 点名字的菜单：自动带入的是「是别人／不是他」（R33.4）；其他的同右键（重命名、合并到）。「+N」里的子菜单也用这份
+    private func nameMenu(_ idx: Int) -> [MenuEntry] {
+        guard detail.speakerSources[idx] == "voiceprint" else { return speakerMenu(idx) }
+        let name = detail.speakers[idx] ?? ""
+        let others = detail.speakerCandidates[idx] ?? []
+        var items: [MenuEntry] = []
+        if !others.isEmpty {
+            items.append(.header(String(localized: "是别人：")))
+            items += others.map { other in .action(other) { model.renameSpeaker(idx, to: other) } }
+            items.append(.divider)
+        }
+        items.append(.action(String(localized: "其他人…（到逐字稿改名）")) { model.tab = .transcript })
+        items += [.divider, .action(String(localized: "不是\(name)（不知道是谁）")) { model.rejectVoiceprintMatch(idx) }]
+        return items
+    }
+
+    /// 说话者名字的输入框：同弹窗的组件（R106、design §80）
+    private func renameForm(_ idx: Int) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("说话者名字").font(.title3).fontWeight(.bold)
+            SheetTextField(placeholder: String(localized: "名字"), text: $speakerName, focusOnAppear: true) { saveSpeakerName(idx) }
+                .frame(width: 260)
+            if detail.speakerVoice[idx]?.learnable == true, LearnVoiceToggle.shows(for: speakerName) {
+                LearnVoiceToggle(isOn: $speakerLearn).frame(width: 260, alignment: .leading)
+            }
+            HStack(spacing: 8) {
+                Spacer()
+                Button("取消") { renamingSpeaker = nil }
+                    .buttonStyle(SheetPillButtonStyle(.secondary))
+                    .keyboardShortcut(.cancelAction)
+                Button("保存") { saveSpeakerName(idx) }
+                    .buttonStyle(SheetPillButtonStyle(.primary))
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(speakerName.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+        }
+        .padding(16)
     }
 
     /// 说话者的右键（R100）：重命名、合并到别的说话者（同逐字稿）
@@ -322,6 +365,8 @@ struct EditInfoForm: View {
     @State private var title = ""
     @State private var date = Date()
     @State private var participants = ""
+    /// 与会者栏打开时预先填的（GitHub #50）：存起来比对，弹窗开着时说话者改了名字也不会被当成用户改过
+    @State private var prefilled = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
@@ -338,16 +383,26 @@ struct EditInfoForm: View {
                 SheetFieldLabel(String(localized: "与会者"))
                 SheetTextField(placeholder: String(localized: "用逗号分隔"), text: $participants)
             }
+            // 从网址导入的来源（R156.8）：点了用浏览器打开
+            if let url = URL(string: meeting.sourceUrl), !meeting.sourceUrl.isEmpty {
+                HStack(spacing: 4) {
+                    Text("来源：").foregroundStyle(.secondary)
+                    Link(MediaLink.siteName(url), destination: url)
+                        .help(meeting.sourceUrl)
+                }
+                .font(.callout)
+            }
             HStack(spacing: 10) {
                 Spacer()
                 Button("取消", action: onDone)
                     .buttonStyle(SheetPillButtonStyle(.secondary))
                     .keyboardShortcut(.cancelAction)
                 Button("保存") {
-                    // 标题栏预先填的是显示用的标题（还没命名时是文件名）；没动过就照原样存，不然会被当成自订标题锁住，整理时不会再取名
+                    // 标题栏预先填的是显示用的标题（还没命名时是文件名）；没动过就照原样存，不然会被当成自订标题锁住，整理时不会再取名。
+                    // 与会者一样：预先带入的说话者没动过就不写进去（说话者之后改名，这里才不会留着旧名字）
                     let edited = title.trimmingCharacters(in: .whitespaces)
                     model.updateInfo(title: edited == meeting.displayTitle ? meeting.title : edited,
-                                     date: DateText.string(date), participants: participants)
+                                     date: DateText.string(date), participants: participants == prefilled ? meeting.participants : participants)
                     onDone()
                 }
                 .buttonStyle(SheetPillButtonStyle(.primary))
@@ -358,7 +413,10 @@ struct EditInfoForm: View {
         .onAppear {
             title = meeting.displayTitle
             date = DateText.date(meeting.meetingDate) ?? Date()
-            participants = meeting.participants
+            // 原本填的加上会议页上方的说话者
+            let names = (model.detail?.meeting.id == meeting.id ? model.detail?.speakers : nil)?.sorted { $0.key < $1.key }.map(\.value) ?? []
+            prefilled = meeting.participantsWithSpeakers(names, separator: String(localized: "、"))
+            participants = prefilled
         }
     }
 }
@@ -461,6 +519,7 @@ struct StatusBanner: View {
         let running = model.runner.runningJob(for: detail.meeting.id!)
         switch status {
         case .queued:
+            if detail.latestJob?.kind == .download { return AnyView(Label("排队等待下载", systemImage: "clock")) }
             guard detail.latestJob?.kind == .transcribe else { return AnyView(Label("排队等待整理", systemImage: "clock")) }
             // 排第几（R122.3、design §96.3）：不算正在转的那场
             switch model.queuePosition(detail.meeting.id!) {
@@ -494,12 +553,15 @@ struct StatusBanner: View {
         case .failed(let kind, let stored):
             let message = MeetingLanguage.uiStored(stored)
             return AnyView(Label {
-                Text(kind == .transcribe ? String(localized: "转录失败：\(message)") : String(localized: "整理失败：\(message)")).lineLimit(3).textSelection(.enabled)
+                Text(kind == .transcribe ? String(localized: "转录失败：\(message)")
+                     : kind == .download ? String(localized: "下载失败：\(message)") : String(localized: "整理失败：\(message)"))
+                    .lineLimit(3).textSelection(.enabled)
             } icon: {
                 Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.red)
             })
         case .cancelled:
-            return AnyView(Label("已取消转录", systemImage: "xmark.circle"))
+            return AnyView(Label(detail.latestJob?.kind == .download ? String(localized: "已取消下载") : String(localized: "已取消转录"),
+                                 systemImage: "xmark.circle"))
         default:
             return nil
         }
@@ -519,6 +581,9 @@ struct StatusBanner: View {
             Button("先转录这场") { model.prioritizeTranscription([detail.meeting.id!], announce: false) }
             Button("取消") { model.cancelJobs() }
         case .queued, .transcribing, .summarizing: Button("取消") { model.cancelJobs() }
+        case .failed(.download, _):
+            // 从网址导入的下载（R156.7）：同一个网址再排一次
+            Button("重新下载") { model.retry() }
         case .failed(let kind, let message):
             // 设置问题（没登录、key 错误…）而且还没修好（R46.2、design §34.4）：给修的按钮，不放「重试」（重试也一样会失败）
             if kind != .transcribe, LLMError.isSetupProblem(errorKind: detail.latestJob?.errorKind),
@@ -547,7 +612,7 @@ struct StatusBanner: View {
                 }
                 Button("重试") { model.retry() }
             }
-        case .cancelled: Button("重新转录") { model.retry() }
+        case .cancelled: Button(detail.latestJob?.kind == .download ? String(localized: "重新下载") : String(localized: "重新转录")) { model.retry() }
         default: EmptyView()
         }
     }
@@ -675,27 +740,15 @@ struct DraftNotesBanner: View {
 }
 
 /// 声纹自动带入的说话者名字（design §21.4、R19.3）：名字后面标「自动」。
-/// 点一下直接选是别人（最像的几位认识的人，一次改名、记住声音、改会议记录，R33.4），或说不是他
+/// 点一下直接选是别人（最像的几位认识的人，一次改名、记住声音、改会议记录，R33.4），或说不是他（菜单是 `MeetingHeader.nameMenu`）
 private struct AutoSpeakerName: View {
-    @Environment(AppModel.self) private var model
-    let idx: Int
     let name: String
-    let others: [String]
+    let entries: () -> [MenuEntry]
 
     var body: some View {
         HStack(spacing: 3) {
             // 自己画的菜单（R105.5、design §79）
-            FloatingMenuDropdown(name: name, chevron: false, entries: {
-                var items: [MenuEntry] = []
-                if !others.isEmpty {
-                    items.append(.header(String(localized: "是别人：")))
-                    items += others.map { other in .action(other) { model.renameSpeaker(idx, to: other) } }
-                    items.append(.divider)
-                }
-                items.append(.action(String(localized: "其他人…（到逐字稿改名）")) { model.tab = .transcript })
-                items += [.divider, .action(String(localized: "不是\(name)（不知道是谁）")) { model.rejectVoiceprintMatch(idx) }]
-                return items
-            }) {
+            FloatingMenuDropdown(name: name, chevron: false, entries: entries) {
                 Text(name)
             }
             .foregroundStyle(.secondary)   // 名字是灰字，颜色只在头像（R128.3）

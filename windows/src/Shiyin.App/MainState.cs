@@ -85,6 +85,8 @@ public sealed class MainState
         coalesce.IsRepeating = false;
         coalesce.Tick += (_, _) => Ui.Guard(Flush);
         host.Controller.Changed += id => host.Post(() => MarkDirty(id));
+        // AI 工具（本地 MCP）改了資料庫（M§133.4）：AppHost 已經切到 UI 執行緒
+        host.Controller.ExternalChanged += ExternalChange;
         // 雲端紀錄（R144）：正在看的那場的錄音先下載；同步的狀態變了重畫（側欄底部、會議頁的雲朵）
         host.Cloud.Selected = () => Selection;
         host.Cloud.StateChanged += () => host.Post(() => Changed?.Invoke());
@@ -146,6 +148,21 @@ public sealed class MainState
             ReloadDetail(forceAudio: true);
             Changed?.Invoke();
         });
+    }
+
+    /// <summary>
+    /// AI 工具（本地 MCP）在另一個程序改了資料庫（M§133.4、design-windows §11.80）：正在看的那場被移到垃圾桶了（沒在看垃圾桶）
+    /// 就停止播放、取消選取（同 Mac 的 externalChange，不改選下一場）；重新載入由接著來的 Changed 做
+    /// </summary>
+    void ExternalChange()
+    {
+        if (Selection is not long id || ShowTrash) return;
+        Meeting? meeting;
+        try { meeting = host.Db.Meeting(id); }
+        catch (Microsoft.Data.Sqlite.SqliteException e) { Log.Error($"external change read failed: {e.SqliteErrorCode}"); return; }
+        if (meeting?.DeletedAt is null) return;
+        host.Player.Unload();
+        Select(null);
     }
 
     void MarkDirty(long? meetingId)
@@ -323,13 +340,14 @@ public sealed class MainState
     public FolderTree FolderTree { get; private set; } = new([]);
 
     /// <summary>資料夾的名字（R118：只用來顯示）；null、找不到是空字串</summary>
-    public string FolderName(long? id) => id is long folderId ? FolderList.FirstOrDefault(f => f.Id == folderId)?.Name ?? "" : "";
+    public string FolderName(long? id) => FolderTree.Get(id)?.Name ?? "";
 
     /// <summary>完整路徑「產品 / 客戶 / 2026-12」（R153.3、R153.6：會議頁的資料夾、列表的標題、依資料夾分組）；null、找不到是空字串</summary>
     public string FolderPathText(long? id) => FolderTree.PathText(id);
 
     /// <summary>共用資料夾（R151、M§126.2）：0 一般、1 我建立的、2 我加入的（讀記憶體裡的資料夾清單）</summary>
-    public int FolderSharing(long? id) => id is long folderId ? FolderList.FirstOrDefault(f => f.Id == folderId)?.Shared ?? 0 : 0;
+    /// <summary>側欄每一列重畫都會問：用 FolderTree 的字典，不逐一找（code review 2026-12-07，同 Mac 的 folderRecord）</summary>
+    public int FolderSharing(long? id) => FolderTree.Get(id)?.Shared ?? 0;
 
     public void SetSort(MeetingSort sort)
     {
@@ -355,7 +373,11 @@ public sealed class MainState
     }
 
     /// <summary>新會議要放進的資料夾：正在看某個資料夾時就放那裡（null 是不放）</summary>
-    public long? CurrentFolder => ShowTrash ? null : FolderFilter;
+    /// <summary>
+    /// 新錄的、匯入的會議放進的資料夾：正在看的那個。看著共用資料夾時不放：放進去同事就看得到，要自己移進去、經過說明
+    /// （R151.2，2026-12-07 code review 後使用者選的，同 Mac 的 currentFolder）
+    /// </summary>
+    public long? CurrentFolder => ShowTrash || FolderSharing(FolderFilter) != 0 ? null : FolderFilter;
 
     public MeetingStatus? DetailStatus => Detail is null ? null : host.Controller.Status(Detail);
 

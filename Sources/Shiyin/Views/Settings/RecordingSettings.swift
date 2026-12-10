@@ -54,6 +54,7 @@ struct RecordingSettings: View {
     @AppStorage(AppSettings.screenshotHotKeyKey) private var screenshotHotKey = true
     @AppStorage(AppSettings.subtitleHotKeyKey) private var subtitleHotKey = true
     @AppStorage(AppSettings.micHotKeyKey) private var micHotKey = true
+    @AppStorage(AppSettings.micPausedAtStartKey) private var micPausedAtStart = false
     @State private var mutedApps: [String] = []
     @State private var hotKeyFailed = false
 
@@ -80,6 +81,10 @@ struct RecordingSettings: View {
                 MicrophoneOptions(saved: device)
             }
             .disabled(source == "system")
+            // 一开始先暂停麦克风（R116.8、design §90.3）：默认的来源不是「麦克风＋电脑声音」也可以开（录音按钮旁可以换这一场的来源）
+            Toggle("录「麦克风＋电脑声音」时，一开始先暂停麦克风", isOn: $micPausedAtStart)
+            Text("大部分时间是别人说话时用：开始录音后只录电脑声音，要说话时按麦克风图标或 \(GlobalHotKey.micDisplay) 继续录麦克风。")
+                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             // R58.6：其他换麦克风的地方、蓝牙耳机会把系统默认换掉
             Text("录音按钮旁的箭头、录音画面也可以换麦克风。蓝牙耳机连着时，系统默认可能会自动变成耳机的麦克风，现场会议请选这台 Mac 的麦克风。")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)

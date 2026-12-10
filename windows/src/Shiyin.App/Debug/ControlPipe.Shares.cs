@@ -125,17 +125,50 @@ public static partial class ControlPipe
                 return Later(Run);
             }
             case "shareresult": return lastShare?.DeepClone() ?? new JsonObject { ["pending"] = true };
-            // importlink [文字]：打開「從連結匯入」，有文字就先填好；importlinkstate：對話框的狀態（M§99.6）
+            // importlink [文字]：打開「從網址匯入」，有文字就先填好；importlinkstate：對話框的狀態（M§99.6）
             case "importlink" when main is not null:
                 host.Post(() => main.ShowLinkImport(string.Join(' ', args.Skip(1))));
                 return Ok;
+            // dropurl <網址>：同從瀏覽器拖網址進主視窗（M§131.8）
+            case "dropurl" when main is not null:
+                host.Post(() => main.DropUrl(null, string.Join(' ', args.Skip(1))));
+                return Ok;
             case "importlinkstate": return ImportLinkDialog.DebugState?.DeepClone() ?? new JsonObject { ["open"] = false };
-            // importlinkpassword <密碼>：等於在「從連結匯入」的密碼欄位輸入、按「確定」（R137.1）
+            // importlinkpassword <密碼>：等於在「從網址匯入」的密碼欄位輸入、按「確定」（R137.1）
             case "importlinkpassword" when args.Length > 1 && ImportLinkDialog.DebugSubmitPassword is { } submit:
             {
                 var secret = args[1];
                 host.Post(() => submit(secret));
                 return Ok;
+            }
+            // 從網址匯入（M§131.7，名稱同 Mac）：importlinkgo 等於勾同意再按「同意並繼續」或在預覽按「匯入」；mediaconsent on|off；
+            // mediatool install|delete|check：yt-dlp 裝、刪、看版本
+            case "importlinkgo" when ImportLinkDialog.DebugGo is { } go:
+                host.Post(go);
+                return Ok;
+            // mediaconsent on|off：off 同設定的「撤回同意」，排著的、下載中的也取消（R156.3）
+            case "mediaconsent":
+                if (args.Length > 1 && args[1] == "on") MediaImport.SetConsent(host.Settings, true);
+                else host.Controller.WithdrawMediaImportConsent();
+                return Ok;
+            case "mediatool":
+            {
+                var action = args.Length > 1 ? args[1] : "check";
+                async Task<JsonNode> Tool()
+                {
+                    var result = new JsonObject();
+                    try
+                    {
+                        if (action == "install") { await MediaTool.EnsureReady(host.Http, host.Paths, host.Settings, force: true); result["ok"] = true; }
+                        else if (action == "delete") MediaTool.Remove(host.Paths, host.Settings);
+                    }
+                    catch (Exception e) { result["error"] = e.Message; }
+                    result["installed"] = MediaTool.IsInstalled(host.Paths, host.Settings);
+                    result["version"] = await MediaTool.InstalledVersion(host.Paths, host.Settings) ?? "";
+                    result["size"] = MediaTool.InstalledSize(host.Paths, host.Settings);
+                    return result;
+                }
+                return Later(Tool);
             }
             // sharelink <會議 id> <company|team|password|public|none> [密碼]：換連結的權限、改密碼、停止連結（R137.1）
             case "sharelink" when Id(1) is long linkId && args.Length > 2:

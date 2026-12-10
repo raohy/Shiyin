@@ -18,8 +18,8 @@ export const content = {
     ogLocale: 'zh_TW',
     prefix: '',
     images: '/images',
-    og: 'og.png?v=6',
-    ogAlt: 'Mac 和 Windows 的會議紀錄 app',
+    og: 'og.png?v=7',
+    ogAlt: 'Mac、Windows 和 iPhone 的會議紀錄 app',
     notesLang: 'zh',
     appName: '拾音',
     meta: {
@@ -34,9 +34,10 @@ export const content = {
       category: '會議記錄、逐字稿',
       features: ['錄音中即時逐字稿', '錄麥克風和電腦聲音（Zoom、Google Meet、Teams），不用機器人進會議', '在 Mac 本機轉錄，錄音不上傳', '台灣中文夾英文的轉錄（Breeze ASR 25）', '說話者辨識、記住聲紋', '用自己的 Claude、ChatGPT 訂閱或 API 整理會議紀錄', '每一條紀錄附時間點，點了聽原話', '對會議提問', '中文、英文、日文、廣東話、韓文會議', '錄音島：開會時在螢幕上方看得到、控制錄音', '人物：跟每個人開過的會、他負責的待辦', '資料夾：拖曳整理，設條件自動歸類', '錄音中把英文、日文、韓文的逐字稿翻成中文，浮動字幕視窗', '分享會議：透過公司的伺服器或用 email 寄出'],
     },
-    nav: { features: '功能', privacy: '隱私', changelog: '版本說明', languages: '語言', label: '網站', windows: 'Windows', mac: 'Mac' },
+    nav: { features: '功能', privacy: '隱私', changelog: '版本說明', languages: '語言', label: '網站', windows: 'Windows', mac: 'Mac', menu: '選單' },
     // 像成熟產品的官網（docs/website.md §4.12）：首屏大標題、公告列、頁首的下載、段落小標籤、數據列、功能總覽、頁尾
-    slogan: '專心開會，紀錄交給拾音。',
+    // <wbr>：Safari 在 word-break: keep-all 時不把「，」後面當成可以換行，窄的時候會把「。」單獨擠到下一行
+    slogan: '專心開會，<wbr>紀錄交給拾音。',
     announce: { label: (v, s) => `拾音 ${v}：${s}`, close: '關閉公告' },
     head: { download: '下載' },
     eyebrow: { live: '錄音', transcribe: '轉錄', notes: '整理', organize: '資料夾', more: '更多功能', privacy: '隱私', download: '下載' },
@@ -179,7 +180,7 @@ export const content = {
         ['用 Safari 開 Google Meet 時，為什麼錄不到我自己的聲音？', 'Safari 會用 macOS 的回音消除佔住麥克風，這段時間其他 app 從同一支麥克風幾乎收不到聲音，這是 macOS 的限制；對方的聲音不受影響。改用 Chrome 開會，或讓會議和拾音用不同的麥克風（例如會議用耳機、拾音用內建麥克風）就錄得到。'],
         ['可以轉錄已經錄好的檔案嗎？', '可以。把錄音或影片拖進視窗就會轉錄，也可以匯入 srt、vtt、txt 逐字稿。'],
         ['錄音忘了停，兩場會議錄在一起怎麼辦？', '在逐字稿裡第二場開始的那一句按右鍵，選「從這裡分成兩場…」。錄音、逐字稿、標記重點會從那裡切開，變成兩場會議，各自重新整理會議紀錄；30 天內可以從「更多」還原。另外，線上會議結束時拾音會倒數 60 秒後自動停止錄音（按「繼續錄」就不停）；錄音中 15 分鐘沒人說話時會提醒你，30 分鐘會自動停止。'],
-        ['可以在 Claude Code、Codex 裡問我的會議嗎？', '可以。在設定 → AI 工具打開「讓 AI 工具讀取會議」，按一下就加到 Claude Code、Codex 或 Claude Desktop（MCP），拾音不用開著。在 AI 工具裡問「上週的待辦有哪些」，回答會附上會議和時間點的連結。只能讀、不能改；讀到的內容會交給那個 AI 工具處理。'],
+        ['可以在 Claude Code、Codex 裡問我的會議嗎？', '可以。在設定 → AI 工具打開「讓 AI 工具讀取會議」，按一下就加到 Claude Code、Codex 或 Claude Desktop（MCP），拾音不用開著。在 AI 工具裡問「上週的待辦有哪些」，回答會附上會議和時間點的連結。預設只能讀；在設定裡允許的話，AI 工具也能幫你改會議紀錄、取代聽錯的字，或把會議移到垃圾桶。讀到的內容會交給那個 AI 工具處理。'],
       ],
       windows: {
         q: '有 Windows 版或手機版嗎？',
@@ -187,7 +188,7 @@ export const content = {
         available: (href) => `有 Windows 版，Windows 11（x64 和 ARM）都能用，功能跟 Mac 版一樣，<a href="${href}">看 Windows 版</a>。沒有手機版。`,
       },
     },
-    footer: { tagline: '拾音 Shiyin，個人開源專案', windows: 'Windows 版', mac: 'Mac 版' },
+    footer: { tagline: '拾音 Shiyin，個人開發的會議紀錄 app。<br>Mac、Windows 版開源。', windows: 'Windows 版', mac: 'Mac 版' },
     // Windows 版的頁面（docs/website.md §16）：有 Windows 版的 release 才產生
     windowsPage: {
       title: '拾音 Shiyin for Windows｜Windows 會議記錄、逐字稿 app，免費開源、錄音不上傳',
@@ -310,8 +311,8 @@ export const content = {
     ogLocale: 'en_US',
     prefix: '/en',
     images: '/images/en',
-    og: 'og-en.png?v=6',
-    ogAlt: 'A meeting-notes app for Mac and Windows',
+    og: 'og-en.png?v=7',
+    ogAlt: 'A meeting-notes app for Mac, Windows and iPhone',
     notesLang: 'en',
     appName: 'Shiyin',
     meta: {
@@ -326,7 +327,7 @@ export const content = {
       category: 'Meeting notes, transcription',
       features: ['Live transcript while recording', 'Records the microphone and computer audio (Zoom, Google Meet, Teams) with no bot', 'Local transcription on your Mac; recordings are never uploaded', 'Transcription tuned for Mandarin mixed with English (Breeze ASR 25)', 'Speaker identification with voiceprints', 'Meeting notes from your own Claude or ChatGPT subscription or API key', 'Every note has a timestamp that plays the original audio', 'Ask your meetings questions', 'English, Chinese, Japanese, Cantonese and Korean meetings', 'The recording island: see and control the recording at the top of the screen', 'People: every meeting with someone and the action items they own', 'Folders: drag meetings in, or file them automatically with rules', 'Live translation of the transcript and a floating captions window', 'Share meetings through your company server or by email'],
     },
-    nav: { features: 'Features', privacy: 'Privacy', changelog: 'Release notes', languages: 'Language', label: 'Site', windows: 'Windows', mac: 'Mac' },
+    nav: { features: 'Features', privacy: 'Privacy', changelog: 'Release notes', languages: 'Language', label: 'Site', windows: 'Windows', mac: 'Mac', menu: 'Menu' },
     slogan: 'Focus on the meeting. Shiyin takes the notes.',
     announce: { label: (v, s) => `Shiyin ${v}: ${s}`, close: 'Dismiss' },
     head: { download: 'Download' },
@@ -455,7 +456,7 @@ export const content = {
         ['Why is my own voice missing when I use Google Meet in Safari?', 'Safari holds the microphone for macOS echo cancellation, and while it does, other apps get almost nothing from the same microphone. This is a macOS limitation; the other participants are still recorded. Join the meeting in Chrome instead, or use different microphones for the meeting and Shiyin (for example a headset for the meeting and the built-in microphone for Shiyin).'],
         ['Can it transcribe a recording I already have?', 'Yes. Drag the audio or video file into the window and it’s transcribed. You can also import srt, vtt or txt transcripts.'],
         ['I forgot to stop recording and two meetings ended up in one. What can I do?', 'In the transcript, right-click the line where the second meeting starts and choose Split Meeting Here…. The recording, transcript and bookmarks are split there into two meetings, and each gets its own notes; you can undo it from More within 30 days. Shiyin also stops recording 60 seconds after an online meeting ends (click Keep Recording to continue), reminds you after 15 minutes without anyone speaking, and stops recording after 30.'],
-        ['Can I ask about my meetings in Claude Code or Codex?', 'Yes. Turn on “Let AI tools read meetings” in Settings → AI Tools and add Shiyin to Claude Code, Codex or Claude Desktop with one click (MCP); Shiyin doesn’t need to be open. Ask “What are last week’s action items?” and the answer links to the meetings and timestamps. AI tools can only read, not change anything, and what they read is handled by that AI tool.'],
+        ['Can I ask about my meetings in Claude Code or Codex?', 'Yes. Turn on “Let AI tools read meetings” in Settings → AI Tools and add Shiyin to Claude Code, Codex or Claude Desktop with one click (MCP); Shiyin doesn’t need to be open. Ask “What are last week’s action items?” and the answer links to the meetings and timestamps. By default AI tools can only read; if you allow it in Settings, they can also edit notes, replace misheard words or move meetings to the Trash. What they read is handled by that AI tool.'],
       ],
       windows: {
         q: 'Is there a Windows or phone version?',
@@ -463,7 +464,7 @@ export const content = {
         available: (href) => `There’s a Windows version for Windows 11 (x64 and ARM) with the same features: <a href="${href}">Shiyin for Windows</a>. There’s no phone version.`,
       },
     },
-    footer: { tagline: 'Shiyin, a personal open-source project', windows: 'Windows', mac: 'Mac' },
+    footer: { tagline: 'Shiyin, a meeting-notes app by an independent developer.<br>The Mac and Windows apps are open source.', windows: 'Windows', mac: 'Mac' },
     windowsPage: {
       title: 'Shiyin for Windows: Free Meeting Notes App, Transcribed Locally',
       description: 'Record Zoom, Meet and Teams without a bot, transcribe on your Windows 11 PC, and get meeting notes where every item has a timestamp that plays what was said. Faster with an NVIDIA graphics card. Recordings are never uploaded. Free and open source.',
@@ -585,8 +586,8 @@ export const content = {
     ogLocale: 'ja_JP',
     prefix: '/ja',
     images: '/images/en',
-    og: 'og-ja.png?v=6',
-    ogAlt: 'Mac と Windows の議事録アプリ',
+    og: 'og-ja.png?v=7',
+    ogAlt: 'Mac・Windows・iPhone の議事録アプリ',
     notesLang: 'en',
     appName: '拾音',
     meta: {
@@ -601,8 +602,8 @@ export const content = {
       category: '會議記錄、逐字稿',
       features: ['錄音中即時逐字稿', '錄麥克風和電腦聲音（Zoom、Google Meet、Teams），不用機器人進會議', '在 Mac 本機轉錄，錄音不上傳', '台灣中文夾英文的轉錄（Breeze ASR 25）', '說話者辨識、記住聲紋', '用自己的 Claude、ChatGPT 訂閱或 API 整理會議紀錄', '每一條紀錄附時間點，點了聽原話', '對會議提問', '中文、英文、日文、廣東話、韓文會議'],
     },
-    nav: { features: '機能', privacy: 'プライバシー', changelog: 'リリースノート', languages: '言語', label: 'サイト', windows: 'Windows', mac: 'Mac' },
-    slogan: '会議に集中。議事録は拾音に。',
+    nav: { features: '機能', privacy: 'プライバシー', changelog: 'リリースノート', languages: '言語', label: 'サイト', windows: 'Windows', mac: 'Mac', menu: 'メニュー' },
+    slogan: '会議に集中。<wbr>議事録は拾音に。',
     announce: { label: (v, s) => `拾音 ${v}：${s}`, close: '閉じる' },
     head: { download: 'ダウンロード' },
     eyebrow: { live: '録音', transcribe: '文字起こし', notes: '議事録', organize: 'フォルダ', more: 'その他の機能', privacy: 'プライバシー', download: 'ダウンロード' },
@@ -738,7 +739,7 @@ export const content = {
         available: (href) => `Windows 版があります。Windows 11（x64 と ARM）で、Mac 版と同じ機能を使えます（<a href="${href}">Windows 版</a>）。スマートフォン版はありません。`,
       },
     },
-    footer: { tagline: '拾音 Shiyin、個人のオープンソースプロジェクト', windows: 'Windows 版', mac: 'Mac 版' },
+    footer: { tagline: '拾音 Shiyin、個人開発の議事録アプリ。<br>Mac 版・Windows 版はオープンソースです。', windows: 'Windows 版', mac: 'Mac 版' },
     windowsPage: {
       title: '拾音 Shiyin for Windows｜Windows の議事録・文字起こしアプリ（無料、ローカル処理）',
       description: 'Windows 11 で録音して文字起こしし、議事録にまとめます。Zoom、Meet、Teams もボットなしで録音でき、録音はアップロードされません。NVIDIA のグラフィックスカードがあると文字起こしが速くなります。無料、オープンソース。',

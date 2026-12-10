@@ -1,8 +1,9 @@
 import SwiftUI
 
-/// 设置「高级」的「AI 工具（MCP）」（design §44.4）：开关、加到 Claude Code、Codex、Claude Desktop、复制设置
+/// 设置「AI 工具」（design §44.4）：开关、AI 工具可以做的事（design §133.5）、加到 Claude Code、Codex、Claude Desktop、复制设置
 struct MCPSettings: View {
     @AppStorage(AppSettings.mcpEnabledKey) private var enabled = false
+    @AppStorage(AppSettings.mcpAccessKey) private var accessSetting = ""
     @State private var hasClaude = false
     @State private var hasCodex = false
     @State private var hasDesktop = false
@@ -32,11 +33,21 @@ struct MCPSettings: View {
             if blocked {
                 Text("公司的企业服务器关掉了这个功能。")
             } else {
-                Text("Claude Code、Claude Desktop、Codex 等支持 MCP 的 AI 工具可以搜索、读你的会议记录和逐字稿（只能读、不能改），拾音不用开着。读到的内容会交给那个 AI 工具处理，跟整理会议记录一样会离开这台电脑。")
+                Text("Claude Code、Claude Desktop、Codex 等支持 MCP 的 AI 工具可以搜索、读你的会议记录和逐字稿，拾音不用开着。读到的内容会交给那个 AI 工具处理，跟整理会议记录一样会离开这台电脑。")
             }
         }
         .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         if enabled && !blocked {
+            // 修改、删除要用户自己允许（design §133.5、R158.1）；只能读取时不留值
+            Picker("AI 工具可以做的事", selection: Binding(get: { MCPAccess(setting: accessSetting) }, set: { new in
+                if new == .read { UserDefaults.standard.removeObject(forKey: AppSettings.mcpAccessKey) } else { accessSetting = new.rawValue }
+            })) {
+                Text("只能读取").tag(MCPAccess.read)
+                Text("可以修改").tag(MCPAccess.edit)
+                Text("可以修改和删除").tag(MCPAccess.delete)
+            }
+            .pickerStyle(.radioGroup)
+            Text(accessNote).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             HStack {
                 Button("加到 Claude Code") { run { await MCPSetup.addToClaudeCode() } }
                     .disabled(busy || !hasClaude)
@@ -60,6 +71,15 @@ struct MCPSettings: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
             }
+        }
+    }
+
+    /// 选的权限能做什么
+    private var accessNote: String {
+        switch MCPAccess(setting: accessSetting) {
+        case .read: String(localized: "AI 工具只能搜索、读会议，不能改。")
+        case .edit: String(localized: "AI 工具可以改会议记录、标题、日期、参与者、文件夹、说话者的名字，也可以取代逐字稿里的字。改过的会议记录可以从版本记录复原。正在录音、转录或整理的会议不能改。")
+        case .delete: String(localized: "AI 工具可以改会议记录、标题、日期、参与者、文件夹、说话者的名字，也可以取代逐字稿里的字，或把会议移到垃圾桶（30 天内可以还原）。改过的会议记录可以从版本记录复原。正在录音、转录或整理的会议不能改。")
         }
     }
 

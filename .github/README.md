@@ -86,7 +86,7 @@ A meeting-notes app for macOS. Record a meeting (in person or online) and watch 
 
   You can also share straight to AirDrop, Mail or Messages when exporting.
 - **Ask your meetings**: ask a question in plain language in a meeting’s Ask tab (“What budget did we settle on?”) and get an answer with timestamps you can click. Ask in the toolbar searches all meetings, the current folder or the last 30 days, and tells you which meeting each answer came from
-- **Let AI tools read meetings (MCP)**: turn on “Let AI tools read meetings” in Settings → Advanced and add Shiyin to Claude Code, Codex or Claude Desktop with one click (other MCP tools can use the copied settings). AI tools can list and search your meetings and read the notes, transcripts and action items across meetings; answers link to the meeting and timestamp, which opens Shiyin right there. It works together with your other tools (turning action items into tickets, writing a weekly report). Read-only, and Shiyin doesn’t need to be open; a company’s enterprise server can turn it off
+- **Let AI tools read meetings (MCP)**: turn on “Let AI tools read meetings” in Settings → AI Tools and add Shiyin to Claude Code, Codex or Claude Desktop with one click (other MCP tools can use the copied settings). AI tools can list and search your meetings and read the notes, transcripts and action items across meetings; answers link to the meeting and timestamp, which opens Shiyin right there. It works together with your other tools (turning action items into tickets, writing a weekly report). Read-only by default; choose “Can edit” or “Can edit and delete” in Settings to let them edit notes, titles and speaker names, replace misheard words or move meetings to the Trash. Shiyin doesn’t need to be open; a company’s enterprise server can turn it off
 - **Organize**: folders (by project or client) that open in place in the sidebar; drag meetings in or right-click to move them, or let rules file them automatically; full-text search across all meetings; Trash (restore within 30 days)
 - **Also**: playback at 0.75×–2×, Fix Wording (corrects a term in the transcript and the notes at once), recordings compressed to m4a after transcription, notifications when a meeting is done or fails, in-app updates, Help → Report a Problem… (includes the version and setup, never meeting content)
 
@@ -174,6 +174,10 @@ pwsh scripts/windows/pack.ps1 -Version 4.0.0 -Arch x64 -Whisper build\whisper-x6
 
 The code that doesn’t touch the UI (database, prompts, summarizers, transcription pipeline) can be tested on a Mac too: `cd windows && dotnet test --project tests/Shiyin.Tests`.
 
+## iPhone
+
+Shiyin for iPhone is on the [App Store](https://apps.apple.com/app/id6841512998) (iOS 26 or later, free download); see the [website](https://shiyin.weibuilds.com/en/iphone/). Recording and the live transcript run on the iPhone; final transcription, speaker identification and notes are handled by Shiyin Cloud or your company’s Shiyin server (nothing is sent until you turn on Cloud Processing, and recordings are deleted once transcribed). Meetings move between iPhone, Mac and Windows as .shiyin bundles.
+
 ## Enterprise server
 
 A company can run a Shiyin enterprise server on its own machines (a separate project, not in this repo; the API between the app and the server is described in [`docs/design.md`](../docs/design.md) §36). Once employees sign in:
@@ -252,11 +256,11 @@ The app checks that a new version is signed the same way as the running app. Aft
 | Recordings, transcripts, database, models | `~/Library/Application Support/Shiyin` (permissions 700, not synced by iCloud) |
 | Recording, transcription, speaker identification | Entirely on your Mac, offline |
 | Summarizing, revising, asking, guessing speaker names | The transcript text, your notes, the glossary and the meeting details go to the service you chose (Anthropic, OpenAI, Google, or the URL you entered for an OpenAI-compatible API). Asking all meetings only sends the relevant excerpts. Recordings are never sent |
-| Let AI tools read meetings (only when turned on) | Meeting content you ask about in Claude Code, Codex, Claude Desktop or another AI tool (notes, transcripts, your notes) is handled by that tool and leaves your computer, just like summarizing. Read-only; meetings in the Trash or still being recorded aren’t available; turn the switch off to stop access |
+| Let AI tools read meetings (only when turned on) | Meeting content you ask about in Claude Code, Codex, Claude Desktop or another AI tool (notes, transcripts, your notes) is handled by that tool and leaves your computer, just like summarizing. Read-only unless you allow editing and deleting; meetings in the Trash or still being recorded aren’t available; turn the switch off to stop access |
 | Voiceprints | Speakers’ voice features (a list of numbers, not audio) are kept only in the local database: never uploaded, never included in exported .shiyin packages. Delete them or turn them off in Settings → Speakers & Glossary |
 | Enterprise server (only when signed in) | Recordings go to your company’s own server for transcription, not through any other cloud service, and are deleted once transcribed. With “Company” as the summarizer, the transcript goes to the company’s server and is summarized by the model the company chose. The Mac identifies speakers locally; on Windows the server does it and sends the voiceprints back, which are kept only on your PC. The sign-in token is stored in the Keychain (Credential Manager on Windows). The company’s dashboard only sees usage, never meeting content |
 | Report a Problem | Only opens GitHub in your browser when you click “Report on GitHub”; you see the text and submit it yourself. It contains the version, your setup and the kinds of errors (plus the server version when you’re signed in to an enterprise server), never meeting content, file names, API keys, or the server URL or account |
-| Anonymous usage statistics | Once a day, Shiyin sends its developer an anonymous summary: version, system, minutes recorded and transcribed, which features were used (including whether the enterprise server was used for transcription or summarizing), and how many tasks failed and why (for example not signed in or a wrong key, without the error messages), with a random anonymous ID. It never includes meeting titles, transcripts, notes, names, voiceprints, server URLs, company names or files. You can turn it off in Settings → Advanced |
+| Anonymous usage statistics | Once a day, Shiyin sends its developer an anonymous summary: version, system, minutes recorded and transcribed, which features were used (including whether the enterprise server was used for transcription or summarizing), how many tasks failed and why (for example not signed in or a wrong key, without the error messages), and how often in-app updates were offered or failed (with the kind of failure), with a random anonymous ID. It never includes meeting titles, transcripts, notes, names, voiceprints, server URLs, company names or files. You can turn it off in Settings → Advanced |
 | API keys | Stored in the macOS Keychain, never in files or logs |
 | “Don’t summarize” with usage statistics turned off | Fully offline |
 | OpenAI-compatible API on your Mac (Ollama, LM Studio) | Summarizing happens on this Mac too; nothing leaves your computer |
@@ -337,7 +341,7 @@ Interface strings are written in Traditional Chinese in the code and looked up i
 - Summarizing with Claude usually takes 30–70 seconds, occasionally a few minutes.
 - English meetings: on a public English meeting excerpt (AMI, 4 speakers), the word error rate is about 36% with Breeze, 34% with Qwen3-ASR and 37% with the macOS transcriber (about 33%, 31% and 34% without filler words), mostly words missed while people talk over each other.
 - Japanese meetings: on a public expert hearing in the Japanese Diet (6 speakers), the character error rate with Whisper large-v3-turbo is about 8–9%. The reference is the official Diet record, which drops filler words, so the real error rate is lower.
-- Not yet: languages other than English, Chinese and Japanese, a Japanese interface, calendar integration, an iPhone version.
+- Not yet: languages other than English, Chinese and Japanese, a Japanese interface, calendar integration.
 
 ## Development notes
 
@@ -364,12 +368,6 @@ How Shiyin was built and where it got stuck, on the author’s blog [Wei Builds]
 | [GRDB.swift](https://github.com/groue/GRDB.swift) | SQLite database, full-text search | MIT |
 
 The transcription and speaker identification models aren’t in this repo; they are downloaded on first use. The app and the DMG include the full license terms of these packages: see the About Shiyin window, or `Third-Party Licenses.txt` in the DMG (generated by `scripts/dev/make-third-party-licenses.sh`; rerun it after updating dependencies).
-
-## Support
-
-Shiyin is a free, personal open-source project created by upstream author [juinwei7](https://github.com/juinwei7/Shiyin). If you find it useful, you can buy the original author a coffee on Ko-fi:
-
-[![Buy the original author a coffee on Ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/weiwei_chang)
 
 ## License
 

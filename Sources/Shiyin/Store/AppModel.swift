@@ -27,7 +27,12 @@ enum MeetingStatus: Equatable {
             let name = stage.isEmpty || stage == String(localized: "转录") ? String(localized: "转录中") : String(localized: "\(stage)中")
             return p.map { "\(name) \(Int($0 * 100))%" } ?? name
         case .summarizing: return String(localized: "整理中")
-        case .failed(let kind, _): return kind == .transcribe ? String(localized: "转录失败") : String(localized: "整理失败")
+        case .failed(let kind, _):
+            switch kind {
+            case .transcribe: return String(localized: "转录失败")
+            case .download: return String(localized: "下载失败")
+            default: return String(localized: "整理失败")
+            }
         case .cancelled: return String(localized: "已取消")
         case .review(let n): return String(localized: "待确认 \(n) 题")
         case .done: return String(localized: "完成")
@@ -413,7 +418,7 @@ final class AppModel {
     var sharedWithMe: [EnterpriseShares.SharedItem] = []
     var selectedShared: String?
     var shareTarget: ShareTarget?
-    /// 「从链接导入」的弹窗（R135）：不是 nil 时打开
+    /// 「从网址导入」的弹窗（R135）：不是 nil 时打开
     var linkImport: LinkImport?
     /// 旧用户的「账号」弹窗（R136.4）
     var showAccountSheet = false
@@ -602,6 +607,7 @@ final class AppModel {
             Task { await self.liveTranslator.start(language: language, enabled: AppSettings.liveTranslation, keepTranslations: true) }
         }
         notifier.onOpen = { [weak self] id in self?.reveal(id) }
+        notifier.isRecording = { [weak self] in self?.recorder.isRecording == true }
     }
 
     private var started = false
@@ -669,6 +675,8 @@ final class AppModel {
         purgeExpiredEdits()
         recoverRecordings()
         runner.start()
+        // AI 工具（本地 MCP）在另一个程序改了数据库（design §133.4）
+        MCPChangeNotice.observe { AppModel.shared.externalChange() }
         // 语言检测模型很小（60 MB），开着自动检测就先下载好
         if AppSettings.autoDetectLanguage { models.autoStart(.languageDetection) }
         GlobalHotKey.shared.onPress = { [weak self] in self?.toggleRecording() }
@@ -683,6 +691,12 @@ final class AppModel {
             GlobalHotKey.shared.setSubtitleEnabled(AppSettings.subtitleHotKey)
             GlobalHotKey.shared.setMicEnabled(AppSettings.micHotKey)
             self?.recordingStartedTranslation()
+            // 一开始先暂停麦克风（R116.8）：提示一次，怕忘了打开
+            if self?.recorder.micPaused == true {
+                self?.noticeMessage = AppSettings.micHotKey
+                    ? String(localized: "麦克风先暂停了：要说话时按麦克风图标或 \(GlobalHotKey.micDisplay) 继续录")
+                    : String(localized: "麦克风先暂停了：要说话时按麦克风图标继续录")
+            }
             // 录音中提问（design §129.1）：右栏回到「我的笔记」，提问区列这场的问答
             self?.recordingSideTab = .notes
             self?.liveJump = nil
@@ -717,6 +731,16 @@ final class AppModel {
 
     private func assign<Value: Equatable>(_ keyPath: ReferenceWritableKeyPath<AppModel, Value>, _ value: Value) {
         if self[keyPath: keyPath] != value { self[keyPath: keyPath] = value }
+    }
+
+    /// AI 工具（本地 MCP）在另一个程序改了数据库（design §133.4）：重新加载（云端记录跟着排同步）；
+    /// 正在看的那场被移到垃圾桶了（没在看垃圾桶）就停止播放、取消选中
+    func externalChange() {
+        reload()
+        if let id = selection, !showTrash, (try? db.meeting(id))?.deletedAt != nil {
+            player.unload()
+            selection = nil
+        }
     }
 
     func reload() {
@@ -867,13 +891,14 @@ final class AppModel {
     func status(meetingId: Int64, latestJob: Job?, reviewCount: Int) -> MeetingStatus {
         if recorder.meetingId == meetingId { return .recording }
         if let running = runner.runningJob(for: meetingId) {
-            return running.job.kind == .transcribe ? .transcribing(running.progress, running.stage) : .summarizing
+            // 从网址导入的下载同转录显示进度（「下载中 45%」，design §131.5）
+            return [.transcribe, .download].contains(running.job.kind) ? .transcribing(running.progress, running.stage) : .summarizing
         }
         if let job = latestJob {
             switch job.status {
             case .queued, .running: return .queued
             case .failed: return .failed(job.kind, job.error ?? "")
-            case .cancelled where job.kind == .transcribe: return .cancelled
+            case .cancelled where job.kind == .transcribe || job.kind == .download: return .cancelled
             default: break
             }
         }

@@ -121,6 +121,8 @@ final class ModelStore: NSObject {
 
     private(set) var states: [Model: State] = [:]
     private(set) var diarizerState: State = .missing
+    /// 最近一次下载失败是连接类的错误（design §132.4）：提示改用镜像。有模型下载成功、换来源时清掉
+    private(set) var connectivityFailed = false
     /// Nemotron-3 说话者识别（design §61.2、R87）：FluidAudio 下载，只有进度的比例
     private(set) var nemotronState: State = .missing
     private var nemotronTask: Task<Void, Never>?
@@ -205,7 +207,7 @@ final class ModelStore: NSObject {
         if let resume = try? Data(contentsOf: Self.resumeDataPath(model)) {
             task = session.downloadTask(withResumeData: resume)
         } else {
-            var url = Self.info(model).url
+            var url = AppSettings.modelSource.url(Self.info(model).url)
             #if DEBUG
             url = debugURLs[model] ?? url
             #endif
@@ -215,7 +217,7 @@ final class ModelStore: NSObject {
         tasks[model] = task
         states[model] = .downloading(received: 0, total: Self.info(model).size)
         task.resume()
-        log.info("model download started: \(model.rawValue, privacy: .public)")
+        log.info("model download started: \(model.rawValue, privacy: .public) source=\(AppSettings.modelSource.rawValue, privacy: .public)")
     }
 
     /// 需要时自动下载（日文会议第一次转录）：只在还没下载过时开始，用户暂停或下载失败就不自动重来
@@ -227,8 +229,10 @@ final class ModelStore: NSObject {
         guard case .downloading(let received, let total) = state(model), let task = tasks[model] else { return }
         task.cancel { [weak self] data in
             Task { @MainActor in
+                // 等回呼的时候换了来源（已经当成暂停、丢掉续传资料）或删掉了：旧网址的续传资料不要了（code review，R157.3）
+                guard let self, self.tasks[model] == nil, case .downloading = self.state(model) else { return }
                 if let data { try? data.write(to: Self.resumeDataPath(model)) }
-                self?.states[model] = .paused(received: received, total: total)
+                self.states[model] = .paused(received: received, total: total)
             }
         }
         tasks[model] = nil
@@ -242,6 +246,41 @@ final class ModelStore: NSObject {
         states[model] = .missing
     }
 
+    // MARK: 下载来源（design §132.2、R157.3）
+
+    /// 换了下载来源：下载中、失败的用新的来源重新下载，暂停的维持暂停；续传资料记着原本的网址，都丢掉。
+    /// 已经下载好的、没下载过的不动。说话者识别模型失败的也重新准备（Nemotron-3 只从官方下载，不动）
+    func sourceChanged() {
+        connectivityFailed = false
+        for model in Model.allCases {
+            let restart: Bool
+            switch state(model) {
+            case .downloading(_, let total) where tasks[model] == nil:   // 刚按了暂停、还在等取消的回呼：照暂停的处理
+                states[model] = .paused(received: 0, total: total)
+                restart = false
+            case .downloading:
+                tasks[model]?.cancel()   // 取消的回呼不改状态（NSURLErrorCancelled）
+                tasks[model] = nil
+                restart = true
+            case .failed: restart = true
+            case .paused(_, let total):
+                states[model] = .paused(received: 0, total: total)
+                restart = false
+            default: continue
+            }
+            try? FileManager.default.removeItem(at: Self.resumeDataPath(model))
+            if restart {
+                states[model] = .missing
+                start(model)
+            }
+        }
+        if case .failed = diarizerState {
+            diarizerState = .missing
+            prepareDiarizer()
+        }
+        log.info("model source changed: \(AppSettings.modelSource.rawValue, privacy: .public)")
+    }
+
     // MARK: 说话者识别模型（由 FluidAudio 下载，见 design §6.3）
 
     func prepareDiarizer() {
@@ -251,8 +290,10 @@ final class ModelStore: NSObject {
             do {
                 _ = try await Diarizer.prepare()
                 diarizerState = .installed
+                connectivityFailed = false
             } catch {
                 diarizerState = .failed(error.localizedDescription)
+                if ModelSource.isConnectivityError(error) { connectivityFailed = true }
             }
         }
     }
@@ -307,6 +348,7 @@ final class ModelStore: NSObject {
                         try FileManager.default.moveItem(at: downloadedFile, to: destination)
                         try? FileManager.default.removeItem(at: Self.resumeDataPath(model))
                         self.states[model] = .installed
+                        self.connectivityFailed = false
                         log.info("model installed: \(model.rawValue, privacy: .public)")
                         self.onInstalled?(model)
                     } catch {
@@ -386,6 +428,7 @@ extension ModelStore: URLSessionDownloadDelegate {
             // 没有新的续传资料就丢掉旧的：旧的可能已经不能用，留着的话每次「继续下载」都会一样失败
             if let resume { try? resume.write(to: Self.resumeDataPath(model)) } else { try? FileManager.default.removeItem(at: Self.resumeDataPath(model)) }
             tasks[model] = nil
+            connectivityFailed = ModelSource.isConnectivityError(error)
             // 系统的错误说明本身可能已经有句号
             let reason = error.localizedDescription.trimmingCharacters(in: CharacterSet(charactersIn: "。. "))  // l10n-skip
             states[model] = .failed(resume != nil

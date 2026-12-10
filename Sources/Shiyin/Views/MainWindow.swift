@@ -192,7 +192,8 @@ struct MainView: View {
             detailContent
         }
         .dropDestination(for: URL.self) { urls, _ in
-            model.requestImport(urls)
+            // 浏览器拖过来的网址（网址列、页面上的链接）：打开「从网址导入」（R156.12）；文件照旧导入
+            model.handleDrop(urls)
             return true
         } isTargeted: { dropTargeted = $0 }
         .overlay {
@@ -317,7 +318,7 @@ struct MeetingRowView: View {
         VStack(alignment: .leading, spacing: 3) {
             Text(row.meeting.displayTitle).lineLimit(1).contentGlyphs(row.meeting.meetingLanguage)
             HStack(spacing: 8) {
-                Text(shortDate).monospacedDigit().foregroundStyle(.secondary)
+                Text(Self.shortDate(row.meeting.meetingDate)).monospacedDigit().foregroundStyle(.secondary)
                 Text(status.label).foregroundStyle(color)
             }
             .font(.caption)
@@ -328,9 +329,10 @@ struct MeetingRowView: View {
         .padding(.vertical, 3)
     }
 
-    private var shortDate: String {
-        let parts = row.meeting.meetingDate.split(separator: "-")
-        guard parts.count == 3 else { return row.meeting.meetingDate }
+    /// 列上的日期：今年的只写月日（12/07），其他年写年月日；文件夹展开的会议也用（R101.7）
+    static func shortDate(_ meetingDate: String) -> String {
+        let parts = meetingDate.split(separator: "-")
+        guard parts.count == 3 else { return meetingDate }
         let thisYear = String(Calendar.current.component(.year, from: Date()))
         return parts[0] == thisYear ? "\(parts[1])/\(parts[2])" : "\(parts[0])/\(parts[1])/\(parts[2])"
     }
@@ -355,19 +357,30 @@ struct EmptyDetailView: View {
             ContentUnavailableView {
                 Label("还没有会议", systemImage: "waveform")
             } description: {
-                Text("按「录音」开始，或把录音档拖进来。")
+                // 说明的宽度只放得下约 13 个字：自己在逗号后换行，不让它断在词中间
+                Text("按「录音」开始，\n或导入录音档、视频的网址。")
             } actions: {
-                HStack {
-                    Button("开始录音") { model.startRecording() }
-                        .primaryActionStyle()
-                    Button("准备会议") { model.openPreparation() }
-                    Button("导入录音…") { model.showFileImporter = true }
-                    Button("看使用说明") { openWindow(id: "guide") }
+                // 三种添加会议的方式（R156.12）；使用说明放下面一行链接字
+                VStack(spacing: 12) {
+                    HStack {
+                        Button("开始录音") { model.startRecording() }
+                            .primaryActionStyle()
+                        Button("导入文件…") { model.showFileImporter = true }
+                        Button("从网址导入…") { model.showLinkImport() }
+                    }
+                    // 英文的三颗按钮比说明宽，不固定的话最后一颗被截断（「Import from UR…」）
+                    .fixedSize()
+                    HStack {
+                        Button("准备会议") { model.openPreparation() }
+                        Button("看使用说明") { openWindow(id: "guide") }
+                    }
+                    .buttonStyle(.borderless)
+                    .foregroundStyle(.secondary)
                 }
             }
         } else {
             ContentUnavailableView("从左边选一场会议", systemImage: "waveform",
-                                   description: Text("也可以把新的录音档拖进来。"))
+                                   description: Text("也可以把录音档拖进来，或从网址导入（⇧⌘O）。"))
         }
     }
 }

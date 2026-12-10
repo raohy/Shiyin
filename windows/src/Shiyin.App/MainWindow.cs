@@ -221,6 +221,8 @@ public sealed partial class MainWindow : Window
         host.Notifier.Toast += ShowNotice;
         host.Controller.Notice += m => host.Post(() => ShowNotice(m));
         host.Controller.Error += m => host.Post(() => ShowError(m));
+        // 撤回同意後按「重新下載」（R156.3）：打開「從網址匯入」重新同意，按「匯入」重新下載那一場
+        host.Controller.DownloadNeedsConsent += (id, url) => host.Post(() => ShowLinkImport(url, id));
         host.Controller.Reveal += id => host.Post(() => Reveal(id));
         // 再找不確定的地方找到了（M§88）：選取中的那場展開待確認（紀錄存檔後畫面會跟著重畫）
         host.Controller.MoreReviewFound += (id, count) => host.Post(() => { if (count > 0 && State.Selection == id) State.ReviewExpanded = true; });
@@ -389,7 +391,10 @@ public sealed partial class MainWindow : Window
         {
             // 拖到沒有收東西的地方：亮著的列、標題、垃圾桶收掉（列的 DragLeave 不一定來，2026-11-16 虛擬機：拖過去的列一直亮著）
             ClearDropTargets();
-            if (e.DataView.Contains(StandardDataFormats.StorageItems)) e.AcceptedOperation = DataPackageOperation.Copy;
+            // 檔案照舊匯入；瀏覽器拖過來的網址（WebLink、文字）打開「從網址匯入」（R156.12）
+            if (e.DataView.Contains(StandardDataFormats.StorageItems) || e.DataView.Contains(StandardDataFormats.WebLink)
+                || e.DataView.Contains(StandardDataFormats.Text))
+                e.AcceptedOperation = DataPackageOperation.Copy;
         };
         root.DragLeave += (_, _) => ClearDropTargets();
         root.Drop += async (_, e) =>
@@ -397,9 +402,21 @@ public sealed partial class MainWindow : Window
             // 事件裡的 async 同 async void：沒接到的例外會直接結束 app（拿不到拖進來的檔案時 GetStorageItemsAsync 會丟 COMException）
             try
             {
-                if (!e.DataView.Contains(StandardDataFormats.StorageItems)) return;
-                var items = await e.DataView.GetStorageItemsAsync();
-                RequestImport(items.OfType<StorageFile>().Select(f => f.Path).ToList());
+                // 瀏覽器拖連結時常常多附一個 .url 捷徑檔（Chromium 的虛擬檔案）：有 http、https 的網址連結就當網址，不當檔案匯入；
+                // 網址連結是 file:// 這類的照舊看檔案
+                if (e.DataView.Contains(StandardDataFormats.WebLink)
+                    && MediaLink.DroppedUrl(await e.DataView.GetWebLinkAsync(), null) is { } web)
+                {
+                    ShowLinkImport(web);
+                    return;
+                }
+                if (e.DataView.Contains(StandardDataFormats.StorageItems))
+                {
+                    var items = await e.DataView.GetStorageItemsAsync();
+                    RequestImport(items.OfType<StorageFile>().Select(f => f.Path).ToList());
+                    return;
+                }
+                if (e.DataView.Contains(StandardDataFormats.Text)) DropUrl(null, await e.DataView.GetTextAsync());
             }
             catch (Exception ex) { Log.Error($"drop failed: {ex.GetType().Name} 0x{ex.HResult:X8}"); }
         };
@@ -752,20 +769,31 @@ public sealed partial class MainWindow : Window
         FrameworkElement? import = null;
         if (!State.ShowTrash)
         {
-            // 點字＝匯入檔案；旁邊的箭頭還有「從連結匯入…」（R135，同 Mac 的 Menu(primaryAction:)）
-            var link = Ui.Link(L.T("匯入"), () => _ = PickAndImport());
-            ToolTipService.SetToolTip(link, L.T("匯入錄音、影片、逐字稿或 .shiyin 封包（Ctrl+O）"));
-            var more = new HyperlinkButton { Content = new FontIcon { Glyph = "\uE70D", FontSize = 10 }, Padding = new Thickness(4, 2, 4, 2) };
-            Ui.PlainLink(more);
-            AutomationProperties.SetName(more, L.T("更多匯入方式"));
-            ToolTipService.SetToolTip(more, L.T("更多匯入方式"));
+            // 點了跳選單：匯入檔案、從網址匯入（R156.12、M§131.8、D249；原本點字直接選檔，網址匯入藏在箭頭裡找不到）
+            var button = Ui.PlainLink(new HyperlinkButton
+            {
+                Content = Ui.Row(4, new TextBlock { Text = L.T("匯入") },
+                    new FontIcon { Glyph = "\uE70D", FontSize = 10, VerticalAlignment = VerticalAlignment.Center }),
+                Padding = new Thickness(0),
+            });
+            AutomationProperties.SetName(button, L.T("匯入"));
+            ToolTipService.SetToolTip(button, L.T("匯入錄音、影片、逐字稿或 .shiyin 封包（Ctrl+O），或從網址匯入影片、音檔（Ctrl+Shift+O）"));
             var menu = new MenuFlyout { Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.TopEdgeAlignedRight };
-            menu.Items.Add(Ui.Item(L.T("匯入錄音或檔案…"), () => _ = PickAndImport(), glyph: "\uE8E5"));
-            menu.Items.Add(Ui.Item(L.T("從連結匯入…"), () => ShowLinkImport(), glyph: "\uE71B"));
-            more.Click += (_, _) => menu.ShowAt(more);
-            import = Ui.Row(2, link, more);
+            menu.Items.Add(MenuLook.Hint(Ui.Item(L.T("匯入錄音或檔案…"), () => _ = PickAndImport(), glyph: "\uE8E5"), "Ctrl+O"));
+            // MenuFlyoutItem 畫不了第二行：「影片、音檔、分享連結」放在滑過的說明（design-windows §11.78）
+            var fromUrl = MenuLook.Hint(Ui.Item(L.T("從網址匯入…"), () => ShowLinkImport(), glyph: "\uE71B"), "Ctrl+Shift+O");
+            ToolTipService.SetToolTip(fromUrl, L.T("影片、音檔、分享連結"));
+            menu.Items.Add(fromUrl);
+            button.Click += (_, _) => menu.ShowAt(button);
+            import = button;
         }
         footer.Children.Add(Ui.Bar(trash, null, import));
+    }
+
+    /// <summary>拖進來的不是檔案：瀏覽器的網址打開「從網址匯入」、帶好網址（R156.12）；DEBUG 的 dropurl 也走這裡</summary>
+    public void DropUrl(Uri? webLink, string? text)
+    {
+        if (MediaLink.DroppedUrl(webLink, text) is { } url) ShowLinkImport(url);
     }
 
     FrameworkElement EmptyDetail()
@@ -774,11 +802,18 @@ public sealed partial class MainWindow : Window
         if (State.ShowTrash)
             content = Ui.Column(8, Ui.Text(L.T("垃圾桶"), 20, bold: true), Ui.Text(L.T("選一場會議來還原或永久刪除。"), color: Ui.Secondary));
         else if (State.Meetings.Count == 0)
-            content = Ui.Column(12, Ui.Text(L.T("還沒有會議"), 20, bold: true), Ui.Text(L.T("按「錄音」開始，或把錄音檔拖進來。"), color: Ui.Secondary),
+        {
+            // 三種新增會議的方式（R156.12）；使用說明放下面一行連結字
+            var guide = Ui.PlainLink(Ui.Link(L.T("看使用說明"), () => App.Current.ShowGuide()), Ui.Secondary);
+            guide.HorizontalAlignment = HorizontalAlignment.Left;
+            content = Ui.Column(12, Ui.Text(L.T("還沒有會議"), 20, bold: true),
+                Ui.Text(L.T("按「錄音」開始、把錄音檔拖進來，或從網址匯入影片、音檔。"), color: Ui.Secondary),
                 Ui.Row(8, Ui.Button(L.T("開始錄音"), () => host.Controller.StartRecording(State.CurrentFolder), accent: true),
-                    Ui.Button(L.T("匯入錄音…"), () => _ = PickAndImport()), Ui.Button(L.T("看使用說明"), () => App.Current.ShowGuide())));
+                    Ui.Button(L.T("匯入檔案…"), () => _ = PickAndImport()), Ui.Button(L.T("從網址匯入…"), () => ShowLinkImport())),
+                guide);
+        }
         else
-            content = Ui.Column(8, Ui.Text(L.T("從左邊選一場會議"), 20, bold: true), Ui.Text(L.T("也可以把新的錄音檔拖進來。"), color: Ui.Secondary));
+            content = Ui.Column(8, Ui.Text(L.T("從左邊選一場會議"), 20, bold: true), Ui.Text(L.T("也可以把錄音檔拖進來，或從網址匯入（Ctrl+Shift+O）。"), color: Ui.Secondary));
         content.HorizontalAlignment = HorizontalAlignment.Center;
         content.VerticalAlignment = VerticalAlignment.Center;
         return new Grid { Children = { content } };

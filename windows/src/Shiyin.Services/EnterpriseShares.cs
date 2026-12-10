@@ -237,7 +237,7 @@ public sealed class EnterpriseShares(EnterpriseServer server)
         return new ShareLink(serverUrl, id.ToLowerInvariant(), First("t") is { Length: > 0 } token ? token : null);
     }
 
-    /// <summary>貼進「從連結匯入」的網址（R135、M§99.4）：Share 是已經知道是哪一場（shiyin://share、通知信的 /shares/&lt;id&gt;）；
+    /// <summary>貼進「從網址匯入」的網址（R135、M§99.4）：Share 是已經知道是哪一場（shiyin://share、通知信的 /shares/&lt;id&gt;）；
     /// Token 不是 null 而 Share 是 null 時是網頁的 /s/&lt;代碼&gt;，要先問伺服器是哪一場（share-links）</summary>
     /// <summary>X-Shiyin-Share-Password 的值：UTF-8 的百分比編碼，英數和 -._~ 不編碼（同 Mac 的 sharePasswordHeader，M§109.2）</summary>
     public static string SharePasswordHeader(string password) => Uri.EscapeDataString(password);
@@ -257,6 +257,22 @@ public sealed class EnterpriseShares(EnterpriseServer server)
         }
         return null;
     }
+
+    /// <summary>
+    /// 第一個 http、https 網址看起來是拾音分享的網址（路徑是 /s/代碼、/shares/id，或停在 /s/、/shares/），卻不是 ParsePastedLink 認得的：
+    /// 多半是複製不完整、公司的伺服器不是 https。不當成影片的網址交給 yt-dlp（R135、M§131.1，同 Mac）。
+    /// 只認路徑一開頭就是 s、shares 的：Reddit 的分享網址 /r/版/s/代碼 這類是影片（5.8.0 發版前的 code review）
+    /// </summary>
+    public static bool LooksLikeShareLink(string text)
+    {
+        var candidate = UrlCandidates(text).FirstOrDefault(c => !c.StartsWith("shiyin://", StringComparison.OrdinalIgnoreCase));
+        if (candidate is null || !Uri.TryCreate(candidate, UriKind.Absolute, out var url)
+            || MediaLink.DirectExtensions.Contains(Path.GetExtension(url.AbsolutePath).TrimStart('.').ToLowerInvariant())) return false;
+        var parts = url.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        return parts.Length is 1 or 2 && parts[0] is "s" or "shares";
+    }
+
+    public static string IncompleteShareLinkMessage => L.T("這個分享網址不完整，或分享的伺服器不是 https：請回到分享的地方重新複製整個網址。");
 
     /// <summary>文字裡 https://、http://、shiyin:// 開頭（不分大小寫）的每一段：遇到空白、不是 ASCII、引號、括號就斷，尾巴的 .,;:!? 去掉</summary>
     public static List<string> UrlCandidates(string text)

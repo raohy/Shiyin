@@ -934,6 +934,7 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 - **錄音**：`RecordingWriter.SetMicMuted`、`Recorder.MicPaused`／`SetMicPaused` 同 Mac（麥克風那一聲道寫 0、不算進收音提醒和沒人說話的判斷；繼續時重設麥克風最近的音量）。
 - **畫面**：錄音畫面的麥克風圖示變成按鈕（`Button`，暫停時圖示換成斜線的麥克風 `\uE720`→`\uF781`、音量條換成「麥克風已暫停」）；麥克風選單第一項；錄音島展開時的麥克風；系統匣選單「暫停麥克風」；Ctrl+Shift+M。
 - **驗證**：`dotnet test`（寫檔：暫停的那段麥克風是 0、電腦聲音照常、秒數不變）；虛擬機 `record-sim` 錄音中按麥克風圖示、錄音島、系統匣，停止後看 WAV。
+- **一開始先暫停（R116.8、M§90.3）**：`AppSettings.MicPausedAtStart`（`micPausedAtStart`）；`Recorder.Begin` 在 `IsRecording = true` 之後、`sources.Count == 2` 時 `SetMicPaused(true)`；`AppHost` 的 `Recorder.Started` 裡 `MicPaused` 時 `Notifier.Notice`（提示文字同 Mac，快捷鍵寫 Ctrl+Alt+Shift+M）；設定「錄音」的錄音來源、麥克風下面一個開關。驗證：`RecorderTests.MicPausedAtStartSetting`；虛擬機 `--set micPausedAtStart=true` 開，`record-sim` 雙聲道看 `state`、提示和錄音畫面的「麥克風已暫停」截圖。
 
 ### 11.50 詞彙表匯出、匯入（R117，M§91、D199）
 
@@ -1091,7 +1092,7 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 - **App**：`Share.File(window, path, title, description, text)`：`DataRequest.Data.Properties.Title` 是「<會議名稱>（<日期>）」、`Description` 一句、`SetText` 放 R134.1 的內文；字跟 Mac 一樣（介面語言）。匯出視窗按「分享」時照匯出的內容組。
 - **驗證**：`dotnet build`；虛擬機打開分享視窗看標題（郵件 app 要登入帳號，沒有的話只看分享視窗上的標題和說明）。
 
-### 11.66 從連結匯入（R135，M§99.4）
+### 11.66 從網址匯入（R135，M§99.4；2026-12-08 前叫「從連結匯入」）
 
 - **Services**：`EnterpriseShares.ParsePastedLink(text, allowLocalHttp)`、`Resolve(PastedLink)` 照 M§99.4（同樣的規則、同樣的錯誤）；解析的結果比對標準答案的 `pastedLinks`。
 - **App**：`ImportLinkDialog`（`ContentDialog`，同其他彈窗的樣子）：網址的 `TextBox`、說明行、預覽卡，主要按鈕「匯入」在 `ready` 之前停用；`TextChanged` 0.4 秒後解析（新的字取消上一次）。按「匯入」關掉對話框再接 `ImportShare`（再匯入的問題同「與我分享」）。入口：側欄下面「匯入」旁的選單、主視窗的 Ctrl+Shift+O。
@@ -1118,9 +1119,9 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
   - 設定：側欄的「企業伺服器」改名「帳號」（圖示換成 Contact）；整理工具的選項、正式轉錄的選項用 `DisplayName`；整理工具的說明、通知、回報問題、使用說明的隱私段落雲端另一句（Windows 的說話者也在伺服器辨識，隱私說明照 Windows 的實際寫）。
   - 會議頁：轉錄停著等額度時多「升級方案…」，整理失敗是 `LLMError.quota` 時多「升級方案…」。
   - 分享對話框：「誰打得開」照 `AllowedAccess`（沒有允許的就不顯示連結）；選密碼時 `PasswordBox`（眼睛切換顯示、「產生」），4 個字以上「分享」「建立連結」才能按（打字時只換按鈕的狀態，不重畫整個對話框）；已經是密碼連結時「已設密碼」＋「改密碼…」（按「儲存」才送）；「只能看，不能下載或匯入」；說明、確認的字雲端另一句。
-  - 收到的人：與我分享的預覽、右鍵、「⋯」在只能看時換成「在網頁上看」；從連結匯入的預覽寫原因、主要按鈕換成「在網頁上看」；`password_required` 時換成密碼欄位（Enter 或「確定」），`wrong_password` 寫「密碼不對，再試一次。」；`shiyin:share` 碰到密碼連結、只能看的分享改開「從連結匯入」。
+  - 收到的人：與我分享的預覽、右鍵、「⋯」在只能看時換成「在網頁上看」；從網址匯入的預覽寫原因、主要按鈕換成「在網頁上看」；`password_required` 時換成密碼欄位（Enter 或「確定」），`wrong_password` 寫「密碼不對，再試一次。」；`shiyin:share` 碰到密碼連結、只能看的分享改開「從網址匯入」。
   - DEBUG 控制通道（`ControlPipe.Shares.cs`）：`account`、`accountprompt [reset]`、`cloudaccount`、`workspace <id>`、`accountsignin cloud|company [網址]`、`accountcancel`、`open account`；`share` 的 `password`、`viewOnly`，`sharelink <會議 id> <權限|none> [密碼]`、`shareviewonly <會議 id> on|off`、`importlinkpassword <密碼>`、`shareui link …|viewonly …|state`；`state` 加 `account`、`enterprise.kind`。
-- **驗證**：`dotnet test`（標準答案 `server/cloud.json`、`server/shares.json`；假伺服器的帳號、工作區、額度、密碼連結、只能看，`EnterpriseTests.Cloud.cs`、`EnterpriseTests.Shares.cs`）；虛擬機接 Mac 上跑的 `fake-cloud-server.py`（`ssh -R` 讓虛擬機連 `127.0.0.1:<埠>`，`--set cloudServerURL=http://127.0.0.1:<埠>`；DEBUG 只接受本機的 http）走一次引導、舊用戶的對話框、設定、分享、從連結匯入（2026-11-29 走過）。虛擬機沒有瀏覽器：按「登入或註冊」後用 `enterprise pending` 拿網址、在 Mac 上走完登入頁，回呼用 `openlink` 交回。
+- **驗證**：`dotnet test`（標準答案 `server/cloud.json`、`server/shares.json`；假伺服器的帳號、工作區、額度、密碼連結、只能看，`EnterpriseTests.Cloud.cs`、`EnterpriseTests.Shares.cs`）；虛擬機接 Mac 上跑的 `fake-cloud-server.py`（`ssh -R` 讓虛擬機連 `127.0.0.1:<埠>`，`--set cloudServerURL=http://127.0.0.1:<埠>`；DEBUG 只接受本機的 http）走一次引導、舊用戶的對話框、設定、分享、從網址匯入（2026-11-29 走過）。虛擬機沒有瀏覽器：按「登入或註冊」後用 `enterprise pending` 拿網址、在 Mac 上走完登入頁，回呼用 `openlink` 交回。
 
 ## 12. 系統整合
 - 整理的請求帶哪一場、哪一種工作（R136.11、M§109.7）：`Shiyin.LLM/LLMClient.cs` 的 `LLMUse.Begin`（`AsyncLocal`），`JobRunner` 的整理、校正、猜說話者、精簡，`Asking`、連線測試在送出前 `using`；企業伺服器、拾音雲端的後端加 `X-Shiyin-Purpose`、`X-Shiyin-Meeting`。
@@ -1423,7 +1424,9 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
   - 登入：`AccountSignIn.Origin` 多 `CloudOffer`，`StartCloudOffer(host, meetingId)` 記下要整理的會議再走原本的 `Start`（預設瀏覽器 → `shiyin://auth`）。`Program.EnterpriseSignedIn` 收到 `CloudOffer`：成功、伺服器提供整理（`Info.Llm`）就 `AppController.UseCloudSummarizer(meetingId)`（整理工具寫成企業伺服器、`Runner.Wake`、排這場的整理），回到主視窗；`Llm` 是 false 時那一列寫「拾音雲端目前不能整理會議紀錄」；失敗時原因寫在預留位置，不打開設定。已經登入雲端的直接 `UseCloudSummarizer`。
   - 控制通道：`cloudoffer <會議 id> [信箱]`（同 Mac：選那場、打開確認；有信箱時用開發用的登入，不開瀏覽器）。確認對話框用 `dialogui` 按。
   - 測試：`UseCloudSummarizer` 只在登入雲端時改設定、排一個整理工作；沒登入、登入公司時什麼都不改。
-- 更新的統計（R149、M§125.2）：`UsageStats` 的字典加 `("updates", ["prompted", "later", "started", "failed", "checkFailed"])`、`UpdateEvent(key)`。`prompted`：`Program.AskToUpdate` 真的打開對話框時；`later`：對話框不是按「下載並更新」；`started`：`Updater.Install` 開始（已經在下載的不算）；`failed`：`Install` 的 `catch`（「已取消更新」不算）；`checkFailed`：`Check` 的 `catch`。`Updater` 收一個 `Action<string>? onEvent`（`AppHost` 接到 `UsageStats`），不直接碰統計。測試：`UsageStats` 的格式跟 Mac 一樣（`updates` 五個鍵）；`Updater` 的假平台：檢查失敗、安裝失敗各記一次。
+- 更新的統計（R149、M§125.2）：`UsageStats` 的字典加 `("updates", ["prompted", "later", "started", "failed", "checkFailed"])`、`UpdateEvent(key)`。`prompted`：`Program.AskToUpdate` 真的打開對話框時；`later`：對話框不是按「下載並更新」；`started`：`Updater.Install` 開始（已經在下載的不算）；`failed`：`Install` 的 `catch`（「已取消更新」不算）；`checkFailed`：`Check` 的 `catch`。`Updater` 收一個 `Action<string>? onEvent`（`AppHost` 接到 `UsageStats`），不直接碰統計。測試：`UsageStats` 的格式跟 Mac 一樣（`updates` 十個鍵）；`Updater` 的假平台：檢查失敗、安裝失敗各記一次。
+  - 失敗的原因（2026-12-09，R149.4）：`failed` 之後接著送 `Updater.FailureKey(e)`（`failedBusy`、`failedDownload`、`failedSignature`、`failedOther`；鍵同 Mac）。`UpdateException` 帶 `UpdateFailure`：錄音轉錄整理中 `Busy`、更新金鑰不符 `Signature`、SHA-256 不符 `Download`，其他的 `UpdateException` 是 `Other`；`HttpRequestException`、`IOException`、HttpClient 逾時（沒有人取消的 `OperationCanceledException`）算下載。Windows 裝在 `%LOCALAPPDATA%`，沒有 `failedPermission`（送 0）。
+  - `Install` 的 `catch` 接所有例外：原本只接 `UpdateException`、`HttpRequestException`、`IOException`、`OperationCanceledException`，Velopack 自己的例外會跑出去（呼叫的人是 `_ = …` 丟掉的），狀態停在「正在下載」、這次執行都不能再更新、統計也沒記。取消看 `cancel.IsCancellationRequested`：逾時不再顯示「已取消更新」。
 - API 的重試（R150、M§125.3）：`Shiyin.LLM/ApiRequest.cs` 同 Mac：HTTP 重試最多 3 次，等 `RetryDelays`（`static TimeSpan[]`，預設 5、15、30 秒；測試改成 0）的第 n 個，`retry-after` 取大的、最多 `MaxRetryAfterSeconds`（改成 60）；`RetryableStatuses` 加 529；網路錯誤照舊一次。公司的伺服器、拾音雲端（`PlainServerErrors`）傳 `maxBusyRetries: 1`；有 `kind` 的伺服器錯誤不重試（同 Mac）。測試（假的 `HttpMessageHandler`）：503 三次後成功、四次失敗、529 重試、沒有額度的 429 不重試、公司的只重試一次、有 kind 的不重試，請求數同 Mac 的測試。
 - 精簡逐字稿（M§70）：`TranscriptCleanup.Context` 多 `Simplified`（`JobRunner` 照 `settings.SimplifiedChinese`），簡體的會議比較時不分繁簡（同 Mac）；讀出來時拿掉照抄的名字，每個說話者的兩種寫法只算一次（`MeetingDetail`）。
 
@@ -1438,7 +1441,7 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 - 側欄：共用資料夾名稱旁邊灰色的 People（`E716`，11 號），滑過去「共用資料夾・<誰> 建立的・N 位成員」（有條件時下一行接條件），無障礙的狀態「共用資料夾、N 場」；右鍵、「⋯」同 Mac 的 `folderMenu`（「在網頁上看」`E774`、「停止共用…」`E8D8`、「離開…」`F3B1`）。Windows 沒有選單列，第三條路是鍵盤：F2 一般和我建立的重新命名、我加入的打開共用設定；Delete 一般的刪除、我建立的刪除（確認多「也會停止共用，成員看不到了。」，停止成功才刪）、我加入的「離開…」。在原地展開時最上面一行「還有 N 場是同事放的・在網頁上看」（`SidebarItem`，點了用預設瀏覽器打開）；只看這個資料夾時列表最上面同一行（`sharedOthersBar`）。
 - 重新命名的對話框：改成別的資料夾的名字而任一個是共用的時候說明「已經有「X」。共用資料夾不能跟別的資料夾合併，換一個名字。」、不能存；我建立的說明換成「共用資料夾的成員看到的名稱也會跟著改。」。
 - 英文：Mac 的字裡寫「this Mac」的那幾條（停止共用的通知、離開、移進去的說明、停止共用的確認），`Windows.xcstrings` 換成「this PC」；本機只留最近的錄音那時候漏掉的「刪除雲端上的紀錄」的確認一起改。
-- 本機只留最近的錄音（M§127）：設定 `localAudioDays`（settings.json，0 是關、7／30／90）。`AppController.OffloadLocalAudio`（`Shiyin.Services/LocalAudio.cs`）跟公司的資料保留同一個計時（`AppHost.Start`：10 秒後、之後每 6 小時），打開、改了天數時也跑；條件同 Mac（`AppDatabase.OffloadCandidates`、`SetCloudAudioOffloaded`、`RequestCloudAudio`、`TouchAudio` 的 SQL 一樣；會議日期照這台的日期比），再排除有工作的、錄音中、套用編輯中、主視窗說在用的（`AudioInUse`：編輯畫面開著、正在播）。Windows 的播放器開著檔案時刪不掉：先 `ReleasingAudio` 放掉。錄音檔先改名移開（`.offloading`，`MoveWithRetry`），移不開（被別的程式開著）就這一輪不動這場，`SetCloudAudioOffloaded` 不成（這之間又改了）就移回來、會議頁重讀，成了才刪（Mac 在同一個交易裡刪檔、刪不掉整筆退回；Windows 的刪除要等播放器放掉檔案、要重試，不能放在交易裡）。開始播放的記錄同 Mac：同一場一小時內記過的不再寫資料庫。
+- 本機只留最近的錄音（M§127）：移走時錄音檔先改名成 `.offloading` 再改資料庫；資料庫寫不進去（丟 `SqliteException`）、改不成都移回來，上一次中途結束留下的 `.offloading` 下一輪開始時先移回來（code review 2026-12-07；原本丟例外時檔案留在 `.offloading`、資料庫還指著原本的路徑，那場在這台等於沒有錄音）。設定 `localAudioDays`（settings.json，0 是關、7／30／90）。`AppController.OffloadLocalAudio`（`Shiyin.Services/LocalAudio.cs`）跟公司的資料保留同一個計時（`AppHost.Start`：10 秒後、之後每 6 小時），打開、改了天數時也跑；條件同 Mac（`AppDatabase.OffloadCandidates`、`SetCloudAudioOffloaded`、`RequestCloudAudio`、`TouchAudio` 的 SQL 一樣；會議日期照這台的日期比），再排除有工作的、錄音中、套用編輯中、主視窗說在用的（`AudioInUse`：編輯畫面開著、正在播）。Windows 的播放器開著檔案時刪不掉：先 `ReleasingAudio` 放掉。錄音檔先改名移開（`.offloading`，`MoveWithRetry`），移不開（被別的程式開著）就這一輪不動這場，`SetCloudAudioOffloaded` 不成（這之間又改了）就移回來、會議頁重讀，成了才刪（Mac 在同一個交易裡刪檔、刪不掉整筆退回；Windows 的刪除要等播放器放掉檔案、要重試，不能放在交易裡）。開始播放的記錄同 Mac：同一場一小時內記過的不再寫資料庫。
 - 會議頁播放條那一列（`DetailView`）：`pending` 是「正在從雲端下載錄音…」，那一輪沒同步成功時換成「要連上網路才能下載錄音」＋「再試一次」（`RetrySkipped`；`CloudRecords.Sync` 結束時階段變了另外發 `StateChanged`，原本離線失敗不會通知畫面）；`offloaded` 是雲朵（`E753`）＋「錄音在雲端，這台電腦沒有留」＋「下載」（`DownloadCloudAudio`）；這個帳號沒登入、雲端紀錄關著時只寫「錄音在雲端，登入同一個帳號、打開同步才能下載」。說明的字限寬 520 換行（英文比較長）。
 - 要用到錄音的動作同 Mac 的 `cloudAudioProblem`（`CloudAudioProblem`：先開始下載、說明「錄音在雲端，正在下載，好了再試一次」，這次不做）：`RequestEditMeeting`、`ApplyMeetingEdit`（合併進來的那場）、`Retranscribe`、`RediarizeProblem`、轉錄失敗的「重試」（`Retry`，工作是 transcribe、compress、rediarize 時）和「改在這台電腦轉錄」（`RetryLocally`）；`CloudRecords.Exclude`（不再同步這場）改成先下載、不刪雲端。
 - 編輯畫面選要合併的那場時就擋（`MeetingEditView.Merge`，不等套用：套用時才擋的話編輯畫面已經關了，做的都白做）。主視窗的提示條在編輯畫面底下看不到，用對話框（`Dialogs.Alert`，標題「合併另一場會議」；選會議的對話框已經關了，同時只有一個 `ContentDialog`）。控制通道的 `editorstate merge=` 走同一條。
@@ -1481,3 +1484,42 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 - **出處**：錄音中點了（時間點、①）`RecordingPanel.Jump`（同 Mac 的 `jumpLive`）：`LiveLineIndex` 找到那一句，捲到中間、停止跟著最新（「回到最新」出現；捲到最下面時跟原本一樣又跟著最新），那一句亮 3 秒（琥珀色 18% 的底，往外多 4、不改排版；對比主題是一圈文字顏色的細框）。滑過說明照一般的提問（「從 12:30 開始播放」，同 Mac 用同一個 `QuestionView`）。錄完之後（會議頁）照一般的提問跳播放，結論上方灰字「錄音中問的」。
 - **控制通道**（名稱同 Mac）：`liveask <問題>`（等於按送出；Windows 不能問時回 `error` 和原因）、`livejump <時間>`、`recordingtab notes|ask`、`cancelask`（Windows 只取消錄音中的提問：控制通道沒有其他的提問）。`state` 的 `recorder` 加 `sideTab`、`liveQuestions`（`count`、`status`：none／answering／answered、`last`：`question`、`found`、`answer`、`citations`）、`liveJump`（最後一次捲到的那一句的開始秒數，沒有是 -1）、`liveAskReason`（可以問是空字串），同 Mac；Windows 多 `followLatest`（即時逐字稿有沒有跟著最新）。另外 `questions <會議 id|all>`（同 Mac 的 `questions`，Windows 直接回 JSON：題目、`scope`、回答）。
 - **驗證**：`dotnet test`：`LiveAskTests`（同 Mac 的：即時逐字稿的格式和空白、不能問的三種原因和順序、出處對到哪一句、scope live 的存取、system 的規則編號）、`PromptTests.LiveAskPrompts`、`LiveAskLines`（標準答案，五種語言）、`AppTests.AskLiveUsesTheLiveTranscriptAndSavesLiveScope`（接假的 Anthropic：送出的 system 和內容、存成 live、出處照單場的規則丟掉、錄完追問的之前的問答包含錄音中問的）、`RecorderTests.LiveAskSendsOnlyFinishedLines`（模擬錄音：還在變的那一句不送、`HasLiveLines`）。虛擬機：`record-sim` 錄音中（即時逐字稿開著）接 `fake-llm-server.py`（經反向通道）送出 → 假伺服器收到的提示詞有即時逐字稿、筆記、標記重點；回答的說明那一行、`livejump` 捲過去、取消；即時逐字稿關著、還沒說話、整理工具沒設定的說明；停止後「提問」分頁有「錄音中問的」、再追問一次；淺色、深色、對比主題、英文截圖。
+
+### 11.78 從網址匯入影片、音檔（R156，M§131、D248）
+
+- **Core**（跟 Mac 同樣的例子，單元測試對照）：`MediaLink.Parse`、`MediaTool.Explain`、進度行、`SHA2-256SUMS`、`-J` 的 JSON。migration `MigrationSql.V30` 跟 Mac 一字不差（`meetings.source_url`）。
+- **yt-dlp**：`%LOCALAPPDATA%\Shiyin\tools\yt-dlp.exe`（`SHIYIN_HOME\tools`），x64 下載 `yt-dlp.exe`、ARM64 下載 `yt-dlp_arm64.exe`（`RuntimeInformation.ProcessArchitecture`）；版本、更新、比對同 Mac。`ProcessStartInfo.ArgumentList`、`CreateNoWindow`、標準輸出用 UTF-8 讀（`StandardOutputEncoding`；yt-dlp 在 Windows 預設照主控台的字碼頁，加 `--encoding utf-8`）。
+- **同意**：`settings.json` 的 `mediaImportConsent`、`mediaImportConsentAt`；「從網址匯入」對話框（`Dialogs.ImportLink`）的狀態區換成說明＋`CheckBox`，主要按鈕「同意並繼續」（同一個 `ContentDialog`，不另開，WinUI 同時只能一個）。設定「一般」的「從網址匯入」、「模型與空間」的 yt-dlp 列同 Mac。
+- **工作**：`JobKind.Download`、`JobLane.Download`；`JobRunner.Download` 同 Mac（下載完用解碼器確認讀得了再收）。側欄、會議頁的「下載中」「重新下載」同 Mac。`FileDownload` 30 秒沒收到資料就算中斷（同 `ModelStore`；`ResponseHeadersRead` 時 `HttpClient.Timeout` 管不到內容）。撤回同意後的「重新下載」：`AppController.DownloadNeedsConsent` 事件，主視窗打開「從網址匯入」帶著這場會議。設定頁的 yt-dlp 版本記在記憶體（`MediaTool.InstalledVersion`，模型下載時設定頁每 0.25 秒重畫）。
+- **放到介面上**（R156.12、M§131.8、D249）：
+  - 側欄下面的「匯入」：字和箭頭合成一個 `HyperlinkButton`（`匯入 ⌄`），點了開 `MenuFlyout`：「匯入錄音或檔案…」（Ctrl+O）、「從網址匯入…」（Ctrl+Shift+O，`KeyboardAcceleratorTextOverride` 顯示快捷鍵）。`MenuFlyoutItem` 畫不了第二行，「影片、音檔、分享連結」放在滑過的說明（`ToolTip`）。
+  - 空白頁同 Mac：還沒有會議時三顆按鈕＋「看使用說明」連結字；沒選時的說明。
+  - 拖網址：主視窗的 `DragOver` 也收 `StandardDataFormats.WebLink`、`Text`（Edge 拖連結、網址列給的是這兩種）；`Drop` 先看 `WebLink`（瀏覽器拖連結時常常多附一個 .url 捷徑檔，Chromium 的虛擬檔案；是 http、https 的網址連結就當網址，`file://` 這類的照舊看檔案），再來是檔案（照舊匯入），最後是 `Text` 裡的第一個 `http`、`https` 網址（`MediaLink.DroppedUrl`，純函式、有測試）→ `ShowLinkImport(網址)`。
+  - 會議頁頂部的來源：日期、長度那一列後面一個 `HyperlinkButton`（連結圖示＋網站名稱，灰字），點了用瀏覽器打開，`ToolTip` 是完整網址。
+  - 系統匣的選單本來就列所有線（`JobLane.Download` 的 stage 是「下載」），不用改。
+  - 使用說明（`OtherWindows` 的使用說明）同 Mac 那一句，快捷鍵寫 Ctrl+Shift+O。
+  - 驗證：`dotnet test`（`DroppedUrl`）；虛擬機：點「匯入」出選單、各項點過，空白頁、會議頁的來源截圖，`shiyinctl dropurl <網址>`（同 Mac 的 DEBUG 指令，走同一個處理）打開對話框、預覽出來。真的拖放（虛擬機沒有瀏覽器）：`scripts/windows/vm/ps/dragsrc.ps1 <網址> [link|link+file]` 在桌面開一個小視窗當拖曳來源（`UniformResourceLocatorW`、文字；`link+file` 另外附 .url 捷徑檔），`uia.sh drag 拾音 '拖曳來源::影片連結' '從左邊選一場會議'`；再從檔案總管拖錄音檔（`'<資料夾>*::<檔名>*'`）確認檔案照舊匯入。
+- **驗證**：`dotnet test`（`MediaImportTests`）；虛擬機：同意 → 下載 yt-dlp（ARM64）→ 預覽 → 匯入 → 下載中 → 轉錄完成，取消、重開 app 重新下載；直接連結用 Mac 的 `python3 -m http.server` 經反向通道。
+
+### 11.79 模型的下載來源（R157，M§132、D250）
+
+- 設定 `modelDownloadSource`（`settings.json`，同 Mac）；`ModelSource`（`Shiyin.Services`）：`Parse(value)`、`Url(official, source)`（來源當參數傳：測試平行跑，不讀全域的設定）、`Mirrored(url)`、`IsConnectivityError(Exception)`、`SuggestsMirror(…)`，規則同 M§132.1，Mac 的單元測試和這邊的測試用同樣的例子。`ModelStore.Source` 由 App 接到設定，每個檔案送出要求前讀一次。
+- `ModelStore` 送出要求前把 `ModelFile.Url` 換成 `ModelSource.Url(...)`（`DebugUrls` 優先）；目錄（`ModelFile.Url`）不改，`ModelCatalogTests` 照舊跟 Mac 的官方網址比。從 GitHub 下載的（Silero VAD、顯示卡加速的壓縮檔、llama-server）不是 Hugging Face 的網址，不換。
+- 每個檔案本來就有內建的 SHA-256（說話者辨識的 sherpa-onnx 模型也是），驗證照舊；Windows 沒有 Mac 的 FluidAudio 那一段。
+- 換來源（`SourceChanged()`）：下載中的取消再用新的來源開始；失敗的重新開始；暫停的維持暫停；`.part` 留著，用 Range 接著下載（同一個 commit 的同一個檔）。還沒下載好的檔案都在 GitHub 上的模型（顯示卡加速這類）沒有「新的來源」，失敗的也不自動重新下載（幾百 MB，不是使用者要的）。多檔案的模型換來源時剛好在驗證的那個檔照舊驗證，後面的檔案送出要求時讀到新的來源。
+- 取消（暫停、刪除、換來源）之後才冒出來的錯誤一律不改狀態：原本只忽略取消類的例外，取消後才出的網路錯誤會把狀態蓋成失敗、拿掉下一次下載的 token；換來源是先取消再馬上開始，比較容易碰到。
+- `ConnectivityFailed`：`HttpRequestException.HttpRequestError` 是 `NameResolutionError`、`ConnectionError`、`SecureConnectionError`，或不是使用者取消的 `TaskCanceledException`（逾時）。讀資料 30 秒沒動靜的逾時原本丟 `IOException`，改成跟 HttpClient 的逾時一樣（`TaskCanceledException` 帶 `TimeoutException`），也算連不上；畫面上的訊息照舊「下載中斷：連線逾時…」。
+- 介面：設定「模型與空間」的模型清單最下面「下載來源」ComboBox 和說明、提示（兩行：標題、小字）和「改用 hf-mirror.com」按鈕，文字同 Mac（M§132.4）；系統地區用 `RegionInfo.CurrentRegion.TwoLetterISORegionName == "CN"`（Windows「國家或地區」的設定，app 啟動時讀一次）。設定頁搜尋的「模型與空間」加「下載來源」、Hugging Face、hf-mirror（Mac 同）。DEBUG 的 `state` 有 `modelDownloadSource`、`modelConnectivityFailed`。
+- 驗證：`dotnet test`；虛擬機（使用者沒在錄音時）用 `--set modelDownloadSource=hf-mirror` 下載語言偵測模型，截圖設定頁的選單和提示。
+
+### 11.80 讓 AI 工具修改、刪除會議（R158，M§133、D251）
+
+- 設定 `mcpAccess`（`settings.json`）、`McpAccess` 規則同 M§133.1；`McpTools.Run` 的檢查順序、錯誤文字同 Mac。
+- 工具、參數檢查、輸出同 M§133.2，標準答案 `mcp/calls.json` 比對（`McpTests.ToolsMatchMac`）。寫入用 `Shiyin.Data` 的 `SetTrashed`、`SaveNotes`、`UpdateInfo`、`SetFolder`、`Replace`、`HasActiveJobs`；說話者改名同 Mac 抽成 `AppDatabase.RenameSpeakerEverywhere`（`RenameSpeaker`、`LearnVoiceprint`、`ClearSpeakerSuggestion`、`ReplaceSpeakerNameInNotes`），`AppController.RenameSpeaker` 也改用它。
+- 資料庫：`AppDatabase.OpenWritable(path)`：同 `OpenReadOnly` 的 migration 檢查，用 `SqliteOpenMode.ReadWrite`。
+- 通知：寫入後 `EventWaitHandle.TryOpenExisting(@"Local\Shiyin.Changed.<代號>")` → `Set()`；app 啟動時建立同名的 `EventWaitHandle`（AutoReset），背景執行緒等，收到就回 UI 執行緒 `ExternalChange()`（重新載入、正在看的會議進垃圾桶時取消選取、停止播放；`Changed` 事件讓雲端紀錄排同步）。代號：`SHIYIN_HOME` 完整路徑（`Path.GetFullPath`）的 SHA-256 前 12 個十六進位小寫，同 Mac。
+- 設定頁「AI 工具」：開關下面「AI 工具可以做的事」三個 RadioButtons 和說明，文字同 M§133.5；使用說明同。
+- 套件身分的保護（Windows 才有）：Claude Desktop 的 Windows 版是 MSIX 套件，它叫起來的子程序帶著套件身分，寫 AppData 時新建的檔案會被導到 `AppData\Local\Packages\<套件>\LocalCache`。拾音沒開時資料庫旁邊沒有 `-wal`、`-shm`，MCP 寫入時建的這兩個檔就會被導走；這時打開拾音會有兩份 WAL，資料庫可能壞掉。所以 `McpTools.Run` 在權限檢查之後、打開資料庫之前問 `GetCurrentPackageFullName`（回 0、122 算有身分，15700 算沒有），有身分時修改、刪除的工具一律回 `isError`：`Shiyin can't change meetings from this AI tool on Windows: it runs as a packaged app, and Windows would keep the changes in a separate copy of Shiyin's files. Ask the user to use Claude Code or another AI tool that isn't a packaged app, or to make the change in Shiyin.` 讀的工具照舊。
+- 版本紀錄的原因（「AI 工具修改」「取代…」「說話者改名」）：`shiyin-mcp.exe` 啟動時照 app 同樣的規則（`settings.json` 的 `interfaceLanguage`，沒有就看系統語言）載入翻譯表（`InterfaceLanguages`，AppHost 也改用它；兩份 xcstrings 嵌進 `shiyin-mcp.dll`），英文介面存英文。簡體介面存繁體（顯示時才轉），Mac 存簡體，畫面上一樣。
+- 跟 Mac 不同的地方：代號在 `GetFullPath` 之後去掉結尾的分隔字元（同 Mac 的 `standardizedFileURL`）；`RenameSpeakerEverywhere`、`McpTools.Call` 多一個 `voiceprints` 參數（Data 層讀不到設定）；`ExternalChange` 先發 `ExternalChanged` 讓 MainState 取消選取，再 `Changed(null)` 重新載入（Windows 的 `LoadLists` 遇到正在看的那場進垃圾桶時會改選下一場）；讀資料的連線逾時本來就有 `DefaultTimeout = 30`。
+- 驗證：`dotnet test`（標準答案、權限、共用資料夾、有工作時、通知代號、套件身分、版本原因的語言）；虛擬機：`shiyin-mcp.exe` 送 JSON-RPC 改紀錄、刪除，開著的拾音畫面更新（截圖）；沒有套件身分時照常寫入。

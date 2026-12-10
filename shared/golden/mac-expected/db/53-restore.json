@@ -78,6 +78,7 @@
       "shared_id" : null,
       "source" : "import",
       "source_filename" : "2026-10-15 產品週會.m4a",
+      "source_url" : "",
       "speaker_check" : null,
       "speaker_hint_dismissed" : 0,
       "template_id" : "general",
@@ -113,6 +114,7 @@
       "shared_id" : null,
       "source" : "import",
       "source_filename" : "sync.wav",
+      "source_url" : "",
       "speaker_check" : null,
       "speaker_hint_dismissed" : 0,
       "template_id" : "one-on-one",
@@ -126,7 +128,7 @@
   "notes_versions" : [
     {
       "created_at" : "<time>",
-      "id" : 1,
+      "id" : 2,
       "meeting_id" : 1,
       "notes" : "{\"actionItems\":[{\"due\":\"2026-10-21\",\"owner\":\"王小明\",\"task\":\"確認 <admin> 權限 | 部署\",\"time\":\"1:02:05\"},{\"due\":\"\",\"owner\":\"\",\"task\":\"Redis 快取測試\\n第二行\",\"time\":\"\"}],\"custom\":[{\"items\":[{\"text\":\"部署 \\\"腳本\\\" OK\",\"time\":\"00:15\"}],\"title\":\"近況與進展\"}],\"decisions\":[{\"text\":\"部署腳本路徑維持 /deploy/k8s\",\"time\":\"00:15\"}],\"openQuestions\":[{\"text\":\"Kubernetes 版本？\",\"time\":\"00:09\"}],\"people\":[{\"name\":\"王小明\",\"points\":[{\"text\":\"回報 Redis 快取下週三完成\",\"time\":\"00:04\"},{\"text\":\"負責確認 <admin> 權限 | 部署\",\"time\":\"1:02:05\"}]},{\"name\":\"說話者 2\",\"points\":[{\"text\":\"建議部署腳本路徑維持 /deploy/k8s\",\"time\":\"00:15\"},{\"text\":\"想先確認 Kubernetes 版本\",\"time\":\"\"}]},{\"name\":\"說話者 3\",\"points\":[]}],\"reviewItems\":[{\"question\":\"「Kubernetes」的寫法對嗎？\",\"time\":\"00:09\"},{\"question\":\"負責人是誰？\",\"time\":\"\"}],\"summary\":[{\"text\":\"確認 v3.6 上線時程\",\"time\":\"00:00\"},{\"text\":\"Redis 快取下週三完成\",\"time\":\"\"}],\"title\":\"v3.6 上線週會\",\"topics\":[{\"points\":[{\"text\":\"目標 10/21\",\"time\":\"1:02:05\"}],\"start\":\"00:00\",\"title\":\"上線時程\"},{\"points\":[],\"start\":\"00:04\",\"title\":\"快取 & 部署\"}]}",
       "reason" : "取代「Redis」→「Valkey」",
@@ -134,7 +136,7 @@
     },
     {
       "created_at" : "<time>",
-      "id" : 4,
+      "id" : 5,
       "meeting_id" : 1,
       "notes" : "{\"actionItems\":[{\"due\":\"2026-10-21\",\"owner\":\"王小明\",\"task\":\"確認 <admin> 權限 | 部署\",\"time\":\"1:02:05\"},{\"due\":\"\",\"owner\":\"\",\"task\":\"Valkey 快取測試\\n第二行\",\"time\":\"\"}],\"custom\":[{\"items\":[{\"text\":\"部署 \\\"腳本\\\" OK\",\"time\":\"00:15\"}],\"title\":\"近況與進展\"}],\"decisions\":[{\"text\":\"部署腳本路徑維持 /deploy/k8s\",\"time\":\"00:15\"}],\"openQuestions\":[{\"text\":\"Kubernetes 版本？\",\"time\":\"00:09\"}],\"people\":[{\"name\":\"王小明\",\"points\":[{\"text\":\"回報 Valkey 快取下週三完成\",\"time\":\"00:04\"},{\"text\":\"負責確認 <admin> 權限 | 部署\",\"time\":\"1:02:05\"}]},{\"name\":\"說話者 2\",\"points\":[{\"text\":\"建議部署腳本路徑維持 /deploy/k8s\",\"time\":\"00:15\"},{\"text\":\"想先確認 Kubernetes 版本\",\"time\":\"\"}]},{\"name\":\"說話者 3\",\"points\":[]}],\"reviewItems\":[{\"question\":\"「Kubernetes」的寫法對嗎？\",\"time\":\"00:09\"},{\"question\":\"負責人是誰？\",\"time\":\"\"}],\"summary\":[{\"text\":\"確認 v3.6 上線時程\",\"time\":\"00:00\"},{\"text\":\"Valkey 快取下週三完成\",\"time\":\"\"}],\"title\":\"v3.6 上線週會\",\"topics\":[{\"points\":[{\"text\":\"目標 10/21\",\"time\":\"1:02:05\"}],\"start\":\"00:00\",\"title\":\"上線時程\"},{\"points\":[],\"start\":\"00:04\",\"title\":\"快取 & 部署\"}]}",
       "reason" : "略过待确认",
@@ -142,7 +144,7 @@
     },
     {
       "created_at" : "<time>",
-      "id" : 5,
+      "id" : 6,
       "meeting_id" : 1,
       "notes" : "{\"actionItems\":[{\"due\":\"2026-10-21\",\"owner\":\"王小明\",\"task\":\"確認 <admin> 權限 | 部署\",\"time\":\"1:02:05\"},{\"due\":\"\",\"owner\":\"\",\"task\":\"Valkey 快取測試\\n第二行\",\"time\":\"\"}],\"custom\":[{\"items\":[{\"text\":\"部署 \\\"腳本\\\" OK\",\"time\":\"00:15\"}],\"title\":\"近況與進展\"}],\"decisions\":[{\"text\":\"部署腳本路徑維持 /deploy/k8s\",\"time\":\"00:15\"}],\"openQuestions\":[{\"text\":\"Kubernetes 版本？\",\"time\":\"00:09\"}],\"people\":[{\"name\":\"王小明\",\"points\":[{\"text\":\"回報 Valkey 快取下週三完成\",\"time\":\"00:04\"},{\"text\":\"負責確認 <admin> 權限 | 部署\",\"time\":\"1:02:05\"}]},{\"name\":\"說話者 2\",\"points\":[{\"text\":\"建議部署腳本路徑維持 /deploy/k8s\",\"time\":\"00:15\"},{\"text\":\"想先確認 Kubernetes 版本\",\"time\":\"\"}]},{\"name\":\"說話者 3\",\"points\":[]}],\"reviewItems\":[{\"question\":\"「Kubernetes」的寫法對嗎？\",\"time\":\"00:09\"}],\"summary\":[{\"text\":\"確認 v3.6 上線時程\",\"time\":\"00:00\"},{\"text\":\"Valkey 快取下週三完成\",\"time\":\"\"}],\"title\":\"v3.6 上線週會\",\"topics\":[{\"points\":[{\"text\":\"目標 10/21\",\"time\":\"1:02:05\"}],\"start\":\"00:00\",\"title\":\"上線時程\"},{\"points\":[],\"start\":\"00:04\",\"title\":\"快取 & 部署\"}]}",
       "reason" : "确认待确认",
@@ -150,7 +152,7 @@
     },
     {
       "created_at" : "<time>",
-      "id" : 6,
+      "id" : 7,
       "meeting_id" : 2,
       "notes" : "{\"actionItems\":[{\"due\":\"2026-10-23\",\"owner\":\"Bob\",\"task\":\"Send the email via SendGrid\",\"time\":\"00:03\"}],\"custom\":[{\"items\":[{\"text\":\"Roadmap on track\",\"time\":\"00:00\"}],\"title\":\"Updates and progress\"}],\"decisions\":[],\"openQuestions\":[],\"reviewItems\":[{\"question\":\"Is \\\"beta\\\" the right term?\",\"time\":\"00:08\"}],\"summary\":[{\"text\":\"Reviewed the Q4 roadmap\",\"time\":\"00:00\"}],\"title\":\"Q4 roadmap\",\"topics\":[]}",
       "reason" : "确认、略过待确认",
@@ -158,7 +160,7 @@
     },
     {
       "created_at" : "<time>",
-      "id" : 7,
+      "id" : 8,
       "meeting_id" : 1,
       "notes" : "{\"actionItems\":[{\"due\":\"2026-10-21\",\"owner\":\"王小明\",\"task\":\"確認 <admin> 權限 | 部署\",\"time\":\"1:02:05\"},{\"due\":\"\",\"owner\":\"\",\"task\":\"Valkey 快取測試\\n第二行\",\"time\":\"\"}],\"custom\":[{\"items\":[{\"text\":\"部署 \\\"腳本\\\" OK\",\"time\":\"00:15\"}],\"title\":\"近況與進展\"}],\"decisions\":[{\"text\":\"部署腳本路徑維持 /deploy/k8s\",\"time\":\"00:15\"}],\"openQuestions\":[{\"text\":\"Kubernetes 版本？\",\"time\":\"00:09\"}],\"people\":[{\"name\":\"王小明\",\"points\":[{\"text\":\"回報 Valkey 快取下週三完成\",\"time\":\"00:04\"},{\"text\":\"負責確認 <admin> 權限 | 部署\",\"time\":\"1:02:05\"}]},{\"name\":\"說話者 2\",\"points\":[{\"text\":\"建議部署腳本路徑維持 /deploy/k8s\",\"time\":\"00:15\"},{\"text\":\"想先確認 Kubernetes 版本\",\"time\":\"\"}]},{\"name\":\"說話者 3\",\"points\":[]}],\"reviewItems\":[],\"summary\":[{\"text\":\"確認 v3.6 上線時程\",\"time\":\"00:00\"},{\"text\":\"Valkey 快取下週三完成\",\"time\":\"\"}],\"title\":\"v3.6 上線週會\",\"topics\":[{\"points\":[{\"text\":\"目標 10/21\",\"time\":\"1:02:05\"}],\"start\":\"00:00\",\"title\":\"上線時程\"},{\"points\":[],\"start\":\"00:04\",\"title\":\"快取 & 部署\"}]}",
       "reason" : "编辑会议前",
@@ -166,7 +168,7 @@
     },
     {
       "created_at" : "<time>",
-      "id" : 8,
+      "id" : 9,
       "meeting_id" : 1,
       "notes" : "{\"actionItems\":[{\"due\":\"2026-10-21\",\"owner\":\"王小明\",\"task\":\"確認 <admin> 權限 | 部署\",\"time\":\"1:01:23\"},{\"due\":\"\",\"owner\":\"\",\"task\":\"Valkey 快取測試\\n第二行\",\"time\":\"\"}],\"custom\":[{\"items\":[{\"text\":\"部署 \\\"腳本\\\" OK\",\"time\":\"00:13\"}],\"title\":\"近況與進展\"}],\"decisions\":[{\"text\":\"部署腳本路徑維持 /deploy/k8s\",\"time\":\"00:13\"}],\"openQuestions\":[{\"text\":\"Kubernetes 版本？\",\"time\":\"00:07\"}],\"people\":[{\"name\":\"王小明\",\"points\":[{\"text\":\"回報 Valkey 快取下週三完成\",\"time\":\"00:02\"},{\"text\":\"負責確認 <admin> 權限 | 部署\",\"time\":\"1:01:23\"}]},{\"name\":\"說話者 2\",\"points\":[{\"text\":\"建議部署腳本路徑維持 /deploy/k8s\",\"time\":\"00:13\"},{\"text\":\"想先確認 Kubernetes 版本\",\"time\":\"\"}]},{\"name\":\"說話者 3\",\"points\":[]}],\"reviewItems\":[],\"summary\":[{\"text\":\"確認 v3.6 上線時程\",\"time\":\"00:00\"},{\"text\":\"Valkey 快取下週三完成\",\"time\":\"\"}],\"title\":\"v3.6 上線週會\",\"topics\":[{\"points\":[{\"text\":\"目標 10/21\",\"time\":\"1:01:23\"}],\"start\":\"00:00\",\"title\":\"上線時程\"},{\"points\":[],\"start\":\"00:02\",\"title\":\"快取 & 部署\"}]}",
       "reason" : "还原编辑前",

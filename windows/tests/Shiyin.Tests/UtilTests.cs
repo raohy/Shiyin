@@ -524,4 +524,38 @@ public sealed class StringsTests
         finally { Shiyin.Localization.L.Use(null); }
         Assert.Equal("3 人", Shiyin.Localization.L.F("%lld 人", 3));
     }
+
+    /// <summary>「編輯會議資訊」的與會者預先帶入說話者（GitHub #50）：同 Mac 的 testParticipantsWithSpeakers</summary>
+    [Fact]
+    public void ParticipantsWithSpeakers()
+    {
+        var m = new Meeting { MeetingDate = "2026-12-07", SourceFilename = "a.m4a" };
+        Assert.Equal("劉家豪、趙文華", m.ParticipantsWithSpeakers(["劉家豪", "說話者 2", "说话者 3", "Speaker 4", "趙文華"], "、"));
+        m.Participants = "Amy, 劉家豪";
+        Assert.Equal("Amy、劉家豪、趙文華", m.ParticipantsWithSpeakers(["amy", "劉家豪", "趙文華"], "、"));
+        Assert.Equal("Amy, 劉家豪", m.ParticipantsWithSpeakers(["AMY", "說話者 1"], "、"));
+        Assert.Equal("Amy, 劉家豪", m.ParticipantsWithSpeakers([], ", "));
+    }
+
+    /// <summary>段落的「拷貝這一段」（R155、GitHub #53）：同 Mac 的 testSectionCopyText</summary>
+    [Fact]
+    public void SectionCopyText()
+    {
+        Assert.Equal("第一條\n第二條", MeetingNotes.CopyText([new MeetingNotes.Item("第一條", "00:05"), new MeetingNotes.Item("第二條")]));
+        Assert.Equal("張志明\t後端介面\t下週三\n\t補文件\t",
+            MeetingNotes.CopyText([new MeetingNotes.ActionItem("張志明", "後端介面", "下週三", "00:12"), new MeetingNotes.ActionItem("", "補文件", "")]));
+        Assert.Equal("時程\n目標 10/21\n\n部署",
+            MeetingNotes.CopyText([new MeetingNotes.Topic("時程", "00:00", [new MeetingNotes.Item("目標 10/21")]), new MeetingNotes.Topic("部署", "00:04", [])]));
+    }
+
+    /// <summary>待確認只有確認、略過時送出後的提示（GitHub #52）：同 Mac 的 testReviewResolvedNotice</summary>
+    [Fact]
+    public void ReviewResolvedNotice()
+    {
+        Assert.Null(Shiyin.Services.AppController.ResolvedNotice(0, 0));
+        Assert.Equal("已確認 2 題，會議紀錄不用修改", Shiyin.Services.AppController.ResolvedNotice(2, 0));
+        Assert.Equal("已略過 3 題，會議紀錄不用修改", Shiyin.Services.AppController.ResolvedNotice(0, 3));
+        Assert.Equal("已確認 1 題、略過 4 題，會議紀錄不用修改", Shiyin.Services.AppController.ResolvedNotice(1, 4));
+        Assert.Equal("已處理 3 題；回答「不是」的 1 題沒有填正確答案，會議紀錄沒有修改", Shiyin.Services.AppController.ResolvedNotice(1, 2, 1));
+    }
 }

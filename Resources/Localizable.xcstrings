@@ -112,6 +112,9 @@
     "%@ %@": {
       "extractionState": "manual"
     },
+    "%@ / %@": {
+      "extractionState": "manual"
+    },
     "%@ · %@": {
       "extractionState": "manual"
     },
@@ -844,7 +847,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@会议用，574 MB。第一次转录这些语言的会议时会自动下载。"
+            "value": "%@会议用，574 MB。第一次转写这些语言的会议时会自动下载。"
           }
         }
       }
@@ -861,7 +864,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@转录模型 Whisper large-v3-turbo（q5_0）"
+            "value": "%@转写模型 Whisper large-v3-turbo（q5_0）"
           }
         }
       }
@@ -1232,7 +1235,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@（正式转录完成后会自动更新）"
+            "value": "%@（正式转写完成后会自动更新）"
           }
         }
       }
@@ -2089,7 +2092,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld 秒后自动停止录音并转录"
+            "value": "%lld 秒后自动停止录音并转写"
           }
         },
         "en": {
@@ -2165,7 +2168,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld 处可能听错的字，已标在逐字稿里"
+            "value": "%lld 处可能听错的字，已标在文字稿里"
           }
         }
       }
@@ -2460,7 +2463,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "- 转录：%@；说话者识别：%@；声纹：%@"
+            "value": "- 转写：%@；说话人识别：%@；声纹：%@"
           }
         }
       }
@@ -2522,7 +2525,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": ".shiyin 用拾音打开可以导入整场会议（逐字稿、录音、说话者）。还没有拾音：%@"
+            "value": ".shiyin 用拾音打开可以导入整场会议（文字稿、录音、说话人）。还没有拾音：%@"
           }
         },
         "en": {
@@ -2920,6 +2923,142 @@
           "stringUnit": {
             "state": "translated",
             "value": "AI Tools"
+          }
+        }
+      }
+    },
+    "AI 工具修改": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 工具修改"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edited by an AI tool"
+          }
+        }
+      }
+    },
+    "AI 工具只能搜尋、讀會議，不能改。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 工具只能搜索、读会议，不能改。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI tools can only search and read meetings, not change them."
+          }
+        }
+      }
+    },
+    "AI 工具只能搜索、读会议，不能改。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 工具只能搜索、读会议，不能改。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI tools can only search and read meetings, not change them."
+          }
+        }
+      }
+    },
+    "AI 工具可以做的事": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 工具可以做的事"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What AI tools can do"
+          }
+        }
+      }
+    },
+    "AI 工具可以改会议记录、标题、日期、参与者、文件夹、说话者的名字，也可以取代逐字稿里的字。改过的会议记录可以从版本记录复原。正在录音、转录或整理的会议不能改。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 工具可以改会议记录、标题、日期、参与者、文件夹、说话者的名字，也可以取代逐字稿里的字。改过的会议记录可以从版本记录复原。正在录音、转录或整理的会议不能改。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI tools can edit notes, titles, dates, participants, folders and speaker names, and replace text in transcripts. Edited notes can be restored from the version history. Meetings being recorded, transcribed or summarized can't be changed."
+          }
+        }
+      }
+    },
+    "AI 工具可以改会议记录、标题、日期、参与者、文件夹、说话者的名字，也可以取代逐字稿里的字，或把会议移到垃圾桶（30 天内可以还原）。改过的会议记录可以从版本记录复原。正在录音、转录或整理的会议不能改。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 工具可以改会议记录、标题、日期、参与者、文件夹、说话者的名字，也可以取代逐字稿里的字，或把会议移到垃圾桶（30 天内可以还原）。改过的会议记录可以从版本记录复原。正在录音、转录或整理的会议不能改。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI tools can edit notes, titles, dates, participants, folders and speaker names, replace text in transcripts, or move meetings to the Trash (restorable for 30 days). Edited notes can be restored from the version history. Meetings being recorded, transcribed or summarized can't be changed."
+          }
+        }
+      }
+    },
+    "AI 工具可以改會議紀錄、標題、日期、參與者、資料夾、說話者的名字，也可以取代逐字稿裡的字。改過的會議紀錄可以從版本紀錄復原。正在錄音、轉錄或整理的會議不能改。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 工具可以改会议记录、标题、日期、参与者、文件夹、说话人的名字，也可以取代文字稿里的字。改过的会议记录可以从版本记录撤销。正在录音、转写或整理的会议不能改。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI tools can edit notes, titles, dates, participants, folders and speaker names, and replace text in transcripts. Edited notes can be restored from the version history. Meetings being recorded, transcribed or summarized can't be changed."
+          }
+        }
+      }
+    },
+    "AI 工具可以改會議紀錄、標題、日期、參與者、資料夾、說話者的名字，也可以取代逐字稿裡的字，或把會議移到垃圾桶（30 天內可以還原）。改過的會議紀錄可以從版本紀錄復原。正在錄音、轉錄或整理的會議不能改。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 工具可以改会议记录、标题、日期、参与者、文件夹、说话人的名字，也可以取代文字稿里的字，或把会议移到回收站（30 天内可以还原）。改过的会议记录可以从版本记录撤销。正在录音、转写或整理的会议不能改。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI tools can edit notes, titles, dates, participants, folders and speaker names, replace text in transcripts, or move meetings to the Trash (restorable for 30 days). Edited notes can be restored from the version history. Meetings being recorded, transcribed or summarized can't be changed."
           }
         }
       }
@@ -3355,19 +3494,19 @@
         }
       }
     },
-    "Claude Code、Claude Desktop、Codex 等支持 MCP 的 AI 工具可以搜索、读你的会议记录和逐字稿（只能读、不能改），拾音不用开着。读到的内容会交给那个 AI 工具处理，跟整理会议记录一样会离开这台电脑。": {
+    "Claude Code、Claude Desktop、Codex 等支持 MCP 的 AI 工具可以搜索、读你的会议记录和逐字稿，拾音不用开着。读到的内容会交给那个 AI 工具处理，跟整理会议记录一样会离开这台电脑。": {
       "extractionState": "manual",
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "AI tools that support MCP, such as Claude Code, Claude Desktop and Codex, can search and read your meeting notes and transcripts (read-only), even when Shiyin isn't open. What they read is handled by that AI tool and leaves this Mac, just like when meeting notes are written."
-          }
-        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Claude Code、Claude Desktop、Codex 等支持 MCP 的 AI 工具可以搜索、读你的会议记录和逐字稿（只能读、不能改），拾音不用开着。读到的内容会交给那个 AI 工具处理，跟整理会议记录一样会离开这台电脑。"
+            "value": "Claude Code、Claude Desktop、Codex 等支持 MCP 的 AI 工具可以搜索、读你的会议记录和逐字稿，拾音不用开着。读到的内容会交给那个 AI 工具处理，跟整理会议记录一样会离开这台电脑。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI tools that support MCP, such as Claude Code, Claude Desktop and Codex, can search and read your notes and transcripts, even when Shiyin isn't open. What they read is handled by that AI tool and leaves this computer, just like summarizing."
           }
         }
       }
@@ -3389,19 +3528,19 @@
         }
       }
     },
-    "Claude Code、Claude Desktop、Codex 等支援 MCP 的 AI 工具可以搜尋、讀你的會議紀錄和逐字稿（只能讀、不能改），拾音不用開著。讀到的內容會交給那個 AI 工具處理，跟整理會議紀錄一樣會離開這台電腦。": {
+    "Claude Code、Claude Desktop、Codex 等支援 MCP 的 AI 工具可以搜尋、讀你的會議紀錄和逐字稿，拾音不用開著。讀到的內容會交給那個 AI 工具處理，跟整理會議紀錄一樣會離開這台電腦。": {
       "extractionState": "manual",
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "AI tools that support MCP, such as Claude Code, Claude Desktop and Codex, can search and read your meeting notes and transcripts (read-only), even when Shiyin isn't open. What they read is handled by that AI tool and leaves this Mac, just like when meeting notes are written."
-          }
-        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Claude Code、Claude Desktop、Codex 等支持 MCP 的 AI 工具可以搜索、读你的会议记录和逐字稿（只能读、不能改），拾音不用开着。读到的内容会交给那个 AI 工具处理，跟整理会议记录一样会离开这台电脑。"
+            "value": "Claude Code、Claude Desktop、Codex 等支持 MCP 的 AI 工具可以搜索、读你的会议记录和文字稿，拾音不用开着。读到的内容会交给那个 AI 工具处理，跟整理会议记录一样会离开这台电脑。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI tools that support MCP, such as Claude Code, Claude Desktop and Codex, can search and read your notes and transcripts, even when Shiyin isn't open. What they read is handled by that AI tool and leaves this computer, just like summarizing."
           }
         }
       }
@@ -3813,6 +3952,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Groq、OpenRouter、Ollama、LM Studio；网址和 key 到设置填"
+          }
+        }
+      }
+    },
+    "Hugging Face（官方）": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hugging Face（官方）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hugging Face (official)"
           }
         }
       }
@@ -4234,7 +4390,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zoom、Teams、Webex、Google Meet（浏览器）等开始用麦克风、拾音没在录音时提醒你，不会自动开始录音。会议 app 停止用麦克风时倒数 60 秒，没按“继续录”就停止并转录；关掉“自动停止”时只问要不要停止。"
+            "value": "Zoom、Teams、Webex、Google Meet（浏览器）等开始用麦克风、拾音没在录音时提醒你，不会自动开始录音。会议 app 停止用麦克风时倒数 60 秒，没按“继续录”就停止并转写；关掉“自动停止”时只问要不要停止。"
           }
         },
         "en": {
@@ -4343,6 +4499,74 @@
           "stringUnit": {
             "state": "translated",
             "value": "codex 没有回传结果（结束代码 %d）"
+          }
+        }
+      }
+    },
+    "hf-mirror.com 是第三方架設的鏡像，給連不到 Hugging Face 的地區（例如中國大陸）用。不管從哪裡下載，每個檔案都會比對拾音內建的 SHA-256，跟官方的不一樣就不使用。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "hf-mirror.com 是第三方架设的镜像，给连不到 Hugging Face 的地区（例如中国大陆）用。不管从哪里下载，每个文件都会比对拾音内建的 SHA-256，跟官方的不一样就不使用。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "hf-mirror.com is a third-party mirror for places that can't reach Hugging Face (such as mainland China). Wherever a file comes from, Shiyin checks it against its built-in SHA-256 and won't use it if it differs from the official one."
+          }
+        }
+      }
+    },
+    "hf-mirror.com 是第三方架设的镜像，给连不到 Hugging Face 的地区（例如中国大陆）用。不管从哪里下载，每个文件都会比对拾音内置的 SHA-256，跟官方的不一样就不使用。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "hf-mirror.com 是第三方架设的镜像，给连不到 Hugging Face 的地区（例如中国大陆）用。不管从哪里下载，每个文件都会比对拾音内置的 SHA-256，跟官方的不一样就不使用。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "hf-mirror.com is a third-party mirror for places that can't reach Hugging Face (such as mainland China). Wherever a file comes from, Shiyin checks it against its built-in SHA-256 and won't use it if it differs from the official one."
+          }
+        }
+      }
+    },
+    "hf-mirror.com（鏡像）": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "hf-mirror.com（镜像）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "hf-mirror.com (mirror)"
+          }
+        }
+      }
+    },
+    "hf-mirror.com（镜像）": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "hf-mirror.com（镜像）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "hf-mirror.com (mirror)"
           }
         }
       }
@@ -4546,7 +4770,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "m4a 文件小、适合分享；wav 是 16 kHz 单声道，适合给其他转录工具使用。"
+            "value": "m4a 文件小、适合分享；wav 是 16 kHz 单声道，适合给其他转写工具使用。"
           }
         }
       }
@@ -4703,6 +4927,9 @@
           }
         }
       }
+    },
+    "yt-dlp": {
+      "extractionState": "manual"
     },
     "yyyy-MM-dd": {
       "extractionState": "manual"
@@ -5178,7 +5405,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "“%@”排在下一个转录"
+            "value": "“%@”排在下一个转写"
           }
         },
         "en": {
@@ -5303,7 +5530,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "“%@”里没有可以用的逐字稿内容"
+            "value": "“%@”里没有可以用的文字稿内容"
           }
         }
       }
@@ -5589,7 +5816,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "・之后的会议转录完也会自动用拾音云端整理，可以在“设置 → 整理工具”换掉。"
+            "value": "・之后的会议转写完也会自动用拾音云端整理，可以在“设置 → 整理工具”换掉。"
           }
         },
         "en": {
@@ -5623,7 +5850,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "・整理、提问、猜说话者时，会把逐字稿文字、你的笔记、参考文档的文字、词汇表和会议基本资料送到拾音云端整理，整理完不会留着。录音文件不会送出。"
+            "value": "・整理、提问、猜说话人时，会把文字稿内容、你的笔记、参考文档的文字、词汇表和会议基本资料送到拾音云端整理，整理完不会留着。录音文件不会送出。"
           }
         },
         "en": {
@@ -6141,6 +6368,23 @@
         }
       }
     },
+    "下載 yt-dlp 失敗：讀不到官方的檢查碼": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下载 yt-dlp 失败：读不到官方的检查码"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't download yt-dlp: the official checksum couldn't be read"
+          }
+        }
+      }
+    },
     "下載並更新": {
       "extractionState": "manual",
       "localizations": {
@@ -6209,6 +6453,74 @@
         }
       }
     },
+    "下載來源": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下载来源"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Download source"
+          }
+        }
+      }
+    },
+    "下載失敗": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下载失败"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Download failed"
+          }
+        }
+      }
+    },
+    "下載失敗（HTTP %lld）": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下载失败（HTTP %lld）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Download failed (HTTP %lld)"
+          }
+        }
+      }
+    },
+    "下載失敗：%@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下载失败：%@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Download failed: %@"
+          }
+        }
+      }
+    },
     "下載失敗：伺服器回傳 HTTP %lld，請稍後再試": {
       "extractionState": "manual",
       "localizations": {
@@ -6222,6 +6534,57 @@
           "stringUnit": {
             "state": "translated",
             "value": "下载失败：服务器返回 HTTP %lld，请稍后再试"
+          }
+        }
+      }
+    },
+    "下載失敗：找不到下載的檔案": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下载失败：找不到下载的文件"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Download failed: the downloaded file couldn't be found"
+          }
+        }
+      }
+    },
+    "下載的 yt-dlp 跟官方的檢查碼不符，沒有使用": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下载的 yt-dlp 跟官方的检查码不符，没有使用"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The downloaded yt-dlp didn't match the official checksum, so it wasn't used"
+          }
+        }
+      }
+    },
+    "下載的影片、音檔可能受著作權保護，網站的服務條款也可能不允許下載。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下载的视频、音频文件可能受著作权保护，网站的服务条款也可能不允许下载。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Videos and audio you download may be protected by copyright, and the site's terms of service may not allow downloading."
           }
         }
       }
@@ -6277,6 +6640,40 @@
         }
       }
     },
+    "下载 yt-dlp 失败（HTTP %lld）": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下载 yt-dlp 失败（HTTP %lld）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't download yt-dlp (HTTP %lld)"
+          }
+        }
+      }
+    },
+    "下载 yt-dlp 失败：读不到官方的检查码": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下载 yt-dlp 失败：读不到官方的检查码"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't download yt-dlp: the official checksum couldn't be read"
+          }
+        }
+      }
+    },
     "下载不完整，请再试一次": {
       "extractionState": "manual",
       "localizations": {
@@ -6324,6 +6721,74 @@
           "stringUnit": {
             "state": "translated",
             "value": "下载中断：%@。按「继续下载」会重新下载"
+          }
+        }
+      }
+    },
+    "下载失败": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下载失败"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Download failed"
+          }
+        }
+      }
+    },
+    "下载失败（HTTP %lld）": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下载失败（HTTP %lld）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Download failed (HTTP %lld)"
+          }
+        }
+      }
+    },
+    "下载失败：%@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下载失败：%@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Download failed: %@"
+          }
+        }
+      }
+    },
+    "下载失败：找不到下载的文件": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下载失败：找不到下载的文件"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Download failed: the downloaded file couldn't be found"
           }
         }
       }
@@ -6396,6 +6861,40 @@
         }
       }
     },
+    "下载来源": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下载来源"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Download source"
+          }
+        }
+      }
+    },
+    "下载的 yt-dlp 跟官方的检查码不符，没有使用": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下载的 yt-dlp 跟官方的检查码不符，没有使用"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The downloaded yt-dlp didn't match the official checksum, so it wasn't used"
+          }
+        }
+      }
+    },
     "下载的文件验证失败（SHA-256 不符），已删除": {
       "extractionState": "manual",
       "localizations": {
@@ -6426,6 +6925,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "下载的模型档验证失败（SHA-256 不符），请重新下载"
+          }
+        }
+      }
+    },
+    "下载的视频、音档可能受著作权保护，网站的服务条款也可能不允许下载。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下载的视频、音档可能受著作权保护，网站的服务条款也可能不允许下载。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Videos and audio you download may be protected by copyright, and the site's terms of service may not allow downloading."
           }
         }
       }
@@ -7705,36 +8221,19 @@
         }
       }
     },
-    "也可以把新的录音档拖进来。": {
+    "也可以把录音档拖进来，或从网址导入（⇧⌘O）。": {
       "extractionState": "manual",
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "You can also drag in a new recording."
-          }
-        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "也可以把新的录音档拖进来。"
+            "value": "也可以把录音档拖进来，或从网址导入（⇧⌘O）。"
           }
-        }
-      }
-    },
-    "也可以把新的錄音檔拖進來。": {
-      "extractionState": "manual",
-      "localizations": {
+        },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "You can also drag in a new recording."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "也可以把新的录音文件拖进来。"
+            "value": "You can also drag in a recording, or import from a URL (⇧⌘O)."
           }
         }
       }
@@ -8091,7 +8590,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "人多、吵杂或手机放在桌上录音时，先告诉拾音大约几个人，说话者会分得比较准"
+            "value": "人多、嘈杂或手机放在桌上录音时，先告诉拾音大约几个人，说话人会分得比较准"
           }
         }
       }
@@ -8136,7 +8635,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "今天 %@ 自动停止录音并转录（%@后）。"
+            "value": "今天 %@ 自动停止录音并转写（%@后）。"
           }
         },
         "en": {
@@ -8351,6 +8850,74 @@
         }
       }
     },
+    "从网址下载视频、音档之前": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从网址下载视频、音档之前"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Before downloading videos and audio from a link"
+          }
+        }
+      }
+    },
+    "从网址导入": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从网址导入"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import from URL"
+          }
+        }
+      }
+    },
+    "从网址导入…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从网址导入…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import from URL…"
+          }
+        }
+      }
+    },
+    "从网址导入视频、音档时用的开源下载工具，每天检查一次新版。删掉的话下次用到再下载。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从网址导入视频、音档时用的开源下载工具，每天检查一次新版。删掉的话下次用到再下载。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The open-source downloader used when importing videos and audio from a link. Shiyin checks for a new version once a day. If you delete it, it's downloaded again the next time it's needed."
+          }
+        }
+      }
+    },
     "从这句分成两场": {
       "extractionState": "manual",
       "localizations": {
@@ -8436,40 +9003,6 @@
         }
       }
     },
-    "从链接导入": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "从链接导入"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Import from Link"
-          }
-        }
-      }
-    },
-    "从链接导入…": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "从链接导入…"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Import from Link…"
-          }
-        }
-      }
-    },
     "以下是整理时不确定的地方。按「是」「不是」或直接回答就好；看不懂或不重要的可以略过。": {
       "extractionState": "manual",
       "localizations": {
@@ -8516,7 +9049,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "以下是整理时不确定的地方。按“是”“不是”或直接回答就好；看不懂或不重要的可以略过。"
+            "value": "以下是整理时不确定的地方。按“是”“不是”或直接回答就好；看不懂或不重要的可以跳过。"
           }
         }
       }
@@ -8533,7 +9066,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "以下是整理时不确定的地方。直接回答就好；看不懂或不重要的可以略过。"
+            "value": "以下是整理时不确定的地方。直接回答就好；看不懂或不重要的可以跳过。"
           }
         }
       }
@@ -8799,7 +9332,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "企业服务器一直没有留住这场的转录工作"
+            "value": "企业服务器一直没有留住这场的转写工作"
           }
         },
         "en": {
@@ -8941,7 +9474,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "企业服务器转录"
+            "value": "企业服务器转写"
           }
         }
       }
@@ -8958,7 +9491,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "企业服务器转录失败"
+            "value": "企业服务器转写失败"
           }
         }
       }
@@ -8969,7 +9502,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "企业服务器连不上，已改在这台电脑转录"
+            "value": "企业服务器连不上，已改在这台电脑转写"
           }
         },
         "en": {
@@ -9473,19 +10006,19 @@
         }
       }
     },
-    "会议可以分文件夹：在会议上按右键（或「更多」）选「移到文件夹」→「新文件夹…」。侧栏的文件夹点一下就在原地展开最近 5 场，下面的「其他会议」只列不在文件夹里的会议。展开后点「显示全部」，下面的列表就只看这个文件夹，这时新录的和导入的会议都会放进去。文件夹按右键可以重命名或删除（会议会保留）。": {
+    "会议可以分文件夹：在会议上按右键（或「更多」）选「移到文件夹」→「新文件夹…」。侧栏的文件夹点一下就在原地展开最近 5 场，下面的「其他会议」只列不在文件夹里的会议。展开后点「显示全部」，下面的列表就只看这个文件夹，这时新录的和导入的会议都会放进去（共用文件夹除外，要自己移进去）。文件夹按右键可以重命名或删除（会议会保留）。": {
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "会议可以分文件夹：在会议上按右键（或「更多」）选「移到文件夹」→「新文件夹…」。侧栏的文件夹点一下就在原地展开最近 5 场，下面的「其他会议」只列不在文件夹里的会议。展开后点「显示全部」，下面的列表就只看这个文件夹，这时新录的和导入的会议都会放进去。文件夹按右键可以重命名或删除（会议会保留）。"
+            "value": "会议可以分文件夹：在会议上按右键（或「更多」）选「移到文件夹」→「新文件夹…」。侧栏的文件夹点一下就在原地展开最近 5 场，下面的「其他会议」只列不在文件夹里的会议。展开后点「显示全部」，下面的列表就只看这个文件夹，这时新录的和导入的会议都会放进去（共用文件夹除外，要自己移进去）。文件夹按右键可以重命名或删除（会议会保留）。"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "You can sort meetings into folders: right-click a meeting (or use More) and choose Move to Folder → New Folder…. Click a folder in the sidebar to show its 5 most recent meetings right there; Other Meetings below lists only meetings that aren't in a folder. Click Show All under a folder to show just that folder in the list; new recordings and imports then go into it. Right-click a folder to rename or delete it (the meetings are kept)."
+            "value": "You can sort meetings into folders: right-click a meeting (or use More) and choose Move to Folder → New Folder…. Click a folder in the sidebar to show its 5 most recent meetings right there; Other Meetings below lists only meetings that aren't in a folder. Click Show All under a folder to show just that folder in the list; new recordings and imports then go into it (except shared folders — move meetings into those yourself). Right-click a folder to rename or delete it (the meetings are kept)."
           }
         }
       }
@@ -10573,6 +11106,23 @@
         }
       }
     },
+    "來源：": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "来源："
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Source:"
+          }
+        }
+      }
+    },
     "來自 %@": {
       "extractionState": "manual",
       "localizations": {
@@ -10647,7 +11197,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "例如项目、客户或部门。一个词可以在好几个群组。"
+            "value": "例如项目、客户或部门。一个词可以在好几个分组。"
           }
         },
         "en": {
@@ -10830,7 +11380,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "例如：“上个月跟客户谈过哪些价格？”“寄信的机制最后怎么决定的？”拾音会先找出相关的会议片段，再请整理工具回答，回答附上是哪一场会议、哪个时间点。"
+            "value": "例如：“上个月跟客户谈过哪些价格？”“发邮件的机制最后怎么决定的？”拾音会先找出相关的会议片段，再请整理工具回答，回答附上是哪一场会议、哪个时间点。"
           }
         }
       }
@@ -10847,7 +11397,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "例如：“谁负责寄信的部分？”“最后决定的上线日期是哪一天？”回答只根据这场会议的会议记录和逐字稿，每一点都附上时间，点了就能听原话。"
+            "value": "例如：“谁负责发邮件的部分？”“最后决定的上线日期是哪一天？”回答只根据这场会议的会议记录和文字稿，每一点都附上时间，点了就能听原话。"
           }
         }
       }
@@ -11170,7 +11720,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "依词汇表和上下文找出可能听错的字，标在逐字稿里，你决定要不要改。不会自动改掉原文。"
+            "value": "依词汇表和上下文找出可能听错的字，标在文字稿里，你决定要不要改。不会自动改掉原文。"
           }
         }
       }
@@ -11500,7 +12050,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "停止并转录"
+            "value": "停止并转写"
           }
         }
       }
@@ -11772,7 +12322,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "停止录音，开始正式转录"
+            "value": "停止录音，开始正式转写"
           }
         }
       }
@@ -11806,7 +12356,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "侧边栏上方的“搜索所有会议”会同时搜标题、逐字稿、会议记录和你的笔记，点结果就跳到那一段。"
+            "value": "侧边栏上方的“搜索所有会议”会同时搜标题、文字稿、会议记录和你的笔记，点结果就跳到那一段。"
           }
         }
       }
@@ -12004,7 +12554,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "先打开上面的“记住说话者的声音”"
+            "value": "先打开上面的“记住说话人的声音”"
           }
         },
         "en": {
@@ -12038,7 +12588,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "先转录其中排队的 %lld 场"
+            "value": "先转写其中排队的 %lld 场"
           }
         },
         "en": {
@@ -12067,7 +12617,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "先转录这 %lld 场"
+            "value": "先转写这 %lld 场"
           }
         },
         "en": {
@@ -12096,7 +12646,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "先转录这场"
+            "value": "先转写这场"
           }
         },
         "en": {
@@ -12551,7 +13101,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "全部略过"
+            "value": "全部跳过"
           }
         }
       }
@@ -13045,7 +13595,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "公司自架的转录服务"
+            "value": "公司自架的转写服务"
           }
         },
         "en": {
@@ -13249,7 +13799,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "共 %lld 个词，转录一次只放得下约 %lld 个，会先放跟那场会议有关的词。"
+            "value": "共 %lld 个词，转写一次只放得下约 %lld 个，会先放跟那场会议有关的词。"
           }
         },
         "en": {
@@ -14337,7 +14887,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "分享会议给同事、云端转录和整理。免费注册。"
+            "value": "分享会议给同事、云端转写和整理。免费注册。"
           }
         },
         "en": {
@@ -14388,7 +14938,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "分享的人设置只能看，不能导入；可以在网页上看记录、逐字稿、听录音。"
+            "value": "分享的人设置只能看，不能导入；可以在网页上看记录、文字稿、听录音。"
           }
         },
         "en": {
@@ -14785,7 +15335,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "切换记录、逐字稿、提问"
+            "value": "切换记录、文字稿、提问"
           }
         }
       }
@@ -15665,7 +16215,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "删掉 %lld 句逐字稿、%lld 个标记重点；我的笔记都留着。"
+            "value": "删掉 %lld 句文字稿、%lld 个标记重点；我的笔记都留着。"
           }
         },
         "en": {
@@ -15682,7 +16232,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "删掉 %lld 句逐字稿；我的笔记都留着。"
+            "value": "删掉 %lld 句文字稿；我的笔记都留着。"
           }
         },
         "en": {
@@ -15774,7 +16324,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "删掉的词不能撤销，之后的转录、整理不会再用到它们。"
+            "value": "删掉的词不能撤销，之后的转写、整理不会再用到它们。"
           }
         },
         "en": {
@@ -16007,7 +16557,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "删除群组"
+            "value": "删除分组"
           }
         },
         "en": {
@@ -16024,7 +16574,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "删除群组…"
+            "value": "删除分组…"
           }
         },
         "en": {
@@ -16041,7 +16591,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "删除群组“%@”？"
+            "value": "删除分组“%@”？"
           }
         },
         "en": {
@@ -16285,7 +16835,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "到“设置 → 说话者 → 我的声音”录一段自己的声音（照着画面上的文字念约 20 秒），第一场会议就认得你：声音像你的说话者会直接带入你的名字，没把握时在待确认问你。录音只用来算声音特征，算完就删掉。"
+            "value": "到“设置 → 说话人 → 我的声音”录一段自己的声音（照着画面上的文字念约 20 秒），第一场会议就认得你：声音像你的说话人会直接带入你的名字，没把握时在待确认问你。录音只用来算声音特征，算完就删掉。"
           }
         }
       }
@@ -16932,7 +17482,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "加到群组"
+            "value": "加到分组"
           }
         },
         "en": {
@@ -17091,7 +17641,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "包含说话者"
+            "value": "包含说话人"
           }
         }
       }
@@ -17125,7 +17675,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "包含录音、逐字稿、说话者、会议记录、笔记和重点标记。传给同事后，对方双击就能导入拾音。"
+            "value": "包含录音、文字稿、说话人、会议记录、笔记和重点标记。传给同事后，对方双击就能导入拾音。"
           }
         }
       }
@@ -17199,7 +17749,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "导入、导出、群组"
+            "value": "导入、导出、分组"
           }
         },
         "en": {
@@ -17222,7 +17772,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "导入并开始转录"
+            "value": "导入并开始转写"
           }
         }
       }
@@ -17244,6 +17794,23 @@
         }
       }
     },
+    "匯入檔案…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导入文件…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import File…"
+          }
+        }
+      }
+    },
     "匯入錄音": {
       "extractionState": "manual",
       "localizations": {
@@ -17257,23 +17824,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "导入录音"
-          }
-        }
-      }
-    },
-    "匯入錄音…": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Import Recording…"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "导入录音…"
           }
         }
       }
@@ -17528,7 +18078,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "实时逐字稿已在设置中关闭，录音结束后会正式转录。"
+            "value": "实时文字稿已在设置中关闭，录音结束后会正式转写。"
           }
         }
       }
@@ -17545,7 +18095,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "实时逐字稿没办法启动（%@），录音照常进行，录完会正式转录"
+            "value": "实时文字稿没办法启动（%@），录音照常进行，录完会正式转写"
           }
         }
       }
@@ -17556,7 +18106,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "实时逐字稿关着，录完才能提问"
+            "value": "实时文字稿关着，录完才能提问"
           }
         },
         "en": {
@@ -17698,7 +18248,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "原本取过的名字会尽量保留，其他说话者会用声纹比对、再用整理工具猜名字。会议记录不会自动更新。"
+            "value": "原本取过的名字会尽量保留，其他说话人会用声纹比对、再用整理工具猜名字。会议记录不会自动更新。"
           }
         }
       }
@@ -18191,7 +18741,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "取消略过"
+            "value": "取消跳过"
           }
         }
       }
@@ -18209,6 +18759,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "Keep Both"
+          }
+        }
+      }
+    },
+    "只下載聲音，下載和轉錄都在這台電腦。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只下载声音，下载和转写都在这台电脑。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only the audio is downloaded. Downloading and transcription happen on this Mac."
+          }
+        }
+      }
+    },
+    "只下载声音，下载和转录都在这台电脑。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只下载声音，下载和转录都在这台电脑。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only the audio is downloaded. Downloading and transcription happen on this Mac."
           }
         }
       }
@@ -18344,7 +18928,41 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "只影响中文会议的逐字稿、会议记录和导出，界面文字不变。已经做好的会议不会变，重新转录或重新整理后才会换。"
+            "value": "只影响中文会议的文字稿、会议记录和导出，界面文字不变。已经做好的会议不会变，重新转写或重新整理后才会换。"
+          }
+        }
+      }
+    },
+    "只用在你有权使用的内容：自己的、公司内部的、取得授权的，或法律允许的合理使用。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只用在你有权使用的内容：自己的、公司内部的、取得授权的，或法律允许的合理使用。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use this only for content you have the right to use: your own, your company's internal content, content you're licensed to use, or fair use permitted by law."
+          }
+        }
+      }
+    },
+    "只用在你有權使用的內容：自己的、公司內部的、取得授權的，或法律允許的合理使用。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只用在你有权使用的内容：自己的、公司内部的、取得授权的，或法律允许的合理使用。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use this only for content you have the right to use: your own, your company's internal content, content you're licensed to use, or fair use permitted by law."
           }
         }
       }
@@ -18429,7 +19047,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "只看某一位说话者的内容"
+            "value": "只看某一位说话人的内容"
           }
         }
       }
@@ -18548,7 +19166,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "只能导入录音、视频、逐字稿（srt、vtt、txt）、Markdown 或 .shiyin 文件"
+            "value": "只能导入录音、视频、文字稿（srt、vtt、txt）、Markdown 或 .shiyin 文件"
           }
         }
       }
@@ -18604,19 +19222,53 @@
         }
       }
     },
-    "只能读、不能改；垃圾桶里的会议、正在录的会议读不到。读到的会议内容会交给那个 AI 工具处理，跟整理会议记录一样会离开这台 Mac；关掉开关就读不到了。": {
+    "只能讀取": {
       "extractionState": "manual",
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Read-only: AI tools can't change anything, and meetings in the Trash or still being recorded aren't available. The meeting content they read is handled by that AI tool and leaves this Mac, just like when meeting notes are written. Turn the switch off to stop access."
-          }
-        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "只能读、不能改；垃圾桶里的会议、正在录的会议读不到。读到的会议内容会交给那个 AI 工具处理，跟整理会议记录一样会离开这台 Mac；关掉开关就读不到了。"
+            "value": "只能读取"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read only"
+          }
+        }
+      }
+    },
+    "只能读取": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只能读取"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read only"
+          }
+        }
+      }
+    },
+    "只送这一条的题目；打字的回答、「不是」加答案交给整理工具修正，回答「是」和略过的直接移除。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只送这一条的题目；打字的回答、「不是」加答案交给整理工具修正，回答「是」和略过的直接移除。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only the questions for this item are sent; typed answers and “No” with a correction go to the summarizer to revise the notes, while “Yes” and skipped ones are simply removed."
           }
         }
       }
@@ -18638,6 +19290,23 @@
         }
       }
     },
+    "只送這一條的題目；打字的回答、「不是」加答案交給整理工具修正，回答「是」和略過的直接移除。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只送这一条的题目；打字的回答、“不是”加答案交给整理工具修正，回答“是”和跳过的直接移除。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only the questions for this item are sent; typed answers and “No” with a correction go to the summarizer to revise the notes, while “Yes” and skipped ones are simply removed."
+          }
+        }
+      }
+    },
     "只送這一條的題目；有回答的交給整理工具依答案修正，略過的直接移除。": {
       "extractionState": "manual",
       "localizations": {
@@ -18650,7 +19319,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "只送这一条的题目；有回答的交给整理工具依答案修正，略过的直接移除。"
+            "value": "只送这一条的题目；有回答的交给整理工具依答案修正，跳过的直接移除。"
           }
         }
       }
@@ -18667,7 +19336,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "只重新分辨谁在说话，逐字稿的文字不会变。人多、吵杂或手机远距收音时，告诉拾音大约几个人会分得比较准。"
+            "value": "只重新分辨谁在说话，文字稿的文字不会变。人多、嘈杂或手机远距收音时，告诉拾音大约几个人会分得比较准。"
           }
         }
       }
@@ -18821,6 +19490,57 @@
           "stringUnit": {
             "state": "translated",
             "value": "可以使用（%lld 秒）"
+          }
+        }
+      }
+    },
+    "可以修改": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可以修改"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can edit"
+          }
+        }
+      }
+    },
+    "可以修改和删除": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可以修改和删除"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can edit and delete"
+          }
+        }
+      }
+    },
+    "可以修改和刪除": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可以修改和删除"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can edit and delete"
           }
         }
       }
@@ -19007,7 +19727,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "合并说话者"
+            "value": "合并说话人"
           }
         }
       }
@@ -19369,6 +20089,40 @@
         }
       }
     },
+    "同意並繼續": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同意并继续"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agree and Continue"
+          }
+        }
+      }
+    },
+    "同意并继续": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同意并继续"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agree and Continue"
+          }
+        }
+      }
+    },
     "同时建立链接": {
       "extractionState": "manual",
       "localizations": {
@@ -19568,7 +20322,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "问所有会议，例如：寄信的机制最后怎么决定的？"
+            "value": "问所有会议，例如：发邮件的机制最后怎么决定的？"
           }
         }
       }
@@ -19613,7 +20367,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "问这场会议到目前为止说过的内容，例如“刚刚决定了什么？”“上线日期讲到哪一天？”回答根据实时逐字稿，点时间点就卷到那一句。"
+            "value": "问这场会议到目前为止说过的内容，例如“刚刚决定了什么？”“上线日期讲到哪一天？”回答根据实时文字稿，点时间点就卷到那一句。"
           }
         },
         "en": {
@@ -19636,7 +20390,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "问这场会议，例如：谁负责寄信的部分？"
+            "value": "问这场会议，例如：谁负责发邮件的部分？"
           }
         }
       }
@@ -20151,6 +20905,40 @@
         }
       }
     },
+    "在中国大陆的话，可以改从 hf-mirror.com 下载。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在中国大陆的话，可以改从 hf-mirror.com 下载。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In mainland China, you can download from hf-mirror.com instead."
+          }
+        }
+      }
+    },
+    "在中國大陸的話，可以改從 hf-mirror.com 下載。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在中国大陆的话，可以改从 hf-mirror.com 下载。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In mainland China, you can download from hf-mirror.com instead."
+          }
+        }
+      }
+    },
     "在侧栏的「与我分享」导入": {
       "extractionState": "manual",
       "localizations": {
@@ -20514,7 +21302,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "在逐字稿点“说话者 1”改成名字，或到设置录一段你自己的声音，拾音就会记住这个人。"
+            "value": "在文字稿点“说话人 1”改成名字，或到设置录一段你自己的声音，拾音就会记住这个人。"
           }
         },
         "en": {
@@ -20640,6 +21428,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "垃圾桶里的会议 30 天后会永久删除"
+          }
+        }
+      }
+    },
+    "垃圾桶里的会议、正在录的会议读不到。读到的会议内容会交给那个 AI 工具处理，跟整理会议记录一样会离开这台 Mac；关掉开关就读不到了。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "垃圾桶里的会议、正在录的会议读不到。读到的会议内容会交给那个 AI 工具处理，跟整理会议记录一样会离开这台 Mac；关掉开关就读不到了。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Meetings in the Trash or still being recorded aren't available. What AI tools read is handled by that tool and leaves this Mac, just like summarizing; turn the switch off and they can't read anything."
           }
         }
       }
@@ -21224,6 +22029,23 @@
         }
       }
     },
+    "大部分时间是别人说话时用：开始录音后只录电脑声音，要说话时按麦克风图标或 %@ 继续录麦克风。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "大部分时间是别人说话时用：开始录音后只录电脑声音，要说话时按麦克风图标或 %@ 继续录麦克风。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For meetings where others do most of the talking: recording starts with computer audio only. When you want to speak, click the microphone icon or press %@ to resume the microphone."
+          }
+        }
+      }
+    },
     "套用": {
       "extractionState": "manual",
       "localizations": {
@@ -21287,7 +22109,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "套用后，逐字稿和会议记录都会换成名字。"
+            "value": "套用后，文字稿和会议记录都会换成名字。"
           }
         }
       }
@@ -22426,36 +23248,19 @@
         }
       }
     },
-    "导入录音…": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Import Recording…"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "导入录音…"
-          }
-        }
-      }
-    },
-    "导入录音、视频、逐字稿或 .shiyin 封包（⌘O）；箭头里可以粘贴分享的网址（⇧⌘O）": {
+    "导入录音、视频、逐字稿或 .shiyin 封包（⌘O），或从网址导入视频、音档（⇧⌘O）": {
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "导入录音、视频、逐字稿或 .shiyin 封包（⌘O）；箭头里可以粘贴分享的网址（⇧⌘O）"
+            "value": "导入录音、视频、逐字稿或 .shiyin 封包（⌘O），或从网址导入视频、音档（⇧⌘O）"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Import recordings, videos, transcripts or .shiyin packages (⌘O). The arrow also lets you paste a share link (⇧⌘O)."
+            "value": "Import a recording, video, transcript or .shiyin package (⌘O), or import video or audio from a URL (⇧⌘O)"
           }
         }
       }
@@ -22473,6 +23278,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Import Recordings or Files…"
+          }
+        }
+      }
+    },
+    "导入文件…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导入文件…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import File…"
           }
         }
       }
@@ -23333,7 +24155,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "已删除这句。要撤销的话，在逐字稿按右键选“撤销”。"
+            "value": "已删除这句。要撤销的话，在文字稿按右键选“撤销”。"
           }
         },
         "en": {
@@ -24023,6 +24845,40 @@
         }
       }
     },
+    "已取消下載": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已取消下载"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Download cancelled"
+          }
+        }
+      }
+    },
+    "已取消下载": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已取消下载"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Download cancelled"
+          }
+        }
+      }
+    },
     "已取消回答，问题已保留": {
       "extractionState": "manual",
       "localizations": {
@@ -24086,7 +24942,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "已取消转录"
+            "value": "已取消转写"
           }
         }
       }
@@ -24142,6 +24998,40 @@
         }
       }
     },
+    "已同意使用說明（%@）": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已同意使用说明（%@）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agreed to the terms (%@)"
+          }
+        }
+      }
+    },
+    "已同意使用说明（%@）": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已同意使用说明（%@）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agreed to the terms (%@)"
+          }
+        }
+      }
+    },
     "已同步 %lld 场": {
       "extractionState": "manual",
       "localizations": {
@@ -24189,6 +25079,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Completed in Reminders"
+          }
+        }
+      }
+    },
+    "已处理 %lld 题；回答「不是」的 %lld 题没有填正确答案，会议记录没有修改": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已处理 %lld 题；回答「不是」的 %lld 题没有填正确答案，会议记录没有修改"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Handled: %lld. Answered “No” without the correct answer: %lld. The notes weren't changed"
           }
         }
       }
@@ -24998,7 +25905,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "已把“%@”合并到“%@”。要撤销的话，点说话者的名字选“撤销”。"
+            "value": "已把“%@”合并到“%@”。要撤销的话，点说话人的名字选“撤销”。"
           }
         }
       }
@@ -25100,7 +26007,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "已拆成两句。要撤销的话，在逐字稿按右键选“撤销”。"
+            "value": "已拆成两句。要撤销的话，在文字稿按右键选“撤销”。"
           }
         }
       }
@@ -25111,7 +26018,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "已拷贝链接"
+            "value": "已复制链接"
           }
         },
         "en": {
@@ -25135,6 +26042,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "Link copied"
+          }
+        }
+      }
+    },
+    "已撤回从网址导入的同意：要下载的话，按「重新下载」再同意一次": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已撤回从网址导入的同意：要下载的话，按「重新下载」再同意一次"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You withdrew consent for importing from URLs. To download, click Download Again and agree again."
+          }
+        }
+      }
+    },
+    "已撤回從網址匯入的同意：要下載的話，按「重新下載」再同意一次": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已撤回从网址导入的同意：要下载的话，按“重新下载”再同意一次"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You withdrew consent for importing from URLs. To download, click Download Again and agree again."
           }
         }
       }
@@ -25581,6 +26522,64 @@
         }
       }
     },
+    "已略过 %lld 题，会议记录不用修改": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已略过 %lld 题，会议记录不用修改"
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Skipped %lld question; the notes don't need changes"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Skipped %lld questions; the notes don't need changes"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "已略過 %lld 題，會議紀錄不用修改": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已跳过 %lld 题，会议记录不用修改"
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Skipped %lld question; the notes don't need changes"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Skipped %lld questions; the notes don't need changes"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "已登入": {
       "extractionState": "manual",
       "localizations": {
@@ -25662,6 +26661,98 @@
           "stringUnit": {
             "state": "translated",
             "value": "已登录 %@（%@）"
+          }
+        }
+      }
+    },
+    "已确认 %lld 题、略过 %lld 题，会议记录不用修改": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已确认 %lld 题、略过 %lld 题，会议记录不用修改"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirmed: %lld, skipped: %lld. The notes don't need changes"
+          }
+        }
+      }
+    },
+    "已确认 %lld 题，会议记录不用修改": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已确认 %lld 题，会议记录不用修改"
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Confirmed %lld question; the notes don't need changes"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Confirmed %lld questions; the notes don't need changes"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "已確認 %lld 題、略過 %lld 題，會議紀錄不用修改": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已确认 %lld 题、跳过 %lld 题，会议记录不用修改"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirmed: %lld, skipped: %lld. The notes don't need changes"
+          }
+        }
+      }
+    },
+    "已確認 %lld 題，會議紀錄不用修改": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已确认 %lld 题，会议记录不用修改"
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Confirmed %lld question; the notes don't need changes"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Confirmed %lld questions; the notes don't need changes"
+                }
+              }
+            }
           }
         }
       }
@@ -25814,7 +26905,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "已经在重新识别说话者了"
+            "value": "已经在重新识别说话人了"
           }
         }
       }
@@ -25825,7 +26916,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "已经存到云端的录音，超过这个天数、也这么久没听的，这台电脑就不留了；逐字稿和会议记录照样留着，要听时再从云端下载。"
+            "value": "已经存到云端的录音，超过这个天数、也这么久没听的，这台电脑就不留了；文字稿和会议记录照样留着，要听时再从云端下载。"
           }
         },
         "en": {
@@ -26261,6 +27352,23 @@
         }
       }
     },
+    "已處理 %lld 題；回答「不是」的 %lld 題沒有填正確答案，會議紀錄沒有修改": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已处理 %lld 题；回答“不是”的 %lld 题没有填正确答案，会议记录没有修改"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Handled: %lld. Answered “No” without the correct answer: %lld. The notes weren't changed"
+          }
+        }
+      }
+    },
     "已複製": {
       "extractionState": "manual",
       "localizations": {
@@ -26593,7 +27701,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "已重新识别说话者：分出 %lld 位。名字请再确认一下；会议记录要更新的话，请重新整理会议记录。"
+            "value": "已重新识别说话人：分出 %lld 位。名字请再确认一下；会议记录要更新的话，请重新整理会议记录。"
           }
         }
       }
@@ -26723,7 +27831,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "帮说话者取名时，“用这段声音认得他”默认是勾的，之后的会议会自动认出他；这位说话者其实混了别人、或收音很差时取消勾选，名字照改、但不记这段声音。人物页的“会议”里，拿来认他的那几场后面有声音图标，按右键（或“⋯”）可以“不要用这场的声音认他”或改回来。"
+            "value": "帮说话人取名时，“用这段声音认得他”默认是勾的，之后的会议会自动认出他；这位说话人其实混了别人、或收音很差时取消勾选，名字照改、但不记这段声音。人物页的“会议”里，拿来认他的那几场后面有声音图标，按右键（或“⋯”）可以“不要用这场的声音认他”或改回来。"
           }
         },
         "en": {
@@ -27274,6 +28382,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "当前讨论摘要"
+          }
+        }
+      }
+    },
+    "录「麦克风＋电脑声音」时，一开始先暂停麦克风": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "录「麦克风＋电脑声音」时，一开始先暂停麦克风"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start with the microphone paused when recording microphone + computer audio"
           }
         }
       }
@@ -28383,6 +29508,40 @@
         }
       }
     },
+    "影片、音檔、分享連結": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "视频、音频文件、分享链接"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Video, audio or share link"
+          }
+        }
+      }
+    },
+    "影片不存在、被刪除或不公開": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "视频不存在、被删除或不公开"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The video doesn't exist, was removed, or isn't public"
+          }
+        }
+      }
+    },
     "往上移": {
       "extractionState": "manual",
       "localizations": {
@@ -28804,7 +29963,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "从参加者、说话者名字、校正过的字、会议标题找到的"
+            "value": "从参加者、说话人名字、校正过的字、会议标题找到的"
           }
         },
         "en": {
@@ -28879,6 +30038,74 @@
           "stringUnit": {
             "state": "translated",
             "value": "Remove from List"
+          }
+        }
+      }
+    },
+    "從網址下載影片、音檔之前": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从网址下载视频、音频文件之前"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Before downloading videos and audio from a link"
+          }
+        }
+      }
+    },
+    "從網址匯入": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从网址导入"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import from URL"
+          }
+        }
+      }
+    },
+    "從網址匯入…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从网址导入…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import from URL…"
+          }
+        }
+      }
+    },
+    "從網址匯入影片、音檔時用的開源下載工具，每天檢查一次新版。刪掉的話下次用到再下載。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从网址导入视频、音频文件时用的开源下载工具，每天检查一次新版。删掉的话下次用到再下载。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The open-source downloader used when importing videos and audio from a link. Shiyin checks for a new version once a day. If you delete it, it's downloaded again the next time it's needed."
           }
         }
       }
@@ -28968,40 +30195,6 @@
         }
       }
     },
-    "從連結匯入": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "从链接导入"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Import from Link"
-          }
-        }
-      }
-    },
-    "從連結匯入…": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "从链接导入…"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Import from Link…"
-          }
-        }
-      }
-    },
     "復原上一版": {
       "extractionState": "manual",
       "localizations": {
@@ -29031,7 +30224,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "撤销最近一次合并或改句子的说话者"
+            "value": "撤销最近一次合并或改句子的说话人"
           }
         }
       }
@@ -29502,6 +30695,40 @@
         }
       }
     },
+    "我了解並同意": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "我了解并同意"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I understand and agree"
+          }
+        }
+      }
+    },
+    "我了解并同意": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "我了解并同意"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I understand and agree"
+          }
+        }
+      }
+    },
     "我的声音": {
       "extractionState": "manual",
       "localizations": {
@@ -29759,7 +30986,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "所有说话者"
+            "value": "所有说话人"
           }
         }
       }
@@ -29811,6 +31038,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "手动编辑"
+          }
+        }
+      }
+    },
+    "打字的回答、「不是」加上正确答案会交给整理工具（%@）修正会议记录；回答「是」和略过的题目直接移除，不用等。改错了可以按「编辑」旁的「复原上一版」。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打字的回答、「不是」加上正确答案会交给整理工具（%@）修正会议记录；回答「是」和略过的题目直接移除，不用等。改错了可以按「编辑」旁的「复原上一版」。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Typed answers and “No” with a correction are sent to the AI (%@) to revise the notes; items answered “Yes” and skipped items are simply removed right away. If something goes wrong, use Restore previous version next to Edit."
+          }
+        }
+      }
+    },
+    "打字的回答、「不是」加上正確答案會交給整理工具（%@）修正會議紀錄；回答「是」和略過的題目直接移除，不用等。改錯了可以按「編輯」旁的「復原上一版」。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打字的回答、“不是”加上正确答案会交给整理工具（%@）修正会议记录；回答“是”和跳过的题目直接移除，不用等。改错了可以按“编辑”旁的“恢复上一版”。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Typed answers and “No” with a correction are sent to the AI (%@) to revise the notes; items answered “Yes” and skipped items are simply removed right away. If something goes wrong, use Restore previous version next to Edit."
           }
         }
       }
@@ -30456,6 +31717,40 @@
         }
       }
     },
+    "找不到網址：請貼上拾音分享的網址，或影片、音檔的網址。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "找不到网址：请粘贴拾音分享的网址，或视频、音频文件的网址。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No link found. Paste a Shiyin share link, or a link to a video or audio file."
+          }
+        }
+      }
+    },
+    "找不到网址：请粘贴拾音分享的网址，或视频、音档的网址。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "找不到网址：请粘贴拾音分享的网址，或视频、音档的网址。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No link found. Paste a Shiyin share link, or a link to a video or audio file."
+          }
+        }
+      }
+    },
     "找不到跟这个问题有关的会议。可以换个说法，或用会议里实际讲的词再问一次。": {
       "extractionState": "manual",
       "localizations": {
@@ -30524,6 +31819,23 @@
         }
       }
     },
+    "找不到这个文件（网址可能失效了）": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "找不到这个文件（网址可能失效了）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file wasn't found (the link may have expired)"
+          }
+        }
+      }
+    },
     "找不到这场会议，可能已经删掉了": {
       "extractionState": "manual",
       "localizations": {
@@ -30554,6 +31866,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Can’t find the file for this screen"
+          }
+        }
+      }
+    },
+    "找不到這個檔案（網址可能失效了）": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "找不到这个文件（网址可能失效了）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file wasn't found (the link may have expired)"
           }
         }
       }
@@ -30723,7 +32052,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "找到上次没有正常结束的录音，已经撤销并开始转录。"
+            "value": "找到上次没有正常结束的录音，已经撤销并开始转写。"
           }
         }
       }
@@ -31254,7 +32583,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "把所有建议套用到逐字稿，之后还能逐条还原"
+            "value": "把所有建议套用到文字稿，之后还能逐条还原"
           }
         }
       }
@@ -31356,7 +32685,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "把正确写法加进词汇表，之后转录比较容易一次转对"
+            "value": "把正确写法加进词汇表，之后转写比较容易一次转对"
           }
         }
       }
@@ -31475,7 +32804,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "把逐字稿和会议记录里的同一个词一起改掉"
+            "value": "把文字稿和会议记录里的同一个词一起改掉"
           }
         }
       }
@@ -31492,7 +32821,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "把逐字稿里的错字换成正确写法，会议记录里同样的字也会一起改。区分大小写。"
+            "value": "把文字稿里的错字换成正确写法，会议记录里同样的字也会一起改。区分大小写。"
           }
         }
       }
@@ -31628,7 +32957,24 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "拷贝"
+            "value": "复制"
+          }
+        }
+      }
+    },
+    "拷貝這一段": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "复制这一段"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy This Section"
           }
         }
       }
@@ -31646,6 +32992,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "拷贝"
+          }
+        }
+      }
+    },
+    "拷贝这一段": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拷贝这一段"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy This Section"
           }
         }
       }
@@ -31697,6 +33060,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "拾音 API key（%@）"
+          }
+        }
+      }
+    },
+    "拾音不支持这个网站的网址": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拾音不支持这个网站的网址"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shiyin doesn't support links from this site"
+          }
+        }
+      }
+    },
+    "拾音不支援這個網站的網址": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拾音不支持这个网站的网址"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shiyin doesn't support links from this site"
           }
         }
       }
@@ -32143,6 +33540,40 @@
         }
       }
     },
+    "拾音只在这台电脑下载和处理，不会上传或分享。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拾音只在这台电脑下载和处理，不会上传或分享。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shiyin downloads and processes it only on this Mac. Nothing is uploaded or shared."
+          }
+        }
+      }
+    },
+    "拾音只在這台電腦下載和處理，不會上傳或分享。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拾音只在这台电脑下载和处理，不会上传或分享。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shiyin downloads and processes it only on this Mac. Nothing is uploaded or shared."
+          }
+        }
+      }
+    },
     "拾音把会议变成逐字稿和会议记录。录音、转录、说话者识别都在这台 Mac 上完成。": {
       "extractionState": "manual",
       "localizations": {
@@ -32206,7 +33637,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "拾音正在转录或整理会议记录"
+            "value": "拾音正在转写或整理会议记录"
           }
         }
       }
@@ -32387,7 +33818,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "拾音现在可以登录了：分享会议给同事、在云端转录和整理。不登录也照旧能用所有本地的功能。"
+            "value": "拾音现在可以登录了：分享会议给同事、在云端转写和整理。不登录也照旧能用所有本地的功能。"
           }
         },
         "en": {
@@ -32761,7 +34192,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "拾音云端一直没有留住这场的转录工作"
+            "value": "拾音云端一直没有留住这场的转写工作"
           }
         },
         "en": {
@@ -32948,7 +34379,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "拾音云端转录"
+            "value": "拾音云端转写"
           }
         },
         "en": {
@@ -32965,7 +34396,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "拾音云端转录失败"
+            "value": "拾音云端转写失败"
           }
         },
         "en": {
@@ -32982,7 +34413,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "拾音云端连不上，已改在这台电脑转录"
+            "value": "拾音云端连不上，已改在这台电脑转写"
           }
         },
         "en": {
@@ -33294,7 +34725,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "按“在 GitHub 反馈”会用浏览器打开新的 issue，并带入下面的内容，你可以在浏览器里修改后再送出。内容只有版本、环境和错误的种类，不包含会议内容、文件名或 API key。没有 GitHub 账号的话，可以按“复制”用其他方式寄给维护的人。"
+            "value": "按“在 GitHub 反馈”会用浏览器打开新的 issue，并带入下面的内容，你可以在浏览器里修改后再提交。内容只有版本、环境和错误的种类，不包含会议内容、文件名或 API key。没有 GitHub 账号的话，可以按“复制”用其他方式寄给维护的人。"
           }
         }
       }
@@ -33316,19 +34747,19 @@
         }
       }
     },
-    "按「录音」开始，或把录音档拖进来。": {
+    "按「录音」开始，\n或导入录音档、视频的网址。": {
       "extractionState": "manual",
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Click “Record” to start, or drag in a recording."
-          }
-        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "按「录音」开始，或把录音档拖进来。"
+            "value": "按「录音」开始，\n或导入录音档、视频的网址。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Click “Record” to start,\nor import a recording or a video link."
           }
         }
       }
@@ -33346,23 +34777,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Click Screenshot (⇧⌘S, or ⌃⌥⌘S from any app) to capture the screen under the pointer, such as slides being shared. The image goes into the transcript and is used when the notes are written. You can also drag images onto the recording screen."
-          }
-        }
-      }
-    },
-    "按「錄音」開始，或把錄音檔拖進來。": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Click “Record” to start, or drag in a recording."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "按“录音”开始，或把录音文件拖进来。"
           }
         }
       }
@@ -33396,7 +34810,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "按“开始使用”后会打开使用说明，介绍录音、实时逐字稿、会议记录和导出的用法。"
+            "value": "按“开始使用”后会打开使用说明，介绍录音、实时文字稿、会议记录和导出的用法。"
           }
         }
       }
@@ -33418,36 +34832,36 @@
         }
       }
     },
-    "按右上角的「导出」（⌘E）：会议记录可以存成 Markdown、PDF、Word，心智图可以存成 PNG、PDF、SVG；逐字稿可以存成 txt、srt、vtt、Word；录音可以存成 m4a、wav；「整场会议（.shiyin）」可以传给同事，对方双击就能导入。「导出」旁边的箭头可以直接复制会议记录或心智图的图片，贴到 Notion、Slack 或邮件。会议标题旁的「分享」按钮：登录公司的服务器时可以传给同事、建立链接（对方在侧栏的「与我分享」导入，或把网址贴到「导入」旁箭头里的「从链接导入…」）；没有的话用「用 email 寄出…」，拾音做好 PDF、Word 或整场会议的附件，打开你的邮件 app 的新邮件。": {
+    "按右上角的「导出」（⌘E）：会议记录可以存成 Markdown、PDF、Word，心智图可以存成 PNG、PDF、SVG；逐字稿可以存成 txt、srt、vtt、Word；录音可以存成 m4a、wav；「整场会议（.shiyin）」可以传给同事，对方双击就能导入。「导出」旁边的箭头可以直接复制会议记录或心智图的图片，贴到 Notion、Slack 或邮件。会议标题旁的「分享」按钮：登录公司的服务器时可以传给同事、建立链接（对方在侧栏的「与我分享」导入，或把网址贴到「导入」里的「从网址导入…」）；没有的话用「用 email 寄出…」，拾音做好 PDF、Word 或整场会议的附件，打开你的邮件 app 的新邮件。": {
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "按右上角的「导出」（⌘E）：会议记录可以存成 Markdown、PDF、Word，心智图可以存成 PNG、PDF、SVG；逐字稿可以存成 txt、srt、vtt、Word；录音可以存成 m4a、wav；「整场会议（.shiyin）」可以传给同事，对方双击就能导入。「导出」旁边的箭头可以直接复制会议记录或心智图的图片，贴到 Notion、Slack 或邮件。会议标题旁的「分享」按钮：登录公司的服务器时可以传给同事、建立链接（对方在侧栏的「与我分享」导入，或把网址贴到「导入」旁箭头里的「从链接导入…」）；没有的话用「用 email 寄出…」，拾音做好 PDF、Word 或整场会议的附件，打开你的邮件 app 的新邮件。"
+            "value": "按右上角的「导出」（⌘E）：会议记录可以存成 Markdown、PDF、Word，心智图可以存成 PNG、PDF、SVG；逐字稿可以存成 txt、srt、vtt、Word；录音可以存成 m4a、wav；「整场会议（.shiyin）」可以传给同事，对方双击就能导入。「导出」旁边的箭头可以直接复制会议记录或心智图的图片，贴到 Notion、Slack 或邮件。会议标题旁的「分享」按钮：登录公司的服务器时可以传给同事、建立链接（对方在侧栏的「与我分享」导入，或把网址贴到「导入」里的「从网址导入…」）；没有的话用「用 email 寄出…」，拾音做好 PDF、Word 或整场会议的附件，打开你的邮件 app 的新邮件。"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Click “Export” (⌘E) at the top right: save meeting notes as Markdown, PDF or Word, and the mind map as PNG, PDF or SVG; the transcript as txt, srt, vtt or Word; the recording as m4a or wav. Send “Whole meeting (.shiyin)” to a colleague, who can double-click it to import. The arrow next to “Export” copies the notes, or the mind map as an image, so you can paste them straight into Notion, Slack or email. The Share button next to the meeting title: when you're signed in to your company's server, send the meeting to colleagues or create a link (they import it under Shared with Me in the sidebar, or paste the link into Import from Link… in the arrow next to Import). Otherwise, use Send by Email… and Shiyin attaches the notes as PDF or Word, or the whole meeting, to a new email in your email app."
+            "value": "Click “Export” (⌘E) at the top right: save meeting notes as Markdown, PDF or Word, and the mind map as PNG, PDF or SVG; the transcript as txt, srt, vtt or Word; the recording as m4a or wav. Send “Whole meeting (.shiyin)” to a colleague, who can double-click it to import. The arrow next to “Export” copies the notes, or the mind map as an image, so you can paste them straight into Notion, Slack or email. The Share button next to the meeting title: when you're signed in to your company's server, send the meeting to colleagues or create a link (they import it under Shared with Me in the sidebar, or paste the link into Import from URL… under Import). Otherwise, use Send by Email… and Shiyin attaches the notes as PDF or Word, or the whole meeting, to a new email in your email app."
           }
         }
       }
     },
-    "按工具列的「录音」（⌘R）开始录；点按钮旁的箭头可以选录音来源和麦克风，在线会议请选「麦克风＋电脑声音（在线会议）」，对方的声音也会录进来。录音画面的音量条旁写着正在用哪一支麦克风，点一下可以换；蓝牙耳机连着时，系统可能自动改用耳机的麦克风，现场会议记得换成这台 Mac 的麦克风。已经有录音档的话，拖进窗口、按「导入」（⌘O），或拖到 Dock 上的拾音图标都可以。": {
+    "按工具列的「录音」（⌘R）开始录；点按钮旁的箭头可以选录音来源和麦克风，在线会议请选「麦克风＋电脑声音（在线会议）」，对方的声音也会录进来。录音画面的音量条旁写着正在用哪一支麦克风，点一下可以换；蓝牙耳机连着时，系统可能自动改用耳机的麦克风，现场会议记得换成这台 Mac 的麦克风。已经有录音档的话，拖进窗口、按侧栏下面的「导入」（⌘O），或拖到 Dock 上的拾音图标都可以。视频、音档在网络上的话，按「导入」选「从网址导入…」（⇧⌘O）粘贴网址，或把浏览器的网址拖进窗口：只用在你有权使用的内容（自己的、公司内部的、取得授权的），拾音只下载声音再转录，第一次用会先说明、要你同意。": {
       "extractionState": "manual",
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Click “Record” (⌘R) in the toolbar to start. Click the arrow next to it to choose the source and microphone; for online meetings choose “Microphone + computer audio (online meetings)” so the other side is recorded too. While recording, the microphone in use is shown next to the level meter; click it to switch. When Bluetooth headphones are connected, macOS may switch to their microphone, so for in-person meetings switch back to this Mac’s microphone. If you already have a recording, drag it into the window, click “Import” (⌘O), or drop it on the Shiyin icon in the Dock."
-          }
-        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "按工具列的「录音」（⌘R）开始录；点按钮旁的箭头可以选录音来源和麦克风，在线会议请选「麦克风＋电脑声音（在线会议）」，对方的声音也会录进来。录音画面的音量条旁写着正在用哪一支麦克风，点一下可以换；蓝牙耳机连着时，系统可能自动改用耳机的麦克风，现场会议记得换成这台 Mac 的麦克风。已经有录音档的话，拖进窗口、按「导入」（⌘O），或拖到 Dock 上的拾音图标都可以。"
+            "value": "按工具列的「录音」（⌘R）开始录；点按钮旁的箭头可以选录音来源和麦克风，在线会议请选「麦克风＋电脑声音（在线会议）」，对方的声音也会录进来。录音画面的音量条旁写着正在用哪一支麦克风，点一下可以换；蓝牙耳机连着时，系统可能自动改用耳机的麦克风，现场会议记得换成这台 Mac 的麦克风。已经有录音档的话，拖进窗口、按侧栏下面的「导入」（⌘O），或拖到 Dock 上的拾音图标都可以。视频、音档在网络上的话，按「导入」选「从网址导入…」（⇧⌘O）粘贴网址，或把浏览器的网址拖进窗口：只用在你有权使用的内容（自己的、公司内部的、取得授权的），拾音只下载声音再转录，第一次用会先说明、要你同意。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Click “Record” (⌘R) in the toolbar to start. Click the arrow next to it to choose the source and microphone; for online meetings choose “Microphone + computer audio (online meetings)” so the other side is recorded too. While recording, the microphone in use is shown next to the level meter; click it to switch. When Bluetooth headphones are connected, macOS may switch to their microphone, so for in-person meetings switch back to this Mac’s microphone. If you already have a recording, drag it into the window, click “Import” (⌘O) at the bottom of the sidebar, or drop it on the Shiyin icon in the Dock. For video or audio online, click “Import”, choose “Import from URL…” (⇧⌘O) and paste the link, or drag the link from your browser into the window. Only use content you have the right to use (your own, internal to your company, or licensed). Shiyin downloads only the audio and transcribes it; the first time, it explains this and asks you to agree."
           }
         }
       }
@@ -33554,6 +34968,40 @@
         }
       }
     },
+    "排着的、下载中的也会取消": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "排着的、下载中的也会取消"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Queued and running downloads are cancelled too"
+          }
+        }
+      }
+    },
+    "排著的、下載中的也會取消": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "排着的、下载中的也会取消"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Queued and running downloads are cancelled too"
+          }
+        }
+      }
+    },
     "排队中": {
       "extractionState": "manual",
       "localizations": {
@@ -33596,6 +35044,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "排队中 %lld 项"
+          }
+        }
+      }
+    },
+    "排队等待下载": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "排队等待下载"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting to download"
           }
         }
       }
@@ -33697,6 +35162,23 @@
         }
       }
     },
+    "排隊等待下載": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "排队等待下载"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting to download"
+          }
+        }
+      }
+    },
     "排隊等待整理": {
       "extractionState": "manual",
       "localizations": {
@@ -33726,7 +35208,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "排队等待转录"
+            "value": "排队等待转写"
           }
         }
       }
@@ -33737,7 +35219,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "排队等待转录，下一个就轮到这场"
+            "value": "排队等待转写，下一个就轮到这场"
           }
         },
         "en": {
@@ -33754,7 +35236,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "排队等待转录，前面还有 %lld 场在排队"
+            "value": "排队等待转写，前面还有 %lld 场在排队"
           }
         },
         "en": {
@@ -34034,7 +35516,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "搜索逐字稿"
+            "value": "搜索文字稿"
           }
         }
       }
@@ -34051,7 +35533,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "搜索逐字稿（在“逐字稿”）"
+            "value": "搜索文字稿（在“文字稿”）"
           }
         }
       }
@@ -34222,6 +35704,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Summary:"
+          }
+        }
+      }
+    },
+    "撤回同意": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "撤回同意"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Withdraw Agreement"
           }
         }
       }
@@ -34544,7 +36043,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "改在这台电脑转录"
+            "value": "改在这台电脑转写"
           }
         }
       }
@@ -34630,6 +36129,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "改用 %@"
+          }
+        }
+      }
+    },
+    "改用 hf-mirror.com": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "改用 hf-mirror.com"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use hf-mirror.com"
           }
         }
       }
@@ -35116,7 +36632,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "整场逐字稿和之后的会议记录都会用这个名字。"
+            "value": "整场文字稿和之后的会议记录都会用这个名字。"
           }
         },
         "en": {
@@ -35139,7 +36655,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "整场逐字稿和之后的会议记录都会用这个名字；拾音也会记住这个人的声音，之后的会议自动带入。"
+            "value": "整场文字稿和之后的会议记录都会用这个名字；拾音也会记住这个人的声音，之后的会议自动带入。"
           }
         }
       }
@@ -35190,7 +36706,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "整理、回答待确认、提问、猜说话者时，会把逐字稿文字、你的笔记、加入的文档读出来的文字和词汇表送到你选的整理工具，录音文件和文档的源文件不会送出。选“不整理”就完全离线。"
+            "value": "整理、回答待确认、提问、猜说话人时，会把文字稿内容、你的笔记、加入的文档读出来的文字和词汇表送到你选的整理工具，录音文件和文档的源文件不会送出。选“不整理”就完全离线。"
           }
         }
       }
@@ -35207,7 +36723,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "整理、提问、猜说话者时会把逐字稿文字、你的笔记、词汇表和会议基本资料送到 %@。录音文件不会送出。"
+            "value": "整理、提问、猜说话人时会把文字稿内容、你的笔记、词汇表和会议基本资料送到 %@。录音文件不会送出。"
           }
         }
       }
@@ -35224,7 +36740,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "整理、提问、猜说话者时会把逐字稿文字、你的笔记、词汇表和会议基本资料送到 %@。录音文件不会送出。用 http 发送没有加密，建议改用 https。"
+            "value": "整理、提问、猜说话人时会把文字稿内容、你的笔记、词汇表和会议基本资料送到 %@。录音文件不会送出。用 http 发送没有加密，建议改用 https。"
           }
         }
       }
@@ -35241,7 +36757,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "整理、提问、猜说话者时会把逐字稿文字、你的笔记、词汇表和会议基本资料送到 %@（公司的服务器），再由公司设置的模型整理。录音文件不会因为整理而送出。"
+            "value": "整理、提问、猜说话人时会把文字稿内容、你的笔记、词汇表和会议基本资料送到 %@（公司的服务器），再由公司设置的模型整理。录音文件不会因为整理而送出。"
           }
         }
       }
@@ -35258,7 +36774,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "整理、提问、猜说话者时会把逐字稿文字、你的笔记、词汇表和会议基本资料送到 Anthropic（Claude）。录音文件不会送出。"
+            "value": "整理、提问、猜说话人时会把文字稿内容、你的笔记、词汇表和会议基本资料送到 Anthropic（Claude）。录音文件不会送出。"
           }
         }
       }
@@ -35269,7 +36785,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "整理、提问、猜说话者时会把逐字稿文字、你的笔记、词汇表和会议基本资料送到 Google（Antigravity）。录音文件不会送出。"
+            "value": "整理、提问、猜说话人时会把文字稿内容、你的笔记、词汇表和会议基本资料送到 Google（Antigravity）。录音文件不会送出。"
           }
         },
         "en": {
@@ -35292,7 +36808,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "整理、提问、猜说话者时会把逐字稿文字、你的笔记、词汇表和会议基本资料送到 Google（Gemini）。录音文件不会送出。"
+            "value": "整理、提问、猜说话人时会把文字稿内容、你的笔记、词汇表和会议基本资料送到 Google（Gemini）。录音文件不会送出。"
           }
         }
       }
@@ -35309,7 +36825,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "整理、提问、猜说话者时会把逐字稿文字、你的笔记、词汇表和会议基本资料送到 OpenAI。录音文件不会送出。"
+            "value": "整理、提问、猜说话人时会把文字稿内容、你的笔记、词汇表和会议基本资料送到 OpenAI。录音文件不会送出。"
           }
         }
       }
@@ -35326,7 +36842,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "整理、提问、猜说话者时会把逐字稿文字、你的笔记、词汇表和会议基本资料送到你填的网址。录音文件不会送出。"
+            "value": "整理、提问、猜说话人时会把文字稿内容、你的笔记、词汇表和会议基本资料送到你填的网址。录音文件不会送出。"
           }
         }
       }
@@ -35343,7 +36859,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "整理、提问、猜说话者时会把逐字稿文字、你的笔记、词汇表和会议基本资料送到公司的服务器，再由公司设置的模型整理。录音文件不会因为整理而送出。"
+            "value": "整理、提问、猜说话人时会把文字稿内容、你的笔记、词汇表和会议基本资料送到公司的服务器，再由公司设置的模型整理。录音文件不会因为整理而送出。"
           }
         }
       }
@@ -35354,7 +36870,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "整理、提问、猜说话者时会把逐字稿文字、你的笔记、词汇表和会议基本资料送到拾音云端整理，不会留着。录音文件不会因为整理而送出。"
+            "value": "整理、提问、猜说话人时会把文字稿内容、你的笔记、词汇表和会议基本资料送到拾音云端整理，不会留着。录音文件不会因为整理而送出。"
           }
         },
         "en": {
@@ -36091,7 +37607,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "整理成记录：用你选的 AI 整理成摘要、决议和待办，只送逐字稿文字。"
+            "value": "整理成记录：用你选的 AI 整理成摘要、决议和待办，只送文字稿内容。"
           }
         }
       }
@@ -36255,7 +37771,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "整理时没把握的人名、专有名词、负责人和期限会列成待确认的题目。记录里有疑问的那一条旁边会有“？”，点了就能当场回答；记录上方右边的“待确认 N”点开可以一次看完。能用是或否回答的直接按“是”“不是”（按“是”不用等整理工具），其他的在“你的回答”字段回答，按“送出”，会议记录就会依你的答案修正；看不懂或不重要的按“略过”，或一次“全部略过”。也可以按铅笔图标直接改。改错了按铅笔旁的“恢复上一版”图标。"
+            "value": "整理时没把握的人名、专有名词、负责人和期限会列成待确认的题目。记录里有疑问的那一条旁边会有“？”，点了就能当场回答；记录上方右边的“待确认 N”点开可以一次看完。能用是或否回答的直接按“是”“不是”（按“是”不用等整理工具），其他的在“你的回答”字段回答，按“送出”，会议记录就会依你的答案修正；看不懂或不重要的按“跳过”，或一次“全部跳过”。也可以按铅笔图标直接改。改错了按铅笔旁的“恢复上一版”图标。"
           }
         },
         "en": {
@@ -36578,7 +38094,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "添加群组"
+            "value": "添加分组"
           }
         },
         "en": {
@@ -36595,7 +38111,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "添加群组…"
+            "value": "添加分组…"
           }
         },
         "en": {
@@ -36754,7 +38270,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "新的说话者"
+            "value": "新的说话人"
           }
         }
       }
@@ -36788,7 +38304,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "新的录音和导入默认用这个语言转录、整理会议记录；录音菜单、导入时和会议页都可以改。"
+            "value": "新的录音和导入默认用这个语言转写、整理会议记录；录音菜单、导入时和会议页都可以改。"
           }
         }
       }
@@ -37207,7 +38723,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "明天 %@ 自动停止录音并转录（%@后）。"
+            "value": "明天 %@ 自动停止录音并转写（%@后）。"
           }
         },
         "en": {
@@ -37299,6 +38815,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "是别人："
+          }
+        }
+      }
+    },
+    "是否有权下载由你自己判断、自行负责。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "是否有权下载由你自己判断、自行负责。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You decide whether you have the right to download it, and you're responsible for that decision."
+          }
+        }
+      }
+    },
+    "是否有權下載由你自己判斷、自行負責。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "是否有权下载由你自己判断、自行负责。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You decide whether you have the right to download it, and you're responsible for that decision."
           }
         }
       }
@@ -37457,7 +39007,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "时间到自动停止录音并转录"
+            "value": "时间到自动停止录音并转写"
           }
         },
         "en": {
@@ -37787,40 +39337,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "更多动作"
-          }
-        }
-      }
-    },
-    "更多匯入方式": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "更多导入方式"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "More ways to import"
-          }
-        }
-      }
-    },
-    "更多导入方式": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "更多导入方式"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "More ways to import"
           }
         }
       }
@@ -38194,7 +39710,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "最后 %lld 分钟没有人说话，没有转录"
+            "value": "最后 %lld 分钟没有人说话，没有转写"
           }
         }
       }
@@ -38307,7 +39823,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "会打开 %@ 的登录页，用公司账号登录。登录后录音交给公司的服务器转录。"
+            "value": "会打开 %@ 的登录页，用公司账号登录。登录后录音交给公司的服务器转写。"
           }
         },
         "en": {
@@ -38324,7 +39840,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "会打开 %@ 的登录页，用公司账号登录。登录后录音交给公司的服务器转录，整理也用公司设置的模型。"
+            "value": "会打开 %@ 的登录页，用公司账号登录。登录后录音交给公司的服务器转写，整理也用公司设置的模型。"
           }
         },
         "en": {
@@ -38341,7 +39857,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "会把这场的逐字稿送到拾音云端整理。免费注册，每个月有整理的次数。"
+            "value": "会把这场的文字稿送到拾音云端整理。免费注册，每个月有整理的次数。"
           }
         },
         "en": {
@@ -38466,7 +39982,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "会议中一起讨论的文档（演示文稿、规格书、报价单、白板照片）可以加进会议：会议标题下回纹针图标的菜单（还没有文档时写“加入文档”）选“加入文档…”，或把 PDF、Word、PowerPoint、图片拖进窗口。纯文本、Markdown 要从“加入文档…”选（拖进来的 txt 会当成逐字稿、md 会当成笔记）。"
+            "value": "会议中一起讨论的文档（演示文稿、规格书、报价单、白板照片）可以加进会议：会议标题下回纹针图标的菜单（还没有文档时写“加入文档”）选“加入文档…”，或把 PDF、Word、PowerPoint、图片拖进窗口。纯文本、Markdown 要从“加入文档…”选（拖进来的 txt 会当成文字稿、md 会当成笔记）。"
           }
         }
       }
@@ -38505,19 +40021,19 @@
         }
       }
     },
-    "會議可以分資料夾：在會議上按右鍵（或「更多」）選「移到資料夾」→「新資料夾…」。側欄的資料夾點一下就在原地展開最近 5 場，下面的「其他會議」只列不在資料夾裡的會議。展開後點「顯示全部」，下面的列表就只看這個資料夾，這時新錄的和匯入的會議都會放進去。資料夾按右鍵可以重新命名或刪除（會議會保留）。": {
+    "會議可以分資料夾：在會議上按右鍵（或「更多」）選「移到資料夾」→「新資料夾…」。側欄的資料夾點一下就在原地展開最近 5 場，下面的「其他會議」只列不在資料夾裡的會議。展開後點「顯示全部」，下面的列表就只看這個資料夾，這時新錄的和匯入的會議都會放進去（共用資料夾除外，要自己移進去）。資料夾按右鍵可以重新命名或刪除（會議會保留）。": {
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "会议可以分文件夹：在会议上按右键（或“更多”）选“移到文件夹”→“新文件夹…”。侧边栏的文件夹点一下就在原地展开最近 5 场，下面的“其他会议”只列不在文件夹里的会议。展开后点“显示全部”，下面的列表就只看这个文件夹，这时新录的和导入的会议都会放进去。文件夹按右键可以重新命名或删除（会议会保留）。"
+            "value": "会议可以分文件夹：在会议上按右键（或“更多”）选“移到文件夹”→“新文件夹…”。侧边栏的文件夹点一下就在原地展开最近 5 场，下面的“其他会议”只列不在文件夹里的会议。展开后点“显示全部”，下面的列表就只看这个文件夹，这时新录的和导入的会议都会放进去（共用文件夹除外，要自己移进去）。文件夹按右键可以重新命名或删除（会议会保留）。"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "You can sort meetings into folders: right-click a meeting (or use More) and choose Move to Folder → New Folder…. Click a folder in the sidebar to show its 5 most recent meetings right there; Other Meetings below lists only meetings that aren't in a folder. Click Show All under a folder to show just that folder in the list; new recordings and imports then go into it. Right-click a folder to rename or delete it (the meetings are kept)."
+            "value": "You can sort meetings into folders: right-click a meeting (or use More) and choose Move to Folder → New Folder…. Click a folder in the sidebar to show its 5 most recent meetings right there; Other Meetings below lists only meetings that aren't in a folder. Click Show All under a folder to show just that folder in the list; new recordings and imports then go into it (except shared folders — move meetings into those yourself). Right-click a folder to rename or delete it (the meetings are kept)."
           }
         }
       }
@@ -38625,7 +40141,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "会议会回到编辑前的样子（原本 %@），录音、逐字稿、标记重点、会议记录都换回来。"
+            "value": "会议会回到编辑前的样子（原本 %@），录音、文字稿、标记重点、会议记录都换回来。"
           }
         },
         "en": {
@@ -38710,7 +40226,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "会议记录、逐字稿和录音"
+            "value": "会议记录、文字稿和录音"
           }
         },
         "en": {
@@ -38733,7 +40249,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "会议记录、逐字稿和录音都会删掉，没办法还原。"
+            "value": "会议记录、文字稿和录音都会删掉，没办法还原。"
           }
         }
       }
@@ -38761,7 +40277,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "会议记录和逐字稿"
+            "value": "会议记录和文字稿"
           }
         },
         "en": {
@@ -38988,7 +40504,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "会议语言改成 %@，实时逐字稿也跟着换了"
+            "value": "会议语言改成 %@，实时文字稿也跟着换了"
           }
         }
       }
@@ -39005,7 +40521,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "会议语言改成 %@，要重新转录或整理的话，从“更多 → 重新处理”选"
+            "value": "会议语言改成 %@，要重新转写或整理的话，从“更多 → 重新处理”选"
           }
         }
       }
@@ -39016,7 +40532,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "会议信息、逐字稿、说话者名字、会议记录、重点标记一定会带。"
+            "value": "会议信息、文字稿、说话人名字、会议记录、重点标记一定会带。"
           }
         },
         "en": {
@@ -39210,7 +40726,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "有回答的题目会交给整理工具（%@）依答案修正会议记录；略过的题目直接移除。改错了可以按“编辑”旁的“恢复上一版”。"
+            "value": "有回答的题目会交给整理工具（%@）依答案修正会议记录；跳过的题目直接移除。改错了可以按“编辑”旁的“恢复上一版”。"
           }
         },
         "en": {
@@ -39765,6 +41281,23 @@
         }
       }
     },
+    "来源：": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "来源："
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Source:"
+          }
+        }
+      }
+    },
     "来自 %@": {
       "extractionState": "manual",
       "localizations": {
@@ -40060,7 +41593,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "根据实时逐字稿：错字还没校正、还没分说话者"
+            "value": "根据实时文字稿：错字还没校正、还没分说话人"
           }
         },
         "en": {
@@ -41433,7 +42966,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "正在准备实时逐字稿…"
+            "value": "正在准备实时文字稿…"
           }
         }
       }
@@ -41637,7 +43170,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "正在用 %@ 猜说话者的名字…"
+            "value": "正在用 %@ 猜说话人的名字…"
           }
         }
       }
@@ -41750,7 +43283,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "正在算声音特征…第一次要先下载说话者识别的模型"
+            "value": "正在算声音特征…第一次要先下载说话人识别的模型"
           }
         },
         "en": {
@@ -41801,7 +43334,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "正在处理这场会议，完成后才能修改逐字稿"
+            "value": "正在处理这场会议，完成后才能修改文字稿"
           }
         },
         "en": {
@@ -41824,7 +43357,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "正在处理这场会议，完成后才能改说话者"
+            "value": "正在处理这场会议，完成后才能改说话人"
           }
         }
       }
@@ -41858,7 +43391,24 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "正在处理这场会议，完成后才能编辑逐字稿"
+            "value": "正在处理这场会议，完成后才能编辑文字稿"
+          }
+        }
+      }
+    },
+    "正在讀取 %@ 上的內容…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在读取 %@ 上的内容…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reading the content on %@…"
           }
         }
       }
@@ -41927,6 +43477,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Reading the recording…"
+          }
+        }
+      }
+    },
+    "正在读取 %@ 上的内容…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在读取 %@ 上的内容…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reading the content on %@…"
           }
         }
       }
@@ -42028,7 +43595,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "正在转录，完成后才能删除模型"
+            "value": "正在转写，完成后才能删除模型"
           }
         }
       }
@@ -42062,7 +43629,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "正在重新识别说话者…"
+            "value": "正在重新识别说话人…"
           }
         }
       }
@@ -42147,7 +43714,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "正式转录"
+            "value": "正式转写"
           }
         }
       }
@@ -42164,7 +43731,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "正式转录、分辨说话者"
+            "value": "正式转写、分辨说话人"
           }
         }
       }
@@ -42181,7 +43748,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "正式转录选“Qwen3-ASR”时用，2.5 GB。"
+            "value": "正式转写选“Qwen3-ASR”时用，2.5 GB。"
           }
         }
       }
@@ -42198,7 +43765,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "正式转录选“Qwen3-ASR”时用；%@会议一律用。2.5 GB。"
+            "value": "正式转写选“Qwen3-ASR”时用；%@会议一律用。2.5 GB。"
           }
         }
       }
@@ -42487,7 +44054,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "每天送一份匿名的使用统计给拾音的开发者：版本、系统、录音和转录了几分钟、用了哪些功能、失败几次和哪一种失败。不会送会议标题、逐字稿、会议记录、人名、声纹或任何文件。"
+            "value": "每天送一份匿名的使用统计给拾音的开发者：版本、系统、录音和转写了几分钟、用了哪些功能、失败几次和哪一种失败。不会送会议标题、文字稿、会议记录、人名、声纹或任何文件。"
           }
         }
       }
@@ -42504,7 +44071,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "每天送一份匿名的使用统计（版本、系统、录音和转录的分钟数、用了哪些功能、失败的次数和种类），不含任何会议内容。在设置 → 一般可以关掉。"
+            "value": "每天送一份匿名的使用统计（版本、系统、录音和转写的分钟数、用了哪些功能、失败的次数和种类），不含任何会议内容。在设置 → 一般可以关掉。"
           }
         }
       }
@@ -42807,7 +44374,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "决定转录和会议记录用的语言"
+            "value": "决定转写和会议记录用的语言"
           }
         }
       }
@@ -42926,7 +44493,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "没有可以撤销的说话者调整（改名、重新识别说话者之后就不能撤销之前的调整）"
+            "value": "没有可以撤销的说话人调整（改名、重新识别说话人之后就不能撤销之前的调整）"
           }
         }
       }
@@ -43039,7 +44606,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "没有相关的词时的转录提示：%@"
+            "value": "没有相关的词时的转写提示：%@"
           }
         },
         "en": {
@@ -43079,7 +44646,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "没有逐字稿。"
+            "value": "没有文字稿。"
           }
         }
       }
@@ -44218,7 +45785,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "准备转录…"
+            "value": "准备转写…"
           }
         }
       }
@@ -44519,7 +46086,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "猜到 %lld 位说话者的名字"
+            "value": "猜到 %lld 位说话人的名字"
           }
         }
       }
@@ -44565,7 +46132,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "猜到的说话者名字"
+            "value": "猜到的说话人名字"
           }
         }
       }
@@ -44599,7 +46166,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "猜说话者"
+            "value": "猜说话人"
           }
         }
       }
@@ -45065,7 +46632,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "用企业服务器转录"
+            "value": "用企业服务器转写"
           }
         }
       }
@@ -45297,7 +46864,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "用拾音云端转录"
+            "value": "用拾音云端转写"
           }
         },
         "en": {
@@ -45314,7 +46881,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "用整理工具依说话者整理每个人的重点；摘要、决议、待办这些段落不会变"
+            "value": "用整理工具依说话人整理每个人的重点；摘要、决议、待办这些段落不会变"
           }
         },
         "en": {
@@ -45995,7 +47562,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "略过"
+            "value": "跳过"
           }
         }
       }
@@ -46024,7 +47591,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "略过 %lld 题"
+            "value": "跳过 %lld 题"
           }
         }
       }
@@ -46041,7 +47608,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "略过待确认"
+            "value": "跳过待确认"
           }
         }
       }
@@ -46755,7 +48322,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "目前的转录提示：%@"
+            "value": "目前的转写提示：%@"
           }
         }
       }
@@ -46824,6 +48391,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "直接修改会议记录，保存时会留一个版本"
+          }
+        }
+      }
+    },
+    "直播中、还没开始的视频不能导入": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "直播中、还没开始的视频不能导入"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Live streams and videos that haven't started yet can't be imported"
+          }
+        }
+      }
+    },
+    "直播中、還沒開始的影片不能匯入": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "直播中、还没开始的视频不能导入"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Live streams and videos that haven't started yet can't be imported"
           }
         }
       }
@@ -47129,7 +48730,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "确认、略过待确认"
+            "value": "确认、跳过待确认"
           }
         }
       }
@@ -47821,6 +49422,23 @@
         }
       }
     },
+    "第一次从网址导入视频、音档时会先说明，同意后才能用。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "第一次从网址导入视频、音档时会先说明，同意后才能用。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The first time you import a video or audio file from a link, Shiyin shows the terms. You can use it after you agree."
+          }
+        }
+      }
+    },
     "第一次使用下载模型时需要（约 1.7 GB）；整理会议记录时需要。录音、转录不需要": {
       "extractionState": "manual",
       "localizations": {
@@ -47838,6 +49456,57 @@
         }
       }
     },
+    "第一次使用会下载开源的下载工具 yt-dlp（约 35 MB）。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "第一次使用会下载开源的下载工具 yt-dlp（约 35 MB）。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The first time, Shiyin downloads the open-source downloader yt-dlp (about 35 MB)."
+          }
+        }
+      }
+    },
+    "第一次使用，正在下載開源的下載工具 yt-dlp…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "第一次使用，正在下载开源的下载工具 yt-dlp…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "First time setup: downloading the open-source downloader yt-dlp…"
+          }
+        }
+      }
+    },
+    "第一次使用，正在下载开源的下载工具 yt-dlp…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "第一次使用，正在下载开源的下载工具 yt-dlp…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "First time setup: downloading the open-source downloader yt-dlp…"
+          }
+        }
+      }
+    },
     "第一次录音时会询问；被拒绝的话到「系统设置 → 隐私与安全性 → 麦克风」打开拾音": {
       "extractionState": "manual",
       "localizations": {
@@ -47851,6 +49520,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "第一次录音时会询问；被拒绝的话到「系统设置 → 隐私与安全性 → 麦克风」打开拾音"
+          }
+        }
+      }
+    },
+    "第一次從網址匯入影片、音檔時會先說明，同意後才能用。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "第一次从网址导入视频、音频文件时会先说明，同意后才能用。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The first time you import a video or audio file from a link, Shiyin shows the terms. You can use it after you agree."
           }
         }
       }
@@ -48439,7 +50125,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "模板、会议语言、大约几个人。人多、吵杂或手机放在桌上录音时，先告诉拾音大约几个人，说话者会分得比较准"
+            "value": "模板、会议语言、大约几个人。人多、嘈杂或手机放在桌上录音时，先告诉拾音大约几个人，说话人会分得比较准"
           }
         },
         "en": {
@@ -48473,7 +50159,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "模板和会议语言。换了之后，从“更多 → 重新处理”重新转录或重新整理会议记录"
+            "value": "模板和会议语言。换了之后，从“更多 → 重新处理”重新转写或重新整理会议记录"
           }
         },
         "en": {
@@ -48603,19 +50289,19 @@
         }
       }
     },
-    "粘贴同事给你的分享网址（浏览器打开是网页版的那一个），拾音先显示是哪一场，再按「导入」。": {
+    "粘贴视频、音档的网址，或同事给你的分享网址，拾音先显示是什么，再按「导入」。": {
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "粘贴同事给你的分享网址（浏览器打开是网页版的那一个），拾音先显示是哪一场，再按「导入」。"
+            "value": "粘贴视频、音档的网址，或同事给你的分享网址，拾音先显示是什么，再按「导入」。"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Paste the share link a colleague sent you (the one that opens the web version in a browser). Shiyin shows which meeting it is, then click Import."
+            "value": "Paste a link to a video or audio file, or a share link from a colleague. Shiyin shows what it is first, then click Import."
           }
         }
       }
@@ -48694,7 +50380,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "精简版用整理工具去掉“嗯、呃、那个”这类赘字、重复的字词和说到一半改口的部分，不改意思、不摘要。每一句的时间和说话者不变。"
+            "value": "精简版用整理工具去掉“嗯、呃、那个”这类赘字、重复的字词和说到一半改口的部分，不改意思、不摘要。每一句的时间和说话人不变。"
           }
         },
         "en": {
@@ -48728,7 +50414,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "系统名、产品名、人名的正确写法。转录时当成提示，整理时也会参考。"
+            "value": "系统名、产品名、人名的正确写法。转写时当成提示，整理时也会参考。"
           }
         },
         "en": {
@@ -49062,6 +50748,23 @@
         }
       }
     },
+    "網址不對，沒辦法下載": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "网址不对，没办法下载"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The link isn't valid, so it can't be downloaded"
+          }
+        }
+      }
+    },
     "網址不對：要以 https:// 開頭，例如 https://shiyin.example.com": {
       "extractionState": "manual",
       "localizations": {
@@ -49096,13 +50799,30 @@
         }
       }
     },
+    "網路連不上，請確認網路再試一次": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "网络连不上，请确认网络再试一次"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't connect. Check your network and try again"
+          }
+        }
+      }
+    },
     "網頁上可以看紀錄、逐字稿、聽錄音，但不能下載 .shiyin 或匯入拾音。": {
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "网页上可以看记录、逐字稿、听录音，但不能下载 .shiyin 或导入拾音。"
+            "value": "网页上可以看记录、文字稿、听录音，但不能下载 .shiyin 或导入拾音。"
           }
         },
         "en": {
@@ -49136,7 +50856,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "编辑之后对逐字稿、说话者、笔记的修改会不见。"
+            "value": "编辑之后对文字稿、说话人、笔记的修改会不见。"
           }
         },
         "en": {
@@ -50133,6 +51853,23 @@
         }
       }
     },
+    "网址不对，没办法下载": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "网址不对，没办法下载"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The link isn't valid, so it can't be downloaded"
+          }
+        }
+      }
+    },
     "网址不对：要以 https:// 开头，例如 https://shiyin.example.com": {
       "extractionState": "manual",
       "localizations": {
@@ -50184,6 +51921,23 @@
         }
       }
     },
+    "网络连不上，请确认网络再试一次": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "网络连不上，请确认网络再试一次"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't connect. Check your network and try again"
+          }
+        }
+      }
+    },
     "网页上可以看记录、逐字稿、听录音，但不能下载 .shiyin 或导入拾音。": {
       "extractionState": "manual",
       "localizations": {
@@ -50207,7 +51961,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "群组名称"
+            "value": "分组名称"
           }
         },
         "en": {
@@ -50332,7 +52086,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "听起来是%@，实时逐字稿和会议语言已经改成%@"
+            "value": "听起来是%@，实时文字稿和会议语言已经改成%@"
           }
         }
       }
@@ -50366,7 +52120,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "背景有点吵，说话者可能分不准。录完可以用“重新识别说话者”告诉拾音大约几个人。"
+            "value": "背景有点吵，说话人可能分不准。录完可以用“重新识别说话人”告诉拾音大约几个人。"
           }
         }
       }
@@ -50791,7 +52545,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "草稿：用录音中的实时逐字稿整理的，正式转录完成后会自动更新"
+            "value": "草稿：用录音中的实时文字稿整理的，正式转写完成后会自动更新"
           }
         }
       }
@@ -51274,7 +53028,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "要停止录音并转录吗？"
+            "value": "要停止录音并转写吗？"
           }
         }
       }
@@ -51602,6 +53356,40 @@
         }
       }
     },
+    "视频、音档、分享链接": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "视频、音档、分享链接"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Video, audio or share link"
+          }
+        }
+      }
+    },
+    "视频不存在、被删除或不公开": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "视频不存在、被删除或不公开"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The video doesn't exist, was removed, or isn't public"
+          }
+        }
+      }
+    },
     "角色与关注点：%@": {
       "extractionState": "manual",
       "localizations": {
@@ -51631,7 +53419,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "记住说话者的声音，之后的会议自动带入名字"
+            "value": "记住说话人的声音，之后的会议自动带入名字"
           }
         }
       }
@@ -51778,7 +53566,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "词汇表在主窗口侧边栏的“词汇”，可以添加、分群组、导入导出。"
+            "value": "词汇表在主窗口侧边栏的“词汇”，可以添加、分组、导入导出。"
           }
         },
         "en": {
@@ -52000,7 +53788,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "说话者"
+            "value": "说话人"
           }
         }
       }
@@ -52017,7 +53805,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "说话者分错了：同一个人被分成两位，点说话者的名字选“合并到…”；某几句分错人，在逐字稿按右键选“这句是谁说的”。改错了，点说话者的名字或按右键选“撤销”。"
+            "value": "说话人分错了：同一个人被分成两位，点说话人的名字选“合并到…”；某几句分错人，在文字稿按右键选“这句是谁说的”。改错了，点说话人的名字或按右键选“撤销”。"
           }
         }
       }
@@ -52034,7 +53822,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "说话者可能分得不够：有些不同的人可能被当成同一位。人多、吵杂或手机放在桌上录音时常发生，告诉拾音大约几个人会分得比较准。"
+            "value": "说话人可能分得不够：有些不同的人可能被当成同一位。人多、嘈杂或手机放在桌上录音时常发生，告诉拾音大约几个人会分得比较准。"
           }
         }
       }
@@ -52051,7 +53839,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "说话者名字"
+            "value": "说话人名字"
           }
         }
       }
@@ -52068,7 +53856,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "说话者改名"
+            "value": "说话人改名"
           }
         }
       }
@@ -52085,7 +53873,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "说话者的题目不会送给整理工具，送出后直接换名字。"
+            "value": "说话人的题目不会送给整理工具，提交后直接换名字。"
           }
         }
       }
@@ -52102,7 +53890,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "说话者识别模型"
+            "value": "说话人识别模型"
           }
         }
       }
@@ -52113,7 +53901,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "说话者识别模型 Nemotron-3（NVIDIA）"
+            "value": "说话人识别模型 Nemotron-3（NVIDIA）"
           }
         },
         "en": {
@@ -52136,24 +53924,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "说话者识别模型（FluidAudio）"
-          }
-        }
-      }
-    },
-    "說話者辨識選「Nemotron-3」時用，約 190 MB。": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "说话者识别选“Nemotron-3”时用，约 190 MB。"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Used when speaker recognition is set to Nemotron-3. About 190 MB."
+            "value": "说话人识别模型（FluidAudio）"
           }
         }
       }
@@ -52164,7 +53935,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "说话者：%@"
+            "value": "说话人：%@"
           }
         },
         "en": {
@@ -52222,6 +53993,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "议题"
+          }
+        }
+      }
+    },
+    "讀不到 yt-dlp 的最新版本，請稍後再試": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "读不到 yt-dlp 的最新版本，请稍后再试"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't check the latest version of yt-dlp. Try again later"
           }
         }
       }
@@ -53003,6 +54791,40 @@
         }
       }
     },
+    "说话者识别选「Nemotron-3」时用，约 190 MB。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "说话者识别选「Nemotron-3」时用，约 190 MB。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Used when speaker recognition is set to Nemotron-3. About 190 MB."
+          }
+        }
+      }
+    },
+    "说话者识别选「Nemotron-3」时用，约 190 MB。这个模型只从 Hugging Face 下载。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "说话者识别选「Nemotron-3」时用，约 190 MB。这个模型只从 Hugging Face 下载。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Used when speaker recognition is set to Nemotron-3. About 190 MB. This model is only downloaded from Hugging Face."
+          }
+        }
+      }
+    },
     "说话者：%@": {
       "extractionState": "manual",
       "localizations": {
@@ -53203,6 +55025,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Can’t read the iCloud account: %@"
+          }
+        }
+      }
+    },
+    "读不到 yt-dlp 的最新版本，请稍后再试": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "读不到 yt-dlp 的最新版本，请稍后再试"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't check the latest version of yt-dlp. Try again later"
           }
         }
       }
@@ -53462,19 +55301,19 @@
         }
       }
     },
-    "貼上同事給你的分享網址（瀏覽器打開是網頁版的那一個），拾音先顯示是哪一場，再按「匯入」。": {
+    "貼上影片、音檔的網址，或同事給你的分享網址，拾音先顯示是什麼，再按「匯入」。": {
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "粘贴同事给你的分享网址（浏览器打开是网页版的那一个），拾音先显示是哪一场，再按“导入”。"
+            "value": "粘贴视频、音频文件的网址，或同事给你的分享网址，拾音先显示是什么，再按“导入”。"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Paste the share link a colleague sent you (the one that opens the web version in a browser). Shiyin shows which meeting it is, then click Import."
+            "value": "Paste a link to a video or audio file, or a share link from a colleague. Shiyin shows what it is first, then click Import."
           }
         }
       }
@@ -53825,7 +55664,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "输入几点几分，到时间自动停止录音并转录。"
+            "value": "输入几点几分，到时间自动停止录音并转写。"
           }
         },
         "en": {
@@ -53848,7 +55687,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "转录"
+            "value": "转写"
           }
         }
       }
@@ -53865,7 +55704,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "转录中"
+            "value": "转写中"
           }
         }
       }
@@ -53876,7 +55715,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "转录前消除扬声器的回音"
+            "value": "转写前消除扬声器的回音"
           }
         },
         "en": {
@@ -53899,7 +55738,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "转录和整理完成后，会议记录会出现在这里。"
+            "value": "转写和整理完成后，会议记录会出现在这里。"
           }
         }
       }
@@ -53916,7 +55755,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "转录失败"
+            "value": "转写失败"
           }
         }
       }
@@ -53933,7 +55772,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "转录失败（whisper 错误代码 %d）"
+            "value": "转写失败（whisper 错误代码 %d）"
           }
         }
       }
@@ -53950,7 +55789,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "转录失败：%@"
+            "value": "转写失败：%@"
           }
         }
       }
@@ -53967,7 +55806,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "转录完成"
+            "value": "转写完成"
           }
         }
       }
@@ -53984,7 +55823,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "转录完成、会议记录整理好时通知你。"
+            "value": "转写完成、会议记录整理好时通知你。"
           }
         }
       }
@@ -54001,7 +55840,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "转录完成后把录音压缩成 m4a（约每小时 10～30 MB）"
+            "value": "转写完成后把录音压缩成 m4a（约每小时 10～30 MB）"
           }
         }
       }
@@ -54018,7 +55857,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "转录完成后检查可能听错的字"
+            "value": "转写完成后检查可能听错的字"
           }
         }
       }
@@ -54035,7 +55874,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "转录完成后自动整理成会议记录"
+            "value": "转写完成后自动整理成会议记录"
           }
         }
       }
@@ -54052,7 +55891,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "转录完成后，逐字稿会出现在这里。"
+            "value": "转写完成后，文字稿会出现在这里。"
           }
         }
       }
@@ -54063,7 +55902,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "转录完会自动整理。“记录”标签页由上而下是摘要、决议、待办、未决问题和依议题分段的讨论；每一条后面的时间点点一下，就从录音那里开始播放。上方的“条列｜心智图”可以把记录画成心智图，一眼看出有哪些议题。会议标题下方右边的菜单（写着“一般会议・中文”这类）可以把模板换成一对一、访谈、课堂／演讲、脑力激荡等格式，换完从“更多 → 重新处理”选“重新整理会议记录”。想找某件事，可以在“提问”标签页直接问，例如“预算最后决定多少？”，回答先给结论，再条列重点，每一点后面的编号点了就从录音那里播放；工具栏的“提问”可以一次问所有会议，问“上周决定了什么”也会照日期找。"
+            "value": "转写完会自动整理。“记录”标签页由上而下是摘要、决议、待办、未决问题和依议题分段的讨论；每一条后面的时间点点一下，就从录音那里开始播放。上方的“条列｜心智图”可以把记录画成心智图，一眼看出有哪些议题。会议标题下方右边的菜单（写着“一般会议・中文”这类）可以把模板换成一对一、访谈、课堂／演讲、脑力激荡等格式，换完从“更多 → 重新处理”选“重新整理会议记录”。想找某件事，可以在“提问”标签页直接问，例如“预算最后决定多少？”，回答先给结论，再条列重点，每一点后面的编号点了就从录音那里播放；工具栏的“提问”可以一次问所有会议，问“上周决定了什么”也会照日期找。"
           }
         },
         "en": {
@@ -54086,7 +55925,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "转录时识别说话者"
+            "value": "转写时识别说话人"
           }
         }
       }
@@ -54103,7 +55942,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "转录模型已经就绪。"
+            "value": "转写模型已经就绪。"
           }
         }
       }
@@ -54120,7 +55959,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "转录模型加载失败，模型文件可能已损坏，请到设置重新下载"
+            "value": "转写模型加载失败，模型文件可能已损坏，请到设置重新下载"
           }
         }
       }
@@ -54613,7 +56452,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "识别说话者"
+            "value": "识别说话人"
           }
         }
       }
@@ -55640,23 +57479,6 @@
         }
       }
     },
-    "这不是拾音分享的网址：要是浏览器打开分享时，网址列上的那一个（…/s/…）。": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "这不是拾音分享的网址：要是浏览器打开分享时，网址列上的那一个（…/s/…）。"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "This isn't a Shiyin share link. Use the address shown in the browser when the share is open (…/s/…)."
-          }
-        }
-      }
-    },
     "这不是有效的拾音封包：%@": {
       "extractionState": "manual",
       "localizations": {
@@ -55687,6 +57509,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "This share link isn’t valid"
+          }
+        }
+      }
+    },
+    "这个分享网址不完整，或分享的服务器不是 https：请回到分享的地方重新复制整个网址。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这个分享网址不完整，或分享的服务器不是 https：请回到分享的地方重新复制整个网址。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This share link is incomplete, or the server sharing it isn’t https. Go back to where it was shared and copy the whole link again."
           }
         }
       }
@@ -55891,6 +57730,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "这个网址不是拾音的企业服务器"
+          }
+        }
+      }
+    },
+    "这个网址是网页，不是音档或视频": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这个网址是网页，不是音档或视频"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This link is a web page, not an audio or video file"
+          }
+        }
+      }
+    },
+    "这个网址没有拾音读得了的声音格式": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这个网址没有拾音读得了的声音格式"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This link has no audio format Shiyin can read"
           }
         }
       }
@@ -57034,6 +58907,23 @@
         }
       }
     },
+    "这是播放清单或频道：请贴其中一支视频的网址": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这是播放清单或频道：请贴其中一支视频的网址"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This is a playlist or channel. Paste the link to one of its videos"
+          }
+        }
+      }
+    },
     "这次不用": {
       "extractionState": "manual",
       "localizations": {
@@ -57097,6 +58987,40 @@
         }
       }
     },
+    "这部视频在这个地区看不到": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这部视频在这个地区看不到"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This video isn't available in your region"
+          }
+        }
+      }
+    },
+    "这部视频要登录才看得到，拾音没办法下载": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这部视频要登录才看得到，拾音没办法下载"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This video requires signing in, so Shiyin can't download it"
+          }
+        }
+      }
+    },
     "进行中的转录或整理会中断，下次打开时从头重跑。": {
       "extractionState": "manual",
       "localizations": {
@@ -57127,6 +59051,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "连不到 %@：%@"
+          }
+        }
+      }
+    },
+    "连不到 Hugging Face": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连不到 Hugging Face"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can't reach Hugging Face"
           }
         }
       }
@@ -57194,7 +59135,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "送出"
+            "value": "提交"
           }
         }
       }
@@ -57223,7 +59164,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "送出 %lld 题回答"
+            "value": "提交 %lld 题回答"
           }
         }
       }
@@ -57240,7 +59181,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "送出 %lld 题回答、略过 %lld 题"
+            "value": "提交 %lld 题回答、跳过 %lld 题"
           }
         }
       }
@@ -57450,7 +59391,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "透过 %@（公司的服务器）分享，收到的人导入成自己的一份。"
+            "value": "通过 %@（公司的服务器）分享，收到的人导入成自己的一份。"
           }
         },
         "en": {
@@ -57467,7 +59408,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "透过公司的服务器分享？"
+            "value": "通过公司的服务器分享？"
           }
         },
         "en": {
@@ -57484,7 +59425,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "透过拾音云端分享，收到的人导入成自己的一份。"
+            "value": "通过拾音云端分享，收到的人导入成自己的一份。"
           }
         },
         "en": {
@@ -57501,7 +59442,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "透过拾音云端分享？"
+            "value": "通过拾音云端分享？"
           }
         },
         "en": {
@@ -57535,7 +59476,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "逐字稿、记录"
+            "value": "文字稿、记录"
           }
         },
         "en": {
@@ -57604,7 +59545,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "逐字稿里改过的文字会换成新的逐字稿，说话者的名字会留着"
+            "value": "文字稿里改过的文字会换成新的文字稿，说话人的名字会留着"
           }
         }
       }
@@ -57621,7 +59562,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "逐字稿里琥珀色的段落识别置信度比较低，值得回头听；时间轴上的三角形是待确认题目、圆点是你标的重点；时间轴上面的色块是议题，点了从那个议题开始听。"
+            "value": "文字稿里琥珀色的段落识别置信度比较低，值得回头听；时间轴上的三角形是待确认题目、圆点是你标的重点；时间轴上面的色块是议题，点了从那个议题开始听。"
           }
         }
       }
@@ -57666,7 +59607,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "这 %lld 场排到最前面，接着转录"
+            "value": "这 %lld 场排到最前面，接着转写"
           }
         },
         "en": {
@@ -57757,23 +59698,6 @@
         }
       }
     },
-    "這不是拾音分享的網址：要是瀏覽器打開分享時，網址列上的那一個（…/s/…）。": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "这不是拾音分享的网址：要是浏览器打开分享时，网址列上的那一个（…/s/…）。"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "This isn't a Shiyin share link. Use the address shown in the browser when the share is open (…/s/…)."
-          }
-        }
-      }
-    },
     "這不是有效的拾音封包：%@": {
       "extractionState": "manual",
       "localizations": {
@@ -57855,6 +59779,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "This share link isn’t valid"
+          }
+        }
+      }
+    },
+    "這個分享網址不完整，或分享的伺服器不是 https：請回到分享的地方重新複製整個網址。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这个分享网址不完整，或分享的服务器不是 https：请回到分享的地方重新复制整个网址。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This share link is incomplete, or the server sharing it isn’t https. Go back to where it was shared and copy the whole link again."
           }
         }
       }
@@ -57950,7 +59891,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "这个月的云端转录用完了。可以升级方案，或改在这台电脑转录。"
+            "value": "这个月的云端转写用完了。可以升级方案，或改在这台电脑转写。"
           }
         },
         "en": {
@@ -57967,7 +59908,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "这个月的云端转录用完了（%lld／%lld 分钟，%@ 重算）。可以升级方案，或改在这台电脑转录。"
+            "value": "这个月的云端转写用完了（%lld／%lld 分钟，%@ 重算）。可以升级方案，或改在这台电脑转写。"
           }
         },
         "en": {
@@ -58008,6 +59949,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "这个网址不是拾音的企业服务器"
+          }
+        }
+      }
+    },
+    "這個網址是網頁，不是音檔或影片": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这个网址是网页，不是音频文件或视频"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This link is a web page, not an audio or video file"
+          }
+        }
+      }
+    },
+    "這個網址沒有拾音讀得了的聲音格式": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这个网址没有拾音读得了的声音格式"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This link has no audio format Shiyin can read"
           }
         }
       }
@@ -58222,7 +60197,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "这场会议只有一位说话者（或没有识别说话者），没有依人物整理的重点。"
+            "value": "这场会议只有一位说话人（或没有识别说话人），没有依人物整理的重点。"
           }
         },
         "en": {
@@ -58296,7 +60271,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "这场会议是分声道转录的，请用“重新转录”"
+            "value": "这场会议是分声道转写的，请用“重新转写”"
           }
         }
       }
@@ -58341,7 +60316,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "这场会议比方案的单场上限长。可以升级方案，或改在这台电脑转录。"
+            "value": "这场会议比方案的单场上限长。可以升级方案，或改在这台电脑转写。"
           }
         },
         "en": {
@@ -58358,7 +60333,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "这场会议比方案的单场上限（%lld 分钟）长。可以升级方案，或改在这台电脑转录。"
+            "value": "这场会议比方案的单场上限（%lld 分钟）长。可以升级方案，或改在这台电脑转写。"
           }
         },
         "en": {
@@ -58432,7 +60407,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "这场会议没有录音，没办法重新转录"
+            "value": "这场会议没有录音，没办法重新转写"
           }
         }
       }
@@ -58449,7 +60424,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "这场会议没有录音，没办法重新识别说话者"
+            "value": "这场会议没有录音，没办法重新识别说话人"
           }
         }
       }
@@ -58585,7 +60560,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "这场会议还没有会议记录（还在整理或整理失败），导出的会议记录只会有标题和基本资料。要留下内容，请改导出逐字稿。"
+            "value": "这场会议还没有会议记录（还在整理或整理失败），导出的会议记录只会有标题和基本资料。要留下内容，请改导出文字稿。"
           }
         }
       }
@@ -58726,6 +60701,23 @@
         }
       }
     },
+    "這是播放清單或頻道：請貼其中一支影片的網址": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这是播放列表或频道：请贴其中一支视频的网址"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This is a playlist or channel. Paste the link to one of its videos"
+          }
+        }
+      }
+    },
     "這次不用": {
       "extractionState": "manual",
       "localizations": {
@@ -58768,6 +60760,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "这段连续的话是谁说的（%lld 句）"
+          }
+        }
+      }
+    },
+    "這部影片在這個地區看不到": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这部视频在这个地区看不到"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This video isn't available in your region"
+          }
+        }
+      }
+    },
+    "這部影片要登入才看得到，拾音沒辦法下載": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这部视频要登录才看得到，拾音没办法下载"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This video requires signing in, so Shiyin can't download it"
           }
         }
       }
@@ -58874,6 +60900,23 @@
         }
       }
     },
+    "連不到 Hugging Face": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连不到 Hugging Face"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can't reach Hugging Face"
+          }
+        }
+      }
+    },
     "連不到企業伺服器（%@）。請確認網址，在公司外面要先連 VPN。": {
       "extractionState": "manual",
       "localizations": {
@@ -58954,7 +60997,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "进行中的转录或整理会中断，下次打开时从头重跑。"
+            "value": "进行中的转写或整理会中断，下次打开时从头重跑。"
           }
         }
       }
@@ -59335,7 +61378,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "还没回答的题目都标成略过，送出后直接移除"
+            "value": "还没回答的题目都标成跳过，提交后直接移除"
           }
         }
       }
@@ -59386,7 +61429,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "还没有下载转录模型，请到设置 → 模型与空间下载"
+            "value": "还没有下载转写模型，请到设置 → 模型与空间下载"
           }
         }
       }
@@ -59624,7 +61667,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "还没有正式逐字稿，转录完成后再试一次"
+            "value": "还没有正式文字稿，转写完成后再试一次"
           }
         }
       }
@@ -59692,7 +61735,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "还没有认识的人。在逐字稿点“说话者 1”改成名字，拾音就会记住这个人。"
+            "value": "还没有认识的人。在文字稿点“说话人 1”改成名字，拾音就会记住这个人。"
           }
         }
       }
@@ -59709,7 +61752,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "还没有逐字稿。"
+            "value": "还没有文字稿。"
           }
         }
       }
@@ -59726,7 +61769,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "还没有逐字稿可以检查"
+            "value": "还没有文字稿可以检查"
           }
         }
       }
@@ -59743,7 +61786,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "还没有逐字稿或笔记可以整理"
+            "value": "还没有文字稿或笔记可以整理"
           }
         }
       }
@@ -59760,7 +61803,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "还没有逐字稿，请先完成转录"
+            "value": "还没有文字稿，请先完成转写"
           }
         }
       }
@@ -59777,7 +61820,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "还没设置整理工具。选好之后，就能把逐字稿整理成摘要、决议和待办；之后的会议转录完会自动整理。"
+            "value": "还没设置整理工具。选好之后，就能把文字稿整理成摘要、决议和待办；之后的会议转写完会自动整理。"
           }
         }
       }
@@ -60180,6 +62223,40 @@
         }
       }
     },
+    "重新下載": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新下载"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Download Again"
+          }
+        }
+      }
+    },
+    "重新下载": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新下载"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Download Again"
+          }
+        }
+      }
+    },
     "重新命名": {
       "extractionState": "manual",
       "localizations": {
@@ -60237,7 +62314,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "重新命名“%@”，整场的逐字稿和会议记录都会跟着改"
+            "value": "重新命名“%@”，整场的文字稿和会议记录都会跟着改"
           }
         },
         "en": {
@@ -60288,7 +62365,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "重新命名群组"
+            "value": "重新命名分组"
           }
         },
         "en": {
@@ -60305,7 +62382,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "重新命名群组…"
+            "value": "重新命名分组…"
           }
         },
         "en": {
@@ -60634,7 +62711,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "重新转录"
+            "value": "重新转写"
           }
         }
       }
@@ -60651,7 +62728,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "重新转录（含说话者识别）"
+            "value": "重新转写（含说话人识别）"
           }
         }
       }
@@ -60702,7 +62779,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "重新识别说话者"
+            "value": "重新识别说话人"
           }
         }
       }
@@ -60719,7 +62796,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "重新识别说话者…"
+            "value": "重新识别说话人…"
           }
         }
       }
@@ -60736,7 +62813,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "重新识别说话者失败：%@"
+            "value": "重新识别说话人失败：%@"
           }
         }
       }
@@ -60911,13 +62988,30 @@
         }
       }
     },
+    "錄「麥克風＋電腦聲音」時，一開始先暫停麥克風": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "录“麦克风＋电脑声音”时，一开始先暂停麦克风"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start with the microphone paused when recording microphone + computer audio"
+          }
+        }
+      }
+    },
     "錄「麥克風＋電腦聲音」時，用喇叭開會的話麥克風也會收到對方的聲音。轉錄前先拿電腦聲音把這些回音扣掉，對方說的話比較不會聽錯；戴耳機、沒有回音時不會改動。錄音檔保留原本的聲音。": {
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "录“麦克风＋电脑声音”时，用扬声器开会的话麦克风也会收到对方的声音。转录前先拿电脑声音把这些回音扣掉，对方说的话比较不会听错；戴耳机、没有回音时不会改动。录音文件保留原本的声音。"
+            "value": "录“麦克风＋电脑声音”时，用扬声器开会的话麦克风也会收到对方的声音。转写前先拿电脑声音把这些回音扣掉，对方说的话比较不会听错；戴耳机、没有回音时不会改动。录音文件保留原本的声音。"
           }
         },
         "en": {
@@ -60991,7 +63085,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "录下来：现场会议或线上会议，录音时就有实时逐字稿。"
+            "value": "录下来：现场会议或线上会议，录音时就有实时文字稿。"
           }
         }
       }
@@ -61053,7 +63147,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "录音、转录、整理完成和服务器的公告会列在这里"
+            "value": "录音、转写、整理完成和服务器的公告会列在这里"
           }
         },
         "en": {
@@ -61070,7 +63164,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "录音、转录、整理都在这台电脑，不用账号。之后可以在“设置 → 账号”登录。"
+            "value": "录音、转写、整理都在这台电脑，不用账号。之后可以在“设置 → 账号”登录。"
           }
         },
         "en": {
@@ -61144,7 +63238,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "录音中 15 分钟没人说话时提醒你；再 15 分钟还是没人说话就自动停止，只转录到最后有人说话的地方，录音文件完整保留。"
+            "value": "录音中 15 分钟没人说话时提醒你；再 15 分钟还是没人说话就自动停止，只转写到最后有人说话的地方，录音文件完整保留。"
           }
         }
       }
@@ -61212,7 +63306,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "录音中很久没人说话，拾音自动停止了录音。要转录全部的话，用“更多 → 重新处理 → 重新转录”。"
+            "value": "录音中很久没人说话，拾音自动停止了录音。要转写全部的话，用“更多 → 重新处理 → 重新转写”。"
           }
         }
       }
@@ -61246,7 +63340,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "录音中显示实时逐字稿"
+            "value": "录音中显示实时文字稿"
           }
         }
       }
@@ -61274,7 +63368,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "录音今天会依公司规定删除，逐字稿和会议记录会留着。"
+            "value": "录音今天会依公司规定删除，文字稿和会议记录会留着。"
           }
         },
         "en": {
@@ -61416,7 +63510,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "录音写不进磁盘（可能是空间不足），已经停止录音。停止前录到的部分有保留，会照常转录。"
+            "value": "录音写不进磁盘（可能是空间不足），已经停止录音。停止前录到的部分有保留，会照常转写。"
           }
         }
       }
@@ -61450,7 +63544,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "录音或转录、整理进行中，完成后再更新"
+            "value": "录音或转写、整理进行中，完成后再更新"
           }
         }
       }
@@ -61484,7 +63578,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "录音会先存好，下次打开拾音时开始转录。"
+            "value": "录音会先存好，下次打开拾音时开始转写。"
           }
         }
       }
@@ -61495,7 +63589,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "录音会在 %lld 天后依公司规定删除，逐字稿和会议记录会留着。"
+            "value": "录音会在 %lld 天后依公司规定删除，文字稿和会议记录会留着。"
           }
         },
         "en": {
@@ -61552,7 +63646,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "录音结束、转录完成后，会议记录会出现在这里。"
+            "value": "录音结束、转写完成后，会议记录会出现在这里。"
           }
         }
       }
@@ -61858,7 +63952,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "开始说话后，逐字稿会实时出现在这里。"
+            "value": "开始说话后，文字稿会实时出现在这里。"
           }
         }
       }
@@ -62294,7 +64388,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "附件有 %@，很多信箱收不了超过 20 MB 的信"
+            "value": "附件有 %@，很多邮箱收不了超过 20 MB 的信"
           }
         },
         "en": {
@@ -62634,7 +64728,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "云端转录"
+            "value": "云端转写"
           }
         },
         "en": {
@@ -62651,7 +64745,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "电脑声音的撷取一直在重新连接，录音可能断断续续。"
+            "value": "电脑声音的采集一直在重新连接，录音可能断断续续。"
           }
         },
         "en": {
@@ -62674,7 +64768,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "电脑声音的撷取中断了，正在重新连接…"
+            "value": "电脑声音的采集中断了，正在重新连接…"
           }
         }
       }
@@ -62691,7 +64785,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "电脑声音的撷取中断了，重新连接失败：%@。会继续重试，录音没有停"
+            "value": "电脑声音的采集中断了，重新连接失败：%@。会继续重试，录音没有停"
           }
         }
       }
@@ -62777,6 +64871,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "默认"
+          }
+        }
+      }
+    },
+    "預設只能讀。在「AI 工具可以做的事」選「可以修改」，AI 工具也能幫你改會議紀錄（例如回答待確認）、標題、日期、參與者、資料夾、說話者的名字，或取代聽錯的字；選「可以修改和刪除」還能把會議移到垃圾桶（30 天內可以還原）。改過的會議紀錄可以從版本紀錄復原；正在錄音、轉錄或整理的會議不能改。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "默认只能读。在“AI 工具可以做的事”选“可以修改”，AI 工具也能帮你改会议记录（例如回答待确认）、标题、日期、参与者、文件夹、说话人的名字，或取代听错的字；选“可以修改和删除”还能把会议移到回收站（30 天内可以还原）。改过的会议记录可以从版本记录撤销；正在录音、转写或整理的会议不能改。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read-only by default. Choose “Can edit” under “What AI tools can do” and AI tools can also edit notes (for example, answer review questions), titles, dates, participants, folders and speaker names, or replace misheard words; “Can edit and delete” also lets them move meetings to the Trash (restorable for 30 days). Edited notes can be restored from the version history; meetings being recorded, transcribed or summarized can't be changed."
           }
         }
       }
@@ -63014,6 +65125,23 @@
         }
       }
     },
+    "麥克風先暫停了：要說話時按麥克風圖示繼續錄": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "麦克风先暂停了：要说话时按麦克风图标继续录"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The microphone starts paused. When you want to speak, click the microphone icon"
+          }
+        }
+      }
+    },
     "麥克風已暫停": {
       "extractionState": "manual",
       "localizations": {
@@ -63214,6 +65342,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "The microphone keeps reconnecting, so the recording may have gaps. Bluetooth headset microphones often do this. Click the microphone name above to switch to the built-in microphone."
+          }
+        }
+      }
+    },
+    "麦克风先暂停了：要说话时按麦克风图标或 %@ 继续录": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "麦克风先暂停了：要说话时按麦克风图标或 %@ 继续录"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The microphone starts paused. When you want to speak, click the microphone icon or press %@"
+          }
+        }
+      }
+    },
+    "麦克风先暂停了：要说话时按麦克风图标继续录": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "麦克风先暂停了：要说话时按麦克风图标继续录"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The microphone starts paused. When you want to speak, click the microphone icon"
           }
         }
       }
@@ -63490,6 +65652,23 @@
         }
       }
     },
+    "默认只能读。在「AI 工具可以做的事」选「可以修改」，AI 工具也能帮你改会议记录（例如回答待确认）、标题、日期、参与者、文件夹、说话者的名字，或取代听错的字；选「可以修改和删除」还能把会议移到垃圾桶（30 天内可以还原）。改过的会议记录可以从版本记录复原；正在录音、转录或整理的会议不能改。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "默认只能读。在「AI 工具可以做的事」选「可以修改」，AI 工具也能帮你改会议记录（例如回答待确认）、标题、日期、参与者、文件夹、说话者的名字，或取代听错的字；选「可以修改和删除」还能把会议移到垃圾桶（30 天内可以还原）。改过的会议记录可以从版本记录复原；正在录音、转录或整理的会议不能改。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read-only by default. Choose “Can edit” under “What AI tools can do” and AI tools can also edit notes (for example, answer review questions), titles, dates, participants, folders and speaker names, or replace misheard words; “Can edit and delete” also lets them move meetings to the Trash (restorable for 30 days). Edited notes can be restored from the version history; meetings being recorded, transcribed or summarized can't be changed."
+          }
+        }
+      }
+    },
     "默认：%@": {
       "extractionState": "manual",
       "localizations": {
@@ -63519,7 +65698,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "点一下帮这位说话者改名"
+            "value": "点一下帮这位说话人改名"
           }
         }
       }

@@ -18,6 +18,8 @@ struct MenuEntry: Identifiable {
     var icon: String?
     /// 只是提示（例如 ↩、⌘⌫），不注册快捷键
     var shortcut: String?
+    /// 标题下面一行小灰字（「从网址导入…」的「视频、音档、分享链接」，design §131.8）；有的话这一项比较高
+    var detail: String?
     var destructive = false
     var enabled = true
     var kind: Kind
@@ -28,10 +30,10 @@ struct MenuEntry: Identifiable {
     /// 辅助功能念的名字（子文件夹念完整路径）；nil 照标题
     var accessibilityName: String?
 
-    static func action(_ title: String, icon: String? = nil, shortcut: String? = nil, destructive: Bool = false,
+    static func action(_ title: String, icon: String? = nil, shortcut: String? = nil, detail: String? = nil, destructive: Bool = false,
                        enabled: Bool = true, indent: Int = 0, help: String? = nil, accessibilityName: String? = nil,
                        _ action: @escaping () -> Void) -> MenuEntry {
-        MenuEntry(title: title, icon: icon, shortcut: shortcut, destructive: destructive, enabled: enabled, kind: .action(action),
+        MenuEntry(title: title, icon: icon, shortcut: shortcut, detail: detail, destructive: destructive, enabled: enabled, kind: .action(action),
                   indent: indent, help: help, accessibilityName: accessibilityName)
     }
 
@@ -443,6 +445,8 @@ struct FloatingMenuView: View {
     }
 
     static let rowHeight: CGFloat = 30
+    /// 有第二行小灰字的项目
+    static let detailRowHeight: CGFloat = 44
     static let shadowInset: CGFloat = 12
     static let dividerHeight: CGFloat = 9
     /// 面板的内距、子菜单和第一层的间隔
@@ -451,8 +455,11 @@ struct FloatingMenuView: View {
 
     /// 这些项目画出来的高度（段落标题跟列一样高）；padded 加上面板上下的内距
     static func height(of entries: [MenuEntry], padded: Bool = true) -> CGFloat {
-        let dividers = CGFloat(entries.filter(\.isDivider).count)
-        return (CGFloat(entries.count) - dividers) * rowHeight + dividers * dividerHeight + (padded ? 2 * padding : 0)
+        entries.reduce(0) { $0 + height(of: $1) } + (padded ? 2 * padding : 0)
+    }
+
+    static func height(of entry: MenuEntry) -> CGFloat {
+        entry.isDivider ? dividerHeight : entry.detail == nil ? rowHeight : detailRowHeight
     }
 
     /// 一块菜单；比屏幕高（大小是量好再限高的）时滚动，键盘移到的那一项卷进来
@@ -515,7 +522,12 @@ struct FloatingMenuView: View {
             }
             .font(.system(size: 14, weight: .light))
             .frame(width: 18)
-            Text(entry.title).font(.system(size: 14)).lineLimit(1)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(entry.title).font(.system(size: 14)).lineLimit(1)
+                if let detail = entry.detail {
+                    Text(detail).font(.system(size: 11)).foregroundStyle(Color(nsColor: .secondaryLabelColor)).lineLimit(1)
+                }
+            }
             Spacer(minLength: 16)
             // 快捷键、「›」一律灰色（删除那一项也是；.secondary 会跟着红色变淡红）
             if let shortcut = entry.shortcut {
@@ -526,7 +538,7 @@ struct FloatingMenuView: View {
         }
         .foregroundStyle(color)
         .padding(.horizontal, 9)
-        .frame(height: FloatingMenuView.rowHeight)
+        .frame(height: FloatingMenuView.height(of: entry))
         .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.primary.opacity(highlighted && entry.enabled ? 0.09 : 0)))
         .contentShape(Rectangle())
         .opacity(entry.enabled ? 1 : 0.35)

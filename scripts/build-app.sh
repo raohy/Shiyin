@@ -71,28 +71,23 @@ xcrun xcstringstool compile Resources/Localizable.xcstrings --output-directory "
 for lproj in Resources/*.lproj; do ditto "$lproj" "$APP/Contents/Resources/$(basename "$lproj")"; done
 mkdir -p "$APP/Contents/Resources/en.lproj"
 # 第三方授权（design §12.1、R13.1）：原文放一份；另外包成 Credits.html，系统的「关于拾音」窗口会显示。
-# Credits.html 放在各语言的 lproj（最上面是赞助链接，R13.3），Resources 底下不能再有一份，不然系统会先拿那份
+# Credits.html 放在各语言的 lproj（最上面一行是授权，分语言写），Resources 底下不能再有一份，不然系统会先拿那份。
+# 不放赞助、捐款的链接（R13.3：2026-12-07 申请金流时拿掉）
 cp Resources/ThirdPartyLicenses.txt "$APP/Contents/Resources/ThirdPartyLicenses.txt"
 # 拾音自己的授权（AGPL-3.0，design §12.1、R13.4）：全文附在 app 里；「关于拾音」第二行写授权、不提供保证、源代码在哪
 cp LICENSE "$APP/Contents/Resources/License.txt"
 /usr/bin/python3 -c 'import html, sys
 text = html.escape(open(sys.argv[1], encoding="utf-8").read())
-kofi = "https://ko-fi.com/weiwei_chang"
 repo = "https://github.com/juinwei7/Shiyin"
 license = {
     "zh-Hant": f"拾音以 <a href=\"{repo}/blob/main/LICENSE\">GNU AGPL-3.0</a> 授权发布，不提供任何保证；<a href=\"{repo}\">源代码在 GitHub</a>。",
     "zh-Hans": f"拾音以 <a href=\"{repo}/blob/main/LICENSE\">GNU AGPL-3.0</a> 授权发布，不提供任何保证；<a href=\"{repo}\">源代码在 GitHub</a>。",
     "en": f"Shiyin is released under the <a href=\"{repo}/blob/main/LICENSE\">GNU AGPL-3.0</a> and comes with no warranty. <a href=\"{repo}\">The source code is on GitHub</a>.",
 }
-sponsor = {
-    "zh-Hans": f"觉得拾音好用的话，可以<a href=\"{kofi}\">请我喝杯咖啡</a>。",
-    "en": f"Enjoying Shiyin? <a href=\"{kofi}\">Buy me a coffee</a>.",
-}
-for lang, line in sponsor.items():
+for lang, line in license.items():
     with open(f"{sys.argv[2]}/{lang}.lproj/Credits.html", "w", encoding="utf-8") as f:
         f.write(f"<!doctype html><html lang=\"{lang}\"><meta charset=\"utf-8\">"
-                f"<p style=\"font: 12px -apple-system; text-align: center\">{line}</p>"
-                f"<p style=\"font: 11px -apple-system; text-align: center\">{license[lang]}</p>"
+                f"<p style=\"font: 11px -apple-system; text-align: center\">{line}</p>"
                 f"<pre style=\"font: 10px Menlo; white-space: pre-wrap\">{text}</pre>")' \
   Resources/ThirdPartyLicenses.txt "$APP/Contents/Resources"
 
