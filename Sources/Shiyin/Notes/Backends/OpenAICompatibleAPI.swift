@@ -20,6 +20,8 @@ struct OpenAICompatibleAPI: LLMBackend {
     var name: String? = nil
     /// 企业服务器自己挡下的（额度、暂停、格式）只显示服务器的消息（R51.6）
     var plainServerErrors = false
+    /// 拾音云端：连接、服务器的问题用中性的说法（R164、design §109.8）；公司的服务器照旧
+    private var cloudNeutral: Bool { plainServerErrors && EnterpriseServer.isCloud }
     /// 企业服务器用不跟着转址的连接（design §36.2、D126）
     var session: URLSession = .shared
     /// 每次送出时另外带的标头（拾音云端的工作区，design §109.2）
@@ -50,6 +52,18 @@ struct OpenAICompatibleAPI: LLMBackend {
 
     func generateJSON(system: String, prompt: String, format: LLMClient.OutputFormat, images: [LLMImage],
                       onStart: (Subprocess) -> Void) async throws -> Data {
+        try await run(system: system, prompt: prompt, format: format, images: images, onPartial: nil)
+    }
+
+    /// 边产生边显示（design §136.2）：带 stream，回应是 event-stream 时 choices[0].delta.content 接起来；
+    /// 服务器不支持串流、直接回 JSON 时照一般的回应读。企业服务器（EnterpriseAPI）在服务器的 info 说支持时才用（R161.9）
+    func streamJSON(system: String, prompt: String, format: LLMClient.OutputFormat, images: [LLMImage],
+                    onStart: (Subprocess) -> Void, onPartial: @escaping @Sendable (String) -> Void) async throws -> Data {
+        try await run(system: system, prompt: prompt, format: format, images: images, onPartial: onPartial)
+    }
+
+    private func run(system: String, prompt: String, format: LLMClient.OutputFormat, images: [LLMImage],
+                     onPartial: (@Sendable (String) -> Void)?) async throws -> Data {
         guard !baseURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw LLMError.notConfigured(String(localized: "还没有填 OpenAI 兼容 API 的网址，请到设置 → 整理工具填写"))
         }
@@ -63,16 +77,42 @@ struct OpenAICompatibleAPI: LLMBackend {
         let schema = try JSONSerialization.jsonObject(with: Data(format.schema.utf8))
         let strict: [String: Any] = ["type": "json_schema",
                                      "json_schema": ["name": format.toolName, "schema": schema, "strict": true]]
-        var response = try await complete(base, provider: provider, system: system, prompt: prompt, images: images, responseFormat: strict)
-        if Self.rejectsSchema(response) {
+        var completion = try await complete(base, provider: provider, system: system, prompt: prompt, images: images, responseFormat: strict,
+                                            onPartial: onPartial)
+        if case .response(let rejected) = completion, Self.rejectsSchema(rejected) {
             // 模型不支持 json_schema：改用 JSON 模式，schema 放进系统提示词（D24）
             let fallback = system + "\n\nRespond with only a JSON object that matches this JSON schema, with no other text:\n"  // l10n-skip
                 + format.schema
-            response = try await complete(base, provider: provider, system: fallback, prompt: prompt, images: images,
-                                          responseFormat: ["type": "json_object"])
+            completion = try await complete(base, provider: provider, system: fallback, prompt: prompt, images: images,
+                                            responseFormat: ["type": "json_object"], onPartial: onPartial)
+        }
+        let response: APIRequest.Response
+        switch completion {
+        case .response(let r): response = r
+        case .streamed(let text, let finish):
+            if finish == "length" { throw LLMError.failed(String(localized: "回应不完整（可能超过长度上限）"), cause: .incomplete) }
+            guard !text.isEmpty else {
+                throw LLMError.badOutput(String(localized: "回应里没有文字（status：\(finish ?? String(localized: "未知"))）"))
+            }
+            let json = Self.extractJSON(text)
+            guard (try? JSONSerialization.jsonObject(with: Data(json.utf8))) is [String: Any] else {
+                throw LLMError.badOutput(String(localized: "回应不是 JSON。") + (cloudNeutral ? "" : LLMProvider.openaiCompatible.badOutputHint))
+            }
+            return Data(json.utf8)
         }
         guard response.status == 200 else {
+            // 服务器带 kind 的消息照用（拾音云端那边也是中性的说法）
             if plainServerErrors, let error = APIRequest.serverError(response) { throw error }
+            // 拾音云端没有 kind 的错误（经过的代理、Cloudflare 回的）：中性的说法，不带 HTTP 代码和原文（R164）。
+            // 401 是登录失效（EnterpriseAPI 换 token 再送）；403 没有 kind 是代理挡下的，不是账号的问题
+            if cloudNeutral {
+                log.info("cloud llm request failed: HTTP \(response.status, privacy: .public)")
+                switch response.status {
+                case 401: throw LLMError.rejected(EnterpriseServer.Failure.loginExpired.text(cloud: true))
+                case 429: throw LLMError.limited(EnterpriseServer.cloudBusy)
+                default: throw LLMError.failed(EnterpriseServer.cloudFallback(response.status), cause: .http(response.status))
+                }
+            }
             throw APIRequest.error(response, provider: provider)
         }
         let choice = (response.object["choices"] as? [[String: Any]])?.first
@@ -83,7 +123,7 @@ struct OpenAICompatibleAPI: LLMBackend {
         }
         let json = Self.extractJSON(text)
         guard (try? JSONSerialization.jsonObject(with: Data(json.utf8))) is [String: Any] else {
-            throw LLMError.badOutput(String(localized: "回应不是 JSON。") + LLMProvider.openaiCompatible.badOutputHint)
+            throw LLMError.badOutput(String(localized: "回应不是 JSON。") + (cloudNeutral ? "" : LLMProvider.openaiCompatible.badOutputHint))
         }
         return Data(json.utf8)
     }
@@ -103,19 +143,26 @@ struct OpenAICompatibleAPI: LLMBackend {
         return list.compactMap { $0["id"] as? String }.sorted()
     }
 
+    private enum Completion {
+        case response(APIRequest.Response)
+        /// event-stream 接起来的内容和最后的 finish_reason
+        case streamed(String, finish: String?)
+    }
+
     private func complete(_ base: URL, provider: String, system: String, prompt: String, images: [LLMImage],
-                          responseFormat: [String: Any]) async throws -> APIRequest.Response {
+                          responseFormat: [String: Any], onPartial: (@Sendable (String) -> Void)?) async throws -> Completion {
         // 会议中的画面（design §83.5）：提示词，再来每张的说明和图片（data URL）
         var content: [[String: Any]] = [["type": "text", "text": prompt]]
         for image in images {
             content.append(["type": "text", "text": image.label])
             content.append(["type": "image_url", "image_url": ["url": "data:image/jpeg;base64," + image.jpeg.base64EncodedString()]])
         }
-        let body: [String: Any] = [
+        var body: [String: Any] = [
             "model": model,
             "messages": [["role": "system", "content": system], ["role": "user", "content": images.isEmpty ? prompt as Any : content]],
             "response_format": responseFormat,
         ]
+        if onPartial != nil { body["stream"] = true }
         var request = URLRequest(url: base.appendingPathComponent("chat/completions"), timeoutInterval: LLMClient.timeout)
         request.httpMethod = "POST"
         if let key = try await currentKey(), !key.isEmpty {
@@ -125,7 +172,43 @@ struct OpenAICompatibleAPI: LLMBackend {
         if let extraHeaders { for (name, value) in await extraHeaders() { request.setValue(value, forHTTPHeaderField: name) } }
         request.setValue("application/json", forHTTPHeaderField: "content-type")
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
-        return try await APIRequest.fetch(request, provider: provider, session: session, busyRetries: plainServerErrors ? 1 : nil)
+        do {
+            guard let onPartial else {
+                return .response(try await APIRequest.fetch(request, provider: provider, session: session, busyRetries: plainServerErrors ? 1 : nil))
+            }
+            return try await stream(request, provider: provider, onPartial: onPartial)
+        } catch LLMError.unreachable(let detail) where cloudNeutral {
+            // 拾音云端连不上：中性的说法，系统的错误只进 log（R164）
+            log.info("cloud llm request unreachable: \(detail, privacy: .public)")
+            throw LLMError.unreachable(EnterpriseServer.cloudBusy)
+        }
+    }
+
+    private func stream(_ request: URLRequest, provider: String, onPartial: @escaping @Sendable (String) -> Void) async throws -> Completion {
+        var text = "", finish: String?
+        let result = try await APIRequest.stream(request, provider: provider, session: session, allowErrors: true,
+                                                 busyRetries: plainServerErrors ? 1 : nil) { line in
+            guard line != "[DONE]", let chunk = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any] else { return }
+            if let error = chunk["error"] as? [String: Any] {
+                // 公司的服务器、拾音云端自己的错误（有 kind，design §36.2）：只显示服务器的消息（R51.6）
+                if plainServerErrors, error["kind"] is String, let message = error["message"] as? String, !message.isEmpty {
+                    throw LLMError.failed(message, cause: .httpOther)
+                }
+                // 拾音云端没有 kind 的错误事件：中性的说法（R164）
+                if cloudNeutral { throw LLMError.failed(EnterpriseServer.cloudBusy, cause: .httpOther) }
+                throw LLMError.failed(String(localized: "\(provider) 回传错误：\(error["message"] as? String ?? line)"), cause: .httpOther)
+            }
+            guard let choice = (chunk["choices"] as? [[String: Any]])?.first else { return }
+            if let more = (choice["delta"] as? [String: Any])?["content"] as? String, !more.isEmpty {
+                text += more
+                onPartial(text)
+            }
+            if let reason = choice["finish_reason"] as? String { finish = reason }
+        }
+        switch result {
+        case .streamed: return .streamed(text, finish: finish)
+        case .response(let response): return .response(response)
+        }
     }
 
     private func currentKey() async throws -> String? {

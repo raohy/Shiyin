@@ -55,6 +55,76 @@ enum APIRequest {
         }
     }
 
+    enum StreamResult {
+        /// 回应是 event-stream，每一行 data 都交给 onData 了
+        case streamed
+        /// 不是 event-stream（服务器不支持串流，直接回 JSON），或调用的人要自己看的错误（allowErrors）
+        case response(Response)
+    }
+
+    /// 送出要串流的请求（design §136.2）：HTTP 200 而且是 text/event-stream 时，一行一行把 `data:` 后面的字交给 onData（`[DONE]` 也交）。
+    /// 不是 200 时照 fetch 的规则重试，最后丢同样的错误（allowErrors 时回 .response 给调用的人看）；200 但不是 event-stream 时读完、回 .response。
+    /// 还没收到任何资料前的网络错误照 fetch 重试一次，收到之后断线丢 unreachable；取消丢 CancellationError。
+    /// busyRetries 同 fetch：公司的服务器、拾音云端只重试一次（R150，服务器那边重跑会多扣用量）
+    static func stream(_ request: URLRequest, provider: String, session: URLSession = .shared, allowErrors: Bool = false,
+                       busyRetries maxBusyRetries: Int? = nil, onData: (String) throws -> Void) async throws -> StreamResult {
+        let busyLimit = min(maxBusyRetries ?? retryDelays.count, retryDelays.count)
+        var networkRetried = false
+        var busyRetries = 0
+        while true {
+            let bytes: URLSession.AsyncBytes, response: URLResponse
+            do { (bytes, response) = try await session.bytes(for: request) }
+            catch {
+                if Task.isCancelled || (error as? URLError)?.code == .cancelled { throw CancellationError() }
+                if !networkRetried, let code = (error as? URLError)?.code, retryableErrors.contains(code) {
+                    networkRetried = true
+                    log.info("API stream retry after network error \((error as NSError).code)")
+                    try await Task.sleep(for: .seconds(networkRetryDelay))
+                    continue
+                }
+                throw LLMError.unreachable(String(localized: "连不到 \(provider)：\(error.localizedDescription)"))
+            }
+            let http = response as? HTTPURLResponse
+            let status = http?.statusCode ?? 0
+            let eventStream = (http?.value(forHTTPHeaderField: "content-type") ?? "").lowercased().contains("text/event-stream")
+            if status == 200 && eventStream {
+                do {
+                    for try await line in bytes.lines {
+                        guard line.hasPrefix("data:") else { continue }
+                        let payload = String(line.dropFirst(5)).trimmingCharacters(in: .whitespaces)
+                        try onData(payload)
+                        // OpenAI 兼容的结束记号：交出去之后就结束，不等连接关掉（服务器、proxy 没关好连接时不会一直等到逾时）
+                        if payload == "[DONE]" { break }
+                    }
+                } catch let error as LLMError {
+                    throw error
+                } catch {
+                    if Task.isCancelled || error is CancellationError || (error as? URLError)?.code == .cancelled { throw CancellationError() }
+                    throw LLMError.unreachable(String(localized: "连不到 \(provider)：\(error.localizedDescription)"))
+                }
+                return .streamed
+            }
+            // 不是串流：读完整个回应，照 fetch 的规则处理
+            var data = Data()
+            do { for try await byte in bytes { data.append(byte) } }
+            catch {
+                if Task.isCancelled || (error as? URLError)?.code == .cancelled { throw CancellationError() }
+                throw LLMError.unreachable(String(localized: "连不到 \(provider)：\(error.localizedDescription)"))
+            }
+            let result = parse(data, status: status)
+            if busyRetries < busyLimit, retryableStatuses.contains(result.status), !isNoCredit(result), !hasServerKind(result) {
+                let asked = min(60, Double(http?.value(forHTTPHeaderField: "retry-after") ?? "") ?? 0)
+                let wait = max(retryDelays[busyRetries], asked)
+                busyRetries += 1
+                log.info("API stream retry \(busyRetries) after HTTP \(result.status), wait \(Int(wait))s")
+                try await Task.sleep(for: .seconds(wait))
+                continue
+            }
+            if result.status != 200 && !allowErrors { throw error(result, provider: provider) }
+            return .response(result)
+        }
+    }
+
     /// 服务器忙时第几次重试前等几秒（R150.1）；测试改成 0
     static var retryDelays: [Double] = [5, 15, 30]
     static var networkRetryDelay: Double = 5

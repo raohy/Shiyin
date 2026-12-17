@@ -19,6 +19,9 @@ struct GlossaryPage: View {
     /// 群组的添加、改名弹窗（design §100.3）
     @State private var groupSheet: RenameTarget?
     @AppStorage(AppSettings.glossarySortKey) private var sort = "added"
+    /// 「建议加入」默认只列前几条，展开了就记住（R160.18）
+    @AppStorage(AppSettings.glossarySuggestionsExpandedKey) private var suggestionsExpanded = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// 页面和设置页共用的说明
     static var description: String { String(localized: "系统名、产品名、人名的正确写法。转录时当成提示，整理时也会参考。") }
@@ -148,12 +151,17 @@ struct GlossaryPage: View {
                     chip(String(localized: "全部"), .all)
                     chip(String(localized: "未分类"), .ungrouped)
                     ForEach(model.glossaryGroups) { group in
-                        chip(group.name, .group(group.id!))
-                            .floatingContextMenu {
-                                [.action(String(localized: "重命名…"), icon: "pencil") { groupSheet = .glossaryGroup(group.id!) },
-                                 .divider,
-                                 .action(String(localized: "删除群组…"), icon: "trash", destructive: true) { model.confirmDeleteGlossaryGroup = group.id }]
-                            }
+                        let entries: () -> [MenuEntry] = {
+                            [.action(String(localized: "重命名…"), icon: "pencil") { groupSheet = .glossaryGroup(group.id!) },
+                             .divider,
+                             .action(String(localized: "删除群组…"), icon: "trash", destructive: true) { model.confirmDeleteGlossaryGroup = group.id }]
+                        }
+                        HStack(spacing: 0) {
+                            chip(group.name, .group(group.id!))
+                                .floatingContextMenu(entries)
+                            // 选到的群组旁边一颗「⋯」，同右键（R160.17）
+                            if model.glossaryFilter == .group(group.id!) { FloatingMenuButton(entries: entries) }
+                        }
                     }
                     Button { groupSheet = .newGlossaryGroup([]) } label: {
                         Image(systemName: "plus").font(.system(size: 14, weight: .light))
@@ -214,12 +222,27 @@ struct GlossaryPage: View {
 
     @ViewBuilder private var suggestions: some View {
         if !model.glossarySuggestions.isEmpty {
+            let all = model.glossarySuggestions
+            // 默认 5 条，自己的词汇不会被挤到下面（R160.18）
+            let limit = 5
+            let shownSuggestions = suggestionsExpanded ? all : Array(all.prefix(limit))
             VStack(alignment: .leading, spacing: 8) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("建议加入")
-                    Text("从参加者、说话者名字、校正过的字、会议标题找到的").font(.caption).foregroundStyle(.secondary)
+                HStack(alignment: .top) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("建议加入")
+                        Text("从参加者、说话者名字、校正过的字、会议标题找到的").font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    if all.count > 1 {
+                        Button("全部忽略") { all.forEach { model.dismissGlossarySuggestion($0.term) } }
+                            .buttonStyle(.borderless).foregroundStyle(.secondary)
+                            .help(String(localized: "这 \(all.count) 个建议都不加，之后也不再建议"))
+                        Button("全部加入") { model.addTerms(all.map(\.term).joined(separator: "\n"), group: groupId) }
+                            .buttonStyle(.borderless)
+                            .help(String(localized: "把这 \(all.count) 个词都加进词汇表"))
+                    }
                 }
-                ForEach(model.glossarySuggestions) { suggestion in
+                ForEach(shownSuggestions) { suggestion in
                     HStack(spacing: 8) {
                         Text(suggestion.term)
                         Text(suggestion.sourceLabel).font(.caption).foregroundStyle(.secondary)
@@ -227,6 +250,14 @@ struct GlossaryPage: View {
                         Button("忽略") { model.dismissGlossarySuggestion(suggestion.term) }.buttonStyle(.borderless).foregroundStyle(.secondary)
                         Button("加入") { model.addTerms(suggestion.term, group: groupId) }.buttonStyle(.borderless)
                     }
+                }
+                if all.count > limit {
+                    Button(suggestionsExpanded ? String(localized: "收起") : String(localized: "再看 \(all.count - limit) 条")) {
+                        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) { suggestionsExpanded.toggle() }
+                    }
+                    .buttonStyle(.borderless)
+                    .foregroundStyle(.secondary)
+                    .font(.callout)
                 }
             }
             .padding(12)

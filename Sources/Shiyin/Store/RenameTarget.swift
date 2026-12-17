@@ -80,7 +80,9 @@ extension AppModel {
         switch target {
         case .meeting(let id):
             guard let meeting = try? db.meeting(id), name != currentName(for: target) else { return }
-            perform { try db.updateInfo(id, title: name, date: meeting.meetingDate, participants: meeting.participants) }
+            let saved = perform(.all) { try db.updateInfo(id, title: name, date: meeting.meetingDate, participants: meeting.participants) }
+            // 旧的标题用存的 title：还没有标题时显示的是文件名，第一次取名不建议（R163.3）
+            if saved, !meeting.title.isEmpty { offerTermFix(meetingId: id, old: meeting.title, new: name) }   // R163
         case .folder(let id): renameFolder(id, to: name)
         case .newFolder(let ids):
             // 「+」建的是空的文件夹（R104），从会议的菜单建的会把会议移进去

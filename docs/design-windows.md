@@ -546,7 +546,7 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 - **分割會議**（M§64、D180）：
   - 確認：`Dialogs.Confirm`，標題「從 mm:ss 這句開始分成另一場會議？」、內文同 Mac（最後一句是「30 天內可以從「更多」還原。」）、主要按鈕「分成兩場」。
   - `AppController.SplitMeeting` 走編輯會議的套用（§11.40、M§81.6）：片段是整場（會議長度、錄音長度、最後一句的結尾取大的）、切點是那一句的開始（四捨五入到 0.01 秒），所以一樣能還原。錄音、資料庫、換檔、擋下來的條件、排重新整理、通知都同 §11.40；原本的 `IAudioSplitter`、`MediaFoundationSplitter`、`SplittingMeeting` 拿掉（`AppDatabase.SplitMeeting` 改成交易內也能呼叫，編輯的套用接著用）。
-- **DEBUG 控制通道**（同 Mac 的名稱；會議 id 都寫在參數裡，不看目前選的）：`selectmany <id,id,…>`（等於 Ctrl 點選）、`trashmany`、`restoremany`、`purgemany <id,id,…>`（不經過確認）、`showtrash 0|1`、`confirmemptytrash`（打開確認對話框）、`emptytrash`（不經過確認）、`deletesegment <會議 id> <段落 id>`、`splitmeeting <會議 id> <段落 id>`（不經過確認）、`splitconfirm <會議 id> <段落 id>`（打開確認對話框，等於右鍵「從這裡分成兩場…」）。`state` 加 `multiSelected`、`showTrash`、`trashCount`、`confirmDelete`、`deleteTargets`、`confirmPurge`、`confirmEmptyTrash`、`splitMeetingRequest`、`splittingMeeting`（對話框開著時是要處理的那幾場、那一句；`splittingMeeting` 現在是正在套用編輯的那場，同 Mac）。
+- **DEBUG 控制通道**（同 Mac 的名稱；會議 id 都寫在參數裡，不看目前選的）：`selectmany <id,id,…>`（等於 Ctrl 點選）、`trashmany`、`restoremany`、`purgemany <id,id,…>`（不經過確認）、`showtrash 0|1`、`confirmemptytrash`（打開確認對話框）、`emptytrash`（不經過確認）、`deletesegment <會議 id> <段落 id>`、`splitmeeting <會議 id> <段落 id>`（不經過確認）、`splitconfirm <會議 id> <段落 id>`（打開確認對話框，等於右鍵「從這裡分成兩場…」）。`state` 加 `multiSelected`、`showTrash`、`trashCount`、`confirmPurge`、`confirmEmptyTrash`、`splitMeetingRequest`、`splittingMeeting`（對話框開著時是要處理的那幾場、那一句；`splittingMeeting` 現在是正在套用編輯的那場，同 Mac）。
 - 虛擬機驗證：`uia.ps1` 加 `rclick`（真的滑鼠右鍵點那個元件，打開 `ContextFlyout`，可以接著點選單的選項）、`lclick`（真的左鍵點，`DropDownButton` 用 UIA 的 Invoke 打不開選單時）、`ctrlclick`（按住 Ctrl 點，多選）、`key`（按一個鍵，例如 Delete）；虛擬機裡的輸入不會送到 Mac。要點：送鍵盤之前用 `AttachThreadInput`＋`SetForegroundWindow` 把拾音拉到前面（排程工作開的 PowerShell 會搶到前景，Ctrl 送不到拾音）；打開選單和點選項要在同一個腳本裡（下一個 PowerShell 開起來會搶焦點，選單被關掉）；in-session 的腳本丟出錯誤時只看得到 TIMEOUT。
 
 ### 11.24 心智圖放大縮小（R91，M§65）
@@ -684,13 +684,13 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 - 上面的導覽（`scopes`）最高是側欄的 60%，超過時自己捲動：原本放在 Auto 高度的列、不能捲，資料夾多或展開了好幾個時會把下面的會議列表擠掉、超出的部分被切掉。
 - 程式帶你去某場會議（`MainState.Reveal`：錄音開始、會議連結、通知、問所有會議的出處、控制通道的 `select`；搜尋結果點進去）時 `ExpandToShow`：在下面的列表就展開 `meetings` 和那一組；在資料夾裡（下面的列表沒有）就展開 `folders` 和那個資料夾（同 Mac）。
 - 顏色照 §11.3：標題、箭頭、資料夾圖示是文字的顏色（對比主題時 `FollowForeground` 清掉，跟著列的前景色）；小標記的圓底是側欄的底色（對比主題時是視窗底色，`FollowForeground` 跳過有底色的一小塊）。
-- 單色（85e6998，R101.4 使用者：「你可以學一下嗎？他這美觀多了」，同 M§75「單色」）：`Ui/SidebarLook`。
+- 單色（85e6998，R101.4，同 M§75「單色」）：`Ui/SidebarLook`。
   - 圖示跟字同色：資料夾的小標記（齒輪）不再是青瓷綠，跟著列的字。
   - 選到的列一塊灰色圓角底、字照常，滑過一塊更淡的灰：`SidebarLook.Row` 在建列時（範本套上之前）覆寫這一列的資源：`ListViewItemBackgroundPointerOver`／`Pressed` 是字色 6%，`ListViewItemBackgroundSelected`／`SelectedPointerOver`／`SelectedPressed` 是 11%，`ListViewItemSelectionIndicator*Brush` 透明（拿掉左邊那條強調色的線），`CornerRadius` 8（同 Mac 的 `sidebarHover(selected:)`）。用在所有會議、人物、資料夾、展開的會議、「顯示全部」、下面的會議、人物、搜尋結果。「所有會議」選到也不畫（`showSelected: false`；人物模式時「人物」亮）。
   - 不在清單選取裡的列要自己畫底（展開的會議選到時的灰底、拖東西進來時的青瓷綠，§11.36）：`SidebarItem.Backplate(brush)`。平常的狀態畫的是 `ListViewItem.Background`，滑過、選到的狀態是 `ListViewItemPresenter` 的 `PointerOverBackground`、`SelectedBackground`、`SelectedPointerOverBackground`，兩邊都要換，換完切一次視覺狀態（`GoToState` 到另一個再回來）才會重畫。踩到的（2026-11-17 虛擬機）：只改 presenter 的 `Background` 畫面沒變；只改 `ListViewItem.Background` 的話滑過時（拖曳經過也算滑過）被滑過的灰蓋掉；`ClearValue` 拿掉之後畫面停在原本的顏色，要切一次狀態。範本套上之後才有 presenter，`Loaded` 時套一次、再排一個低優先順序的再套一次。
   - 右邊不放場數，滑過或選到時「⋯」；無障礙的值（`ItemStatus`）唸得到：資料夾「已展開、4 場」，所有會議「47 場」，人物「2 人」。
   - 段落標題、會議列表的標題（「其他會議」）14 號灰字、不加粗（上面「段落標題」）。
-  - 段落標題右邊的小按鈕（7fb4224，使用者：「你可不可以學一下他的＋，目前的有夠醜」）：`SidebarLook.HeaderIcon`：細線的圖示 15 號（Segoe Fluent 的字形只有一種粗細）、次要文字的顏色、26×24 的點擊範圍、圓角 6，滑過變成文字的顏色加字色 8% 的底，右邊留 6 跟列的「⋯」對齊。「資料夾」的「+」（`E710`）和會議列表、垃圾桶的「顯示方式」都用它；「顯示方式」從有圈的漏斗（`E71C`）改成 Equalizer（`E9E9`，橫的三條滑桿，同 Mac 的 `slider.horizontal.3`），篩選中是強調色的字（原本是實心的強調色按鈕）。
+  - 段落標題右邊的小按鈕（7fb4224，使用者：「目前的有夠醜」）：`SidebarLook.HeaderIcon`：細線的圖示 15 號（Segoe Fluent 的字形只有一種粗細）、次要文字的顏色、26×24 的點擊範圍、圓角 6，滑過變成文字的顏色加字色 8% 的底，右邊留 6 跟列的「⋯」對齊。「資料夾」的「+」（`E710`）和會議列表、垃圾桶的「顯示方式」都用它；「顯示方式」從有圈的漏斗（`E71C`）改成 Equalizer（`E9E9`，橫的三條滑桿，同 Mac 的 `slider.horizontal.3`），篩選中是強調色的字（原本是實心的強調色按鈕）。
   - 對比主題照平台的系統色（不覆寫；「所有會議」選到時底透明、字是文字的顏色），小按鈕照 `Ui.Borderless`。
 - 使用說明（「找會議、播放」）三條同 Mac 的新說法（資料夾點一下展開、展開後點「顯示全部」只看這個資料夾（fa12d60 起，原本是右鍵的「只看這個資料夾」）、其他會議；「側欄太長時可以收起來」），整理那一條 Windows 照舊寫「漏斗按鈕」、沒有選單列。
 - DEBUG（同 Mac）：`sidebarsection <folders|meetings|people|group:…> on|off`（on 是展開）、`sidebarexpand <folder:名稱> on|off`、`folder <會議 id> <資料夾|->`（移到資料夾，同 Mac）；state 的 `sidebarCollapsed`、`sidebarExpanded`（陣列）；`list.ids` 是「其他會議」時只有其他會議。
@@ -775,7 +775,7 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
   - 標題列自己排兩欄（不用 `Ui.Bar`：左邊空的那一欄照樣多一段間距，標題會比欄位往右縮 12）。
 - 確認（R106.2）：`Dialogs.Confirm(標題, 說明, 確認的字, destructive)` 改成 SheetDialog：標題、說明、✕，右下「取消」（次要）、確認（刪除類紅底，其他主要按鈕），寬 392、間距 22。打開時焦點在確認的按鈕（`Programmatic`：Enter 直接按它；Tab 到「取消」再 Enter 是取消）。**改了**：原本刪除類的預設按鈕是「取消」（不小心按 Enter 不會刪），R106.2 改成 Enter 是確認、Esc 是取消（同 Mac 的 `.defaultAction`）。
   - 刪除類（紅底）：刪除資料夾、移除這個人、移到垃圾桶（原本不是刪除類，同 Mac 改成紅底）、永久刪除、清空垃圾桶。分成兩場不是刪除類（原本是，同 Mac 改成主要按鈕；「分開後沒辦法合併回來」寫在說明）。麥克風權限的「打開設定」也走這裡（主要按鈕）。
-  - Windows 的確認本來就是各自 `await`（`MainWindow.ConfirmTrash`、`ConfirmPurge`…），不用 Mac 的 `activeConfirmation`（Mac 是 SwiftUI 一個 `.sheet(item:)` 從狀態組出來）；DEBUG 的狀態（`deleteTargets`、`confirmPurge`、`confirmDeleteFolder`…）照舊。
+  - Windows 的確認本來就是各自 `await`（`MainWindow.ConfirmPurge`、`ConfirmDeleteFolder`…；移到垃圾桶 R160.3 起不確認），不用 Mac 的 `activeConfirmation`（Mac 是 SwiftUI 一個 `.sheet(item:)` 從狀態組出來）；DEBUG 的狀態（`confirmPurge`、`confirmDeleteFolder`…）照舊。
   - 錯誤、錄音的提醒（`Dialogs.Alert`）照舊是系統的對話框（同 Mac 的 `.alert`）；設定視窗、更新、結束拾音的對話框照舊（R106 沒列）。
 - 其他彈窗（R106.1、R106.3，同 Mac 的版面）：
   - 匯入（寬 432）：「匯入錄音」（好幾個「匯入 N 個錄音檔」）、檔名（灰字，前面 `E8D6` 的聲音圖示）、標題（一個檔時）、會議日期｜大約幾個人、與會者、範本｜會議語言，「取消」「匯入並開始轉錄」。
@@ -793,7 +793,7 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
   - 紀錄的條目、待確認的回答（「是誰？」「正確的是…」「你的回答」）和「全部略過」「收合」「送出」、編輯會議紀錄（每個欄位、標題 18 號粗體、「取消」「完成」）：compact。
   - 提問的輸入列（這場會議、所有會議共用 `AskTab.InputBar`）：同一種框（一般大小）、「提問」主要按鈕。
 - 頁面的提示條、空白頁的按鈕照舊（R106.5）。
-- DEBUG：`dialogui <export|rediarize|editinfo|replace|split|trash|purge> <會議 id[,…]> [段落 id 或錯誤寫法]`（同 Mac 的 `exportui`、`preview editinfo|replace|rediarize`；確認的其他幾種照舊用 `folderdeleteui`、`personremove`、`confirmemptytrash`、`splitconfirm`，資料夾條件 `editfolderrule`、匯入 `importinto`、重新命名 `renameui`），state 的 `sheet`（開著的對話框的標題，沒開是空字串）。
+- DEBUG：`dialogui <export|rediarize|editinfo|replace|split|purge> <會議 id[,…]> [段落 id 或錯誤寫法]`（同 Mac 的 `exportui`、`preview editinfo|replace|rediarize`；確認的其他幾種照舊用 `folderdeleteui`、`personremove`、`confirmemptytrash`、`splitconfirm`，資料夾條件 `editfolderrule`、匯入 `importinto`、重新命名 `renameui`），state 的 `sheet`（開著的對話框的標題，沒開是空字串）。
 - 驗證：虛擬機 `uia.sh` 打開每一種、截圖（深色、淺色、高對比），按 Enter／Esc（`uia.sh key`）、✕（`uia.sh click … 關閉`），看 state 的 `sheet` 和對應的狀態；從右鍵選單的項目打開（`uia.sh rclick … <項目>`、`menukeys … 28,0D`）再按 Enter／Esc；開著拾音時換深淺色再打開。
 
 ### 11.40 編輯會議：裁切、刪掉一段、分成兩場、合併兩場（R107，M§81、D178～D183）
@@ -934,7 +934,7 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 - **錄音**：`RecordingWriter.SetMicMuted`、`Recorder.MicPaused`／`SetMicPaused` 同 Mac（麥克風那一聲道寫 0、不算進收音提醒和沒人說話的判斷；繼續時重設麥克風最近的音量）。
 - **畫面**：錄音畫面的麥克風圖示變成按鈕（`Button`，暫停時圖示換成斜線的麥克風 `\uE720`→`\uF781`、音量條換成「麥克風已暫停」）；麥克風選單第一項；錄音島展開時的麥克風；系統匣選單「暫停麥克風」；Ctrl+Shift+M。
 - **驗證**：`dotnet test`（寫檔：暫停的那段麥克風是 0、電腦聲音照常、秒數不變）；虛擬機 `record-sim` 錄音中按麥克風圖示、錄音島、系統匣，停止後看 WAV。
-- **一開始先暫停（R116.8、M§90.3）**：`AppSettings.MicPausedAtStart`（`micPausedAtStart`）；`Recorder.Begin` 在 `IsRecording = true` 之後、`sources.Count == 2` 時 `SetMicPaused(true)`；`AppHost` 的 `Recorder.Started` 裡 `MicPaused` 時 `Notifier.Notice`（提示文字同 Mac，快捷鍵寫 Ctrl+Alt+Shift+M）；設定「錄音」的錄音來源、麥克風下面一個開關。驗證：`RecorderTests.MicPausedAtStartSetting`；虛擬機 `--set micPausedAtStart=true` 開，`record-sim` 雙聲道看 `state`、提示和錄音畫面的「麥克風已暫停」截圖。
+- **一開始先暫停（R116.8、M§90.3）**：`AppSettings.MicPausedAtStart`（`micPausedAtStart`）；`Recorder.Begin` 在 `IsRecording = true` 之後、`sources.Count == 2` 時 `SetMicPaused(true)`，麥克風聲道在音源開始前就 `SetMicMuted(true)`、只啟動一個時再打開（同 M§90.3）；`AppHost` 的 `Recorder.Started` 裡 `MicPaused` 時 `Notifier.Notice`（提示文字同 Mac，快捷鍵寫 Ctrl+Alt+Shift+M）；設定「錄音」的錄音來源、麥克風下面一個開關。驗證：`RecorderTests.MicPausedAtStartSetting`、`MicPausedAtStartCoversFirstSamples`（音源一啟動就送聲音）；虛擬機 `--set micPausedAtStart=true` 開，`record-sim` 雙聲道看 `state`、提示和錄音畫面的「麥克風已暫停」截圖。
 
 ### 11.50 詞彙表匯出、匯入（R117，M§91、D199）
 
@@ -1523,3 +1523,60 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 - 版本紀錄的原因（「AI 工具修改」「取代…」「說話者改名」）：`shiyin-mcp.exe` 啟動時照 app 同樣的規則（`settings.json` 的 `interfaceLanguage`，沒有就看系統語言）載入翻譯表（`InterfaceLanguages`，AppHost 也改用它；兩份 xcstrings 嵌進 `shiyin-mcp.dll`），英文介面存英文。簡體介面存繁體（顯示時才轉），Mac 存簡體，畫面上一樣。
 - 跟 Mac 不同的地方：代號在 `GetFullPath` 之後去掉結尾的分隔字元（同 Mac 的 `standardizedFileURL`）；`RenameSpeakerEverywhere`、`McpTools.Call` 多一個 `voiceprints` 參數（Data 層讀不到設定）；`ExternalChange` 先發 `ExternalChanged` 讓 MainState 取消選取，再 `Changed(null)` 重新載入（Windows 的 `LoadLists` 遇到正在看的那場進垃圾桶時會改選下一場）；讀資料的連線逾時本來就有 `DefaultTimeout = 30`。
 - 驗證：`dotnet test`（標準答案、權限、共用資料夾、有工作時、通知代號、套件身分、版本原因的語言）；虛擬機：`shiyin-mcp.exe` 送 JSON-RPC 改紀錄、刪除，開著的拾音畫面更新（截圖）；沒有套件身分時照常寫入。
+
+### 11.81 模型下載時顯示速度（R159，M§134）
+
+- `DownloadRate`（`Shiyin.Services`）同 M§134.1，時間用 `Stopwatch.GetTimestamp`；`ModelStore.Start` 清掉、`Progress` 記一筆，`Speed(model)`。
+- 設定頁的模型列、首次設定的轉錄模型：文字同 Mac（「%@・%@」「轉錄模型下載中 %lld%%（%@），下載好之前先用快速辨識轉錄。」），速度是 `DownloadRate.Text`：`Recorder.ByteCount` 加「/s」（0 是「0 bytes/s」）。
+- 跟 Mac 不同的地方：Windows 的設定頁是整頁重畫（進度事件來時），卡住沒有事件時速度不會降，所以有模型在下載、又停在「模型與空間」頁時開一個 1 秒的 `DispatcherQueueTimer` 重畫，沒有下載就停；首次設定同樣用計時器更新那一行。
+- 驗證：`dotnet test`（同 Mac 的算法測試）；虛擬機下載一個模型看設定頁的速度（截圖）。
+
+### 11.82 介面一致性（R160，M§135、D252）
+
+- R160.1（拾音樣式的彈窗）：Windows 的錯誤、確認本來就是 app 自己的 `ContentDialog`（`Dialogs.cs`），不用改；同時只能開一個 `ContentDialog`（§11 的 WinUI 坑），疊在別的對話框上的錯誤照原本的做法（先收起舊的）。
+- 照 Mac 做的：R160.2 說話者的「重新命名…」用詞和同一個對話框（頁首、「+N」、逐字稿點名字都開同一個，有「不是他」「合併到」「復原」）；R160.3 移到垃圾桶不確認；R160.4 刪除我的聲音、自訂範本要確認；R160.5 編輯會議資訊的儲存；R160.7 停用寫原因（`ToolTipService.ToolTip`）；R160.8 用詞；R160.10 空白頁；R160.11 用詞修正的處數（共用 `AppDatabase.CountOccurrences`，Mac、Windows 同一套規則）；R160.12 首次設定的整理工具；R160.14 `AutomationProperties.Name`。
+- 看 Windows 實際有沒有同樣問題再改的：R160.6（選取、焦點的顏色）、R160.9（搜尋結果的點擊、選取）、R160.13（播放中重畫）。沒有就在提交說明寫查過了。
+- 做法：
+  - 重新命名說話者是 `Dialogs.RenameSpeaker`（`RenameDialog.cs`，取代 `DetailView` 的 `SpeakerRenameFlyout` 和 `TranscriptTab` 的 `RenameFlyout`）；「儲存」能不能按、說明行是 `Renaming.CanSaveSpeaker`、`SpeakerHint`（純函式、有測試）。按了的動作在對話框關掉後才做。設定「說話者」頁的「重新命名…」用側欄同一個重新命名的對話框（`Dialogs.Rename(owner, state, target)`，開在設定視窗）。
+  - 移到垃圾桶：`MainWindow.Trash` 直接 `MoveToTrash`；只選一場而且正在錄音時原因走 `Notice`（底部提示），多選時照舊是錯誤。
+  - 停用寫原因：WinUI 停用的元件收不到滑鼠、自己的工具提示不會出現，按鈕包一層透明底的 `Border`、工具提示掛在外層（`Ui.Reasoned`、`Ui.SetReason`），無障礙的 `HelpText` 也是原因；選單項目寫在右邊（`MenuLook.Reason`，同「移到」裡不能放的資料夾）。
+  - 用詞修正的處數：`AppDatabase.CountOccurrences`（規則同 `Replace`，不寫入），輸入後 0.2 秒算；說明文字 `AppController.ReplacePreviewText`。提問的例子 `AskSuggestions`（`Asking.cs`）。
+  - DEBUG：`renameui speaker <編號>`（目前選的會議）、state 的 `renamingSpeaker`；拿掉 state 的 `confirmDelete`、`deleteTargets` 和 `dialogui trash`（移到垃圾桶不確認了，用 `trashmany`、`sidebarkey delete`）。
+- 第二批（M§135.5）：
+  - R160.15 查過不用改：Windows 的選單欄位本來就是 `ComboBox`（`Sheet.Combo`，選到的那一項有灰底和字色的指示條），匯出沒有的項目（沒有錄音、沒有紀錄的心智圖）不列、只有一種格式時格式欄位停用；分享的「誰打得開」「有效期限」本來就是「標籤＋下拉」，「改期限」是 `MenuLook` 的選單。
+  - R160.16：逐字稿一句的右鍵和滑過時右邊的「⋯」同一份（`TranscriptTab.FillMenu`，`RowMore.Context`／`RowMore.Button`、`Attach`，同紀錄的條目）；正在改的那一句不放「⋯」。
+  - R160.17：選到的詞彙群組，籤條旁邊一顆一直看得到的「⋯」（`RowMore.Attach(chip, more, () => true)`），內容同右鍵。
+  - R160.18：「建議加入」預設列 5 條（`AppController.GlossarySuggestionPage`），「再看 N 條」／「收起」記在 settings.json 的 `glossarySuggestionsExpanded`（鍵同 Mac）；兩條以上時標題列「全部忽略」（`DismissGlossarySuggestions`，一次寫完）、「全部加入」。
+  - R160.19 查過不用改：Windows 的「琥珀色是辨識信心低的段落」本來就自己一行（不擠搜尋列，放不下時省略號），琥珀色的段落有滑鼠提示。
+  - R160.20：選到「與我分享」的一場（沒有選會議、沒有多選）時，側欄的 Enter／F2、Delete 不處理（`MainWindow.SharedOnly`），不會落到後面正在看的資料夾。
+- 驗證：`dotnet test`；虛擬機截每個改到的對話框、空白頁（淺色、深色），按鈕用 `uia.sh` 按過；移到垃圾桶的各個入口不確認、有提示；停用的按鈕滑過看得到原因。
+
+### 11.83 提問：回答邊產生邊顯示、AI 的建議分開標（R161、R162，M§136、D257、D258）
+
+- **Core**（跟 Mac 一字不差：標準答案 `prompts/<語言>/ask-*`、`schemas/ask-*`、`formats.json`、`util/answer-decode.json`；共用的 `shared/fixtures/ask-stream.json`）：`AskPrompt.Answer` 多 `Suggestions`（舊的沒有是 null）、`Stopped`（只有 true 才寫進 JSON）；`MeetingSchema`、`AllSchema` 多 `suggestions`；`AdviceRules(l, from)` 接在單場（7）、問所有會議（8）、錄音中（8）的規則後面，參考文件那一條照 `NextRuleNumber` 往後排；`Validate` 去掉空的建議；`HistoryText(answer, l)` 多「建議：」那幾行。`Notes/PartialJson.cs`（同 Mac 的 `PartialJSON`：任何地方斷掉都回到目前為止的值，沒結束的物件加 `__partial`）、`AskPrompt.PartialAnswer(json, meetingIds, documentCitations)`。`AskAnswerContent` 多 `Suggestions`、`PlainText`（拷貝回答的純文字，同 Mac）。
+- **LLM**：`ILLMBackend.StreamJson(system, prompt, format, onPartial, cancel)`（介面的預設實作直接呼叫 `GenerateJson`）；`LLMClient.StreamJson`。Claude Code（`--output-format stream-json --verbose --include-partial-messages`，`ProcessRunner.Run` 的 `onLine` 一行一行讀 `input_json_delta`，`ClaudeCli.PartialDelta` 同 Mac；使用者在等（`LLMUse.UserWaiting`）時加 `--effort low`，錯誤提到 effort 時拿掉再試一次，`ClaudeCli.Arguments`、`MentionsEffort`，同 M§136.2、D259）、Anthropic、OpenAI、OpenAI 相容（`ApiRequest.Stream`：`HttpCompletionOption.ResponseHeadersRead`，200 而且 `text/event-stream` 時一行一行交出 `data:` 後面的字；不是串流時讀完照 `Fetch`）。Codex、Antigravity、Gemini、企業伺服器用預設。`StreamThrottle`（最多每 0.15 秒交一次最新的整段，`Close` 之後不再交；handler 跑完才排下一次，同一時間只有一個、照順序，交的時候又來了新的就跑完再補一次最新的：原本先放掉排程再跑 handler，虛擬機上解析長回答比較慢時兩個 handler 會重疊、舊的蓋掉新的，2026-12-15 code review）。
+- **Services**（`Asking.cs`）：`AskRun`（問題、要換掉的 `Replacing`、開始的時間、`Partial` 回呼（背景執行緒）、目前的 `Draft`；送出的會議、參考文件、存成一題的方法由 `AskService` 填）；`AskMeeting`、`AskLive`、`AskAll` 多 `AskRun` 參數（沒給照舊），有 `Replacing` 時 `db.ReplaceQuestion` 換掉那一題（同一個 id），追問的之前的問答只取那一題前面的；`SaveStopped(run)`：`Draft` 有結論、重點或建議時加 `Stopped` 存成一題（問所有會議照舊補關鍵詞、送出的會議、日期），沒有回 null；`Discard(run)`（還沒出字就停止）。回答完存的和停止時存的都經過 `AskRun.Gate`、`Saved`：停止剛好碰上回答完時只存一次（Mac 用 `askRun === context` 判斷，Windows 存檔在背景的工作裡，所以用鎖）。`AppDatabase.ReplaceQuestion`、`DeleteQuestion(id)`、`Question(id)`。`LiveAsk.QuickQuestions`（四個常用的問題，同 Mac）。
+- **畫面**（`Views/AskCards.cs`）：
+  - `AskTab.AnswerBody(answer, …)` 從 `QuestionCard` 抽出來（結論、重點、AI 的建議、來源、查了什麼），正在回答的卡片也用。「AI 的建議」：小標題（滑過說明同 Mac）、每條前面灰色燈泡（`\uEA80`）、字可以選取、右邊拷貝這一條（`Ui.IconButton`，按了換打勾 1.5 秒）。粗體寫到一半（只有開頭的 `**`）照舊拿掉記號。
+  - 底列（`AskCards.Footer`）：停止過的灰字「已停止」、拷貝回答、重新回答（正在回答、整理工具不能用時停用寫原因）、「⋯」（`MenuFlyout`：拷貝回答、拷貝問題、重新回答、分隔線、刪除這一題（紅））；卡片的右鍵（`ContextFlyout`）同一份。最後一題一直顯示，其他的滑過卡片才顯示（透明度 0、`IsHitTestVisible = false`，位置留著）。圖示用 Segoe Fluent 的細線字（拷貝 `\uE8C8`、重新回答 `\uE72C`、⋯ `\uE712`、打勾 `\uE73E`），14 px、次要文字色（`SymbolIcon` 是 20 px，比 Mac 的 13 點 light 粗重，2026-12-15 虛擬機截圖後換掉）；建議的拷貝 13 px。
+  - 正在回答的卡片（`StreamingCard`）：問題、一半的回答（只重建這一張卡片的內容，`DispatcherQueue` 收到 `Partial` 時）、底列「正在用 X 回答…（N 秒）」（第 2 秒起，`DispatcherTimer` 每秒；問所有會議照兩段的字；出字後「正在回答…」）＋「停止」（`Sheet.Pill` compact）。換掉某一題時畫在那一題的位置。出字時跟著捲：卡片頂端捲到畫面最上面為止，使用者自己捲動過（`ScrollViewer.ViewChanging` 不是程式捲的）就不跟。
+  - 失敗的卡片（`FailedCard`）：問題、警示圖示加原因（`Ui.Signal`）、「重試」；取代原本的 `ShowError`。新問、重試、換會議、關掉問所有會議、停止錄音時清掉。
+  - 會議頁（`AskTab`）、問所有會議（`OtherWindows.AskAll`）、錄音中（`LiveAskPanel`）三處都換成上面這幾個；還沒出字就停止時問題放回輸入框。錄音中輸入框上面一排常用的問題（`FlowPanel`、`Sheet.Pill` compact，滑鼠提示是送出的問題；不能問時停用寫原因），空白說明改短（同 Mac）。
+  - 拷貝：`Clipboard.SetContent`（DEBUG 加 `--set debugCaptureClipboard=YES` 時不寫剪貼簿，存在記憶體給 `askcopy`）。
+- **控制通道**（名稱同 Mac）：`ask <會議 id> <問題>`（Windows 原本沒有：選那場、切到提問、送出；`AskTab.Submit` 直接帶會議 id，這一頁可能還沒換過去）、`askstop`、`askretry`、`reanswer <問答 id>`、`askdelete <問答 id>`、`askcopy <問答 id>`（回傳拷貝的文字）、`livequick <1～4>`；`cancelask` 改成停止；`questions` 多 `stream`（`question`、`replacing`、`answer`、`points`、`suggestions`、`citations`）、`failure`、`restore`。
+- **驗證**：`dotnet test`（`AskStreamTests`：共用的 `ask-stream.json`、`PartialJson`、claude 的一行、節流、純文字、換掉和刪除一題；`AppTests` 接假的 Anthropic 串流：出字、停止存成 stopped、重新回答換掉同一題）；虛擬機接 `fake-llm-server.py`（經反向通道，`stream_delay` 調大）走一遍會議頁出字、停止、失敗重試、重新回答、刪除，錄音中按常用的問題，截淺色、深色、英文。
+- 2026-12-15 code review 後同 Mac：`ApiRequest.Stream` 多 `maxBusyRetries`（OpenAI 相容的 `PlainServerErrors` 時是 1）；問所有會議的回答記下資料夾（`AskPrompt.Answer.Folder`，JSON 的 `folder`），重新回答、重試用原本的（`Submit` 的 `folderOverride`），資料夾刪掉了用所有會議；`ClaudeCli.MentionsEffort` 要「unknown option」或「unrecognized」而且提到 effort。錄音中的提問在 Windows 是錄音畫面自己的一份 `AskFlow`、放回問題時比對會議（`FlowMeeting`），沒有 Mac 那兩個問題。
+
+### 11.84 在紀錄、標題改字時一起改逐字稿（R163，M§137、D260）
+
+- **Core**：`Model/TermFix.cs`（同 Mac 的 `TermFix`，`For(old, new, count)`；字照字素切（`StringInfo`），同 Swift 的 `Character`），測試照共用的 `shared/fixtures/term-fix.json`（`TermFixTests`）。
+- **Services**：`AppController.TermFix`（`TermFixOffer(MeetingId, Offer)`）；`EditNoteItem` 存好之後、`UpdateInfo` 存好而且標題變了時（重新命名也走 `UpdateInfo`；改前用存的 `Title`，空的時不提示，同 Mac）`OfferTermFix`，逐字稿用 `Db.SegmentTexts` 讀一次、候選在記憶體裡數（規則同 `CountOccurrences` 的段數）；設好後發 `Changed`。`ClearTermFix(notify)`：按 ✕、「一起改…」時發 `Changed`；`DetailView.Show` 換了會議時不發（重畫中，不然重畫裡又叫重畫）。
+- **畫面**：`DetailView.BuildTop` 猜到說話者那一條下面的 `TermFixBanner`（同那一條的底色；左邊 `\uE8AC` 圖示和「逐字稿還有 N 段寫成『A』，要一起改成『B』嗎？」（一行，太長時省略號），右邊「一起改…」（`Sheet.Pill` compact）和 ✕（`\uE711`，「不用」））。「一起改…」打開 `Dialogs.Replace(window, id, from, to)`（多一個 `initialReplacement`，逐字稿分頁原本的入口照舊）。
+- **控制通道**（名稱同 Mac）：`termfix`（回傳目前的建議）、`termfixopen`（＝按「一起改…」）；就地改一條紀錄用原本的 `noteitem edit`。
+- **驗證**：`dotnet test`（`TermFixTests`、`AppTests.EditingNotesOrTitleOffersTranscriptFix`：改紀錄、改標題都出建議，逐字稿沒有的寫法、整句改寫不出，✕ 收起來）；虛擬機改一條紀錄和標題、看提示條、「一起改…」的對話框帶好字、全部取代，截圖。
+
+### 11.85 公司的伺服器、拾音雲端的提問也邊產生邊顯示（R161.9，M§36.2、M§36.3、D261）
+
+- `EnterpriseInfo.LlmStream`（`bool?`）登入、重讀 info 時存進帳號（`EnterpriseAccount.LlmStream`，true 或 null），`EnterpriseService.StreamsLlm` = 有帳號而且是 true。
+- `EnterpriseApi.StreamJson`：`StreamsLlm` 時呼叫裡面那份 OpenAI 相容的 `StreamJson`（換 token 重送、登入失效的處理同 `Run`），不是時照舊不帶 `stream`。串流中收到有 `kind` 的錯誤只顯示 `message`。
+- 驗證：`dotnet test`（帳號存 `LlmStream`、`EnterpriseApi` 有沒有帶 `stream`）；虛擬機接假的雲端（`--llm-stream`）問一題，出字中截圖。

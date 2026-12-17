@@ -410,8 +410,13 @@ struct OnboardingView: View {
                 case .installed:
                     Label("转录模型已经就绪。", systemImage: "checkmark.circle.fill").foregroundStyle(Color.celadon)
                 case .downloading(let received, let total):
-                    Label(String(localized: "转录模型下载中 \(total > 0 ? Int(Double(received) / Double(total) * 100) : 0)%，下载好之前先用 macOS 内置识别转录。"), systemImage: "arrow.down.circle")
-                        .foregroundStyle(Color.signal).fixedSize(horizontal: false, vertical: true)
+                    // 速度每秒更新（R159、design §134.3）
+                    TimelineView(.periodic(from: .now, by: 1)) { _ in
+                        let percent = total > 0 ? Int(Double(received) / Double(total) * 100) : 0
+                        Label(model.models.speed(primaryModel).map { String(localized: "转录模型下载中 \(percent)%（\(DownloadRate.text($0))），下载好之前先用 macOS 内置识别转录。") }
+                              ?? String(localized: "转录模型下载中 \(percent)%，下载好之前先用 macOS 内置识别转录。"), systemImage: "arrow.down.circle")
+                            .foregroundStyle(Color.signal).fixedSize(horizontal: false, vertical: true)
+                    }
                 default:
                     Label("转录模型还没下载好，会先用 macOS 内置识别转录；可以到「设置 → 模型与空间」下载，用模型转录比较准。", systemImage: "arrow.down.circle")
                         .foregroundStyle(Color.signal).fixedSize(horizontal: false, vertical: true)

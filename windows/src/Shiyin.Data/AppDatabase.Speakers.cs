@@ -505,9 +505,12 @@ public sealed partial class AppDatabase
     /// <summary>拆句時去掉的空白（M§46.1）：空白、tab、換行、全形空白</summary>
     static bool IsGap(char c) => c is ' ' or '\t' or '\n' or '\r' or '\u3000';
 
-    /// <summary>把一句拆成兩句（R70、M§46.1）：at 是 UTF-16 的位置，to 是後半句的說話者（null 是新的說話者）。
-    /// 任一邊沒有字就不拆，回傳 null；拆了回傳後半句的 id</summary>
-    public long? SplitSegment(long meetingId, long id, int at, int? to, string label) => Write(db =>
+    /// <summary>拆句時前半句換成誰說的（R70.9）：Idx 是 null 時是新的說話者</summary>
+    public readonly record struct HeadSpeaker(int? Idx);
+
+    /// <summary>把一句拆成兩句（R70、M§46.1）：at 是 UTF-16 的位置，to 是後半句的說話者（null 是新的說話者）；
+    /// headTo 是前半句的說話者（R70.9，同 Mac 的 headTo）：不給照舊。任一邊沒有字就不拆，回傳 null；拆了回傳後半句的 id</summary>
+    public long? SplitSegment(long meetingId, long id, int at, int? to, string label, HeadSpeaker? headTo = null) => Write(db =>
     {
         if (db.QueryOne("SELECT * FROM segments WHERE id = ?", id) is not { } row) return (long?)null;
         var segment = ToSegment(row);
@@ -529,6 +532,8 @@ public sealed partial class AppDatabase
         // 先佔好 id 才存得了復原：新的一句的 id 是現在最大的 + 1（AUTOINCREMENT）
         var newId = ((db.Scalar("SELECT seq FROM sqlite_sequence WHERE name = 'segments'") as long?) ?? 0) + 1;
         SaveSpeakerUndo(db, meetingId, label, split: (id, newId, gap));
+        // 前半句換人：新的說話者先加（編號比後半句的新說話者小，照出現的先後，同 Mac）
+        if (headTo is { } h) db.Execute("UPDATE segments SET speaker = ?, speaker_manual = 1 WHERE id = ?", h.Idx ?? AddSpeaker(db, meetingId), id);
         var target = to ?? AddSpeaker(db, meetingId);
         db.Execute("UPDATE segments SET seq = seq + 1 WHERE meeting_id = ? AND seq > ?", meetingId, segment.Seq);
         db.Execute("UPDATE segments SET text = ?, end = ? WHERE id = ?", head, cut, id);
@@ -639,6 +644,28 @@ public sealed partial class AppDatabase
             q.MeetingId, q.Scope, q.Question, q.Answer, q.Provider, q.CreatedAt);
         q.Id = db.LastInsertRowId;
     });
+
+    public QuestionRecord? Question(long id) => Read(db =>
+        db.Query("SELECT * FROM questions WHERE id = ?", id).Select(r => new QuestionRecord
+        {
+            Id = r.Long("id"), MeetingId = r.LongOrNull("meeting_id"), Scope = r.Str("scope"), Question = r.Str("question"),
+            Answer = r.Str("answer"), Provider = r.Str("provider"), CreatedAt = r.Str("created_at"),
+        }).FirstOrDefault());
+
+    /// <summary>重新回答（R161.5、M§136.4）：同一個 id 換掉回答，清單裡的位置不變；回答中那一題被刪掉（清除問答紀錄）時新加一題，回答不會不見</summary>
+    public void ReplaceQuestion(long id, QuestionRecord q) => Write(db =>
+    {
+        if (db.Execute("UPDATE questions SET scope = ?, answer = ?, provider = ?, created_at = ? WHERE id = ?", q.Scope, q.Answer, q.Provider, q.CreatedAt, id) > 0)
+        {
+            q.Id = id;
+            return;
+        }
+        db.Execute("INSERT INTO questions (meeting_id, scope, question, answer, provider, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+            q.MeetingId, q.Scope, q.Question, q.Answer, q.Provider, q.CreatedAt);
+        q.Id = db.LastInsertRowId;
+    });
+
+    public void DeleteQuestion(long id) => Write(db => db.Execute("DELETE FROM questions WHERE id = ?", id));
 
     public void DeleteQuestions(long? meetingId) => Write(db =>
     {

@@ -259,17 +259,63 @@ public static partial class ControlPipe
                 return main.Recording.Ask.Send(string.Join(" ", args[1..])) is { } why ? new JsonObject { ["error"] = why } : Ok;
             case "livejump" when args.Length > 1 && main is not null: main.Recording.Jump(args[1]); return Ok;
             case "recordingtab" when args.Length > 1 && main is not null && args[1] is "notes" or "ask": main.Recording.SetPane(args[1] == "ask"); return Ok;
-            case "cancelask" when main is not null: main.LiveAsk.Cancel(); return Ok;
+            case "cancelask" when main is not null: main.LiveAsk.Stop(); return Ok;
+            // 提問（M§136.7，名稱同 Mac）：ask <會議 id> <問題>（選那場、切到提問、送出）；askstop（＝「停止」，會議頁或錄音中正在回答的那一題）；
+            // askretry（＝失敗卡片的「重試」）；reanswer <問答 id>；askdelete <問答 id>；askcopy <問答 id>（回傳拷貝的文字；要用 --set debugCaptureClipboard=YES 開）；
+            // livequick <1～4>（＝錄音中的常用問題）
+            case "ask" when args.Length > 2 && main is not null && long.TryParse(args[1], out var askId):
+                main.Reveal(askId);
+                main.State.SetTab(DetailTab.Ask);
+                main.AskTab.Submit(string.Join(" ", args[2..]), meeting: askId);
+                return Ok;
+            case "askstop" when main is not null:
+                if (main.LiveAsk.Flow.Busy) main.LiveAsk.Stop(); else main.AskTab.Flow.Stop();
+                return Ok;
+            case "askretry" when main is not null:
+                if (main.LiveAsk.Flow.Failure is not null) main.LiveAsk.Retry(); else main.AskTab.Retry();
+                return Ok;
+            case "reanswer" or "askdelete" or "askcopy" when args.Length > 1 && main is not null && long.TryParse(args[1], out var qid2) && host.Db.Question(qid2) is { } record:
+                switch (args[0])
+                {
+                    case "reanswer": main.AskTab.Reanswer(record); return Ok;
+                    case "askdelete": main.AskTab.Delete(record); return Ok;
+                    default:
+#if DEBUG
+                        Views.AskCards.Captured = null;
+                        Views.AskCards.Copy(Views.AskCards.PlainText(record, mid => main.State.Meetings.FirstOrDefault(m => m.Id == mid)?.Meeting.DisplayTitle,
+                            mid => main.State.Meetings.FirstOrDefault(m => m.Id == mid)?.Meeting.MeetingDate));
+                        return new JsonObject { ["text"] = Views.AskCards.Captured ?? "" };
+#else
+                        return Ok;
+#endif
+                }
+            case "livequick" when args.Length > 1 && main is not null && int.TryParse(args[1], out var quickIndex) && quickIndex >= 1 && quickIndex <= AskService.QuickQuestions.Count:
+                return main.Recording.Ask.Send(AskService.QuickQuestions[quickIndex - 1].Question) is { } quickWhy ? new JsonObject { ["error"] = quickWhy } : Ok;
             // questions <會議 id|all>：這場（或問所有會議）的問答（同 Mac 的 questions，Windows 直接回 JSON）：題目、scope（錄音中問的是 live）、回答
             case "questions" when args.Length > 1:
             {
                 var list = host.Db.Questions(args[1] == "all" ? null : long.TryParse(args[1], out var qid) ? qid : -1);
+                // 正在回答的一半的回答、失敗的那一題、放回輸入框的問題（M§136.7）：錄音中的優先，再來會議頁
+                var flow = main is null ? null : main.LiveAsk.Flow.Busy || main.LiveAsk.Flow.Failure is not null ? main.LiveAsk.Flow : main.AskTab.Flow;
+                var run = flow?.Run;
+                var draft = run?.Draft;
                 return new JsonObject
                 {
                     ["askingLive"] = main?.LiveAsk.MeetingId is not null,
+                    ["asking"] = flow?.Busy == true,
+                    ["stream"] = run is null ? new JsonObject() : new JsonObject
+                    {
+                        ["question"] = run.Question, ["replacing"] = run.Replacing ?? -1, ["answer"] = draft?.Text ?? "",
+                        ["points"] = draft?.Points?.Count ?? 0, ["suggestions"] = draft?.Suggestions?.Count ?? 0, ["citations"] = draft?.Citations.Count ?? 0,
+                    },
+                    ["failure"] = flow?.Failure is { } failure
+                        ? new JsonObject { ["question"] = failure.Run.Question, ["message"] = failure.Message, ["replacing"] = failure.Run.Replacing ?? -1 }
+                        : new JsonObject(),
+                    ["restore"] = flow?.Restore ?? "",
                     ["questions"] = new JsonArray([.. list.Select(q => (JsonNode)new JsonObject
                     {
-                        ["question"] = q.Question, ["scope"] = q.Scope, ["provider"] = q.Provider, ["answer"] = JsonNode.Parse(q.Answer.Length > 0 ? q.Answer : "{}"),
+                        ["id"] = q.Id ?? -1, ["question"] = q.Question, ["scope"] = q.Scope, ["provider"] = q.Provider,
+                        ["answer"] = JsonNode.Parse(q.Answer.Length > 0 ? q.Answer : "{}"),
                     })]),
                 };
             }
@@ -356,10 +402,11 @@ public static partial class ControlPipe
                 _ = host.Controller.ImportFiles(media, options, folder);
                 return Ok;
             }
-            // 拆成兩句（M§46.3，對目前選取的會議）：splitsegment <段落 id> <UTF-16 位置> <說話者|new>；
+            // 拆成兩句（M§46.3，對目前選取的會議）：splitsegment <段落 id> <UTF-16 位置> <說話者|new> [前半句的說話者|new]；
             // splitmode <段落 id> 打開對話框（等於右鍵「拆成兩句…」）；splitcaret <位置> 把對話框的游標放到那裡；undospeaker 復原
             case "splitsegment" when args.Length > 3 && main?.State.Selection is long splitMeeting && long.TryParse(args[1], out var splitId) && int.TryParse(args[2], out var at):
-                host.Controller.SplitSegment(splitMeeting, splitId, at, args[3] == "new" ? null : int.Parse(args[3]));
+                host.Controller.SplitSegment(splitMeeting, splitId, at, args[3] == "new" ? null : int.Parse(args[3]),
+                    args.Length > 4 ? new Shiyin.Data.AppDatabase.HeadSpeaker(args[4] == "new" ? null : int.Parse(args[4])) : null);
                 return Ok;
             case "splitmode" when args.Length > 1 && main?.State.Detail is { } splitDetail && long.TryParse(args[1], out var modeId)
                                   && splitDetail.Segments.FirstOrDefault(s => s.Id == modeId) is { } splitSegment:
@@ -731,8 +778,6 @@ public static partial class ControlPipe
             ["shareProgress"] = host.Controller.ShareProgress,
             ["showTrash"] = main?.State.ShowTrash,
             ["trashCount"] = main?.State.Trash.Count,
-            ["confirmDelete"] = main?.DeleteTargets.Count > 0,
-            ["deleteTargets"] = new JsonArray([.. (main?.DeleteTargets ?? []).Select(x => (JsonNode)x)]),
             ["confirmPurge"] = new JsonArray([.. (main?.PurgeTargets ?? []).Select(x => (JsonNode)x)]),
             ["confirmEmptyTrash"] = main?.ConfirmingEmptyTrash,
             ["splitMeetingRequest"] = main?.SplitMeetingRequest ?? -1,
@@ -792,6 +837,8 @@ public static partial class ControlPipe
             ["confirmDeleteFolder"] = main?.DeletingFolder is long deleting ? main.State.FolderName(deleting) : "",
             // 重新命名的對話框開著時要改的東西（R102，同 Mac：meeting(42)、folder(3)、newFolder([1, 2])…；沒開是空字串）
             ["renameTarget"] = Dialogs.RenamingTarget?.Key ?? "",
+            // 重新命名說話者的對話框開著時是哪一位（R160.2）；沒開是 -1
+            ["renamingSpeaker"] = Dialogs.RenamingSpeaker ?? -1,
             // 照 Sheet 樣子的對話框（R106、design-windows §11.39）開著時是它的標題，沒開是空字串
             ["sheet"] = Dialogs.OpenSheet ?? "",
             // 設定視窗（R108、design-windows §11.41）：開著時目前的頁面、搜尋的字、側欄看得到的頁面；沒開是空字串。settingsPageStored 是 settings.json 記住的頁面

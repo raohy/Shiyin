@@ -77,15 +77,18 @@ extension AppModel {
     }
 
     /// 「拆成两句…」（R70、design §46）：at 是 UTF-16 的位置，to 是后半句的说话者（nil 是新的说话者）
-    func splitSegment(_ segmentId: Int64, at: Int, to idx: Int?) {
+    /// headTo：前半句换成谁说的（R70.9、GitHub #65）；不给照旧，`.some(nil)` 是新的说话者
+    func splitSegment(_ segmentId: Int64, at: Int, to idx: Int?, headTo: Int?? = nil) {
         guard let id = selection else { return }
         if let problem = speakerEditProblem(id) {
             noticeMessage = problem
             return
         }
-        let target = idx.flatMap { detail?.speakerName($0) } ?? String(localized: "新的说话者")
+        let name = { (idx: Int?) in idx.flatMap { self.detail?.speakerName($0) } ?? String(localized: "新的说话者") }
+        let label = headTo.map { String(localized: "把一句拆成两句（前半句是「\(name($0))」、后半句是「\(name(idx))」说的）") }
+            ?? String(localized: "把一句拆成两句（后半句是「\(name(idx))」说的）")
         perform(.detail([.speakers, .segments, .corrections])) {
-            if try db.splitSegment(id, id: segmentId, at: at, to: idx, label: String(localized: "把一句拆成两句（后半句是「\(target)」说的）")) != nil {
+            if try db.splitSegment(id, id: segmentId, at: at, to: idx, headTo: headTo, label: label) != nil {
                 noticeMessage = String(localized: "已拆成两句。要复原的话，在逐字稿按右键选「复原」。")
             }
         }

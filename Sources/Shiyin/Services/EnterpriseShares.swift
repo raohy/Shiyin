@@ -375,13 +375,13 @@ enum EnterpriseShares {
                 try Task.checkCancellation()
                 sent += 1
                 if stalled >= 3 || sent > chunks * 2 + 3 {
-                    throw EnterpriseServer.Failure.server(kind: "upload_stalled", message: EnterpriseServer.named(String(localized: "会议一直没办法完整传到企业服务器"), cloud: String(localized: "会议一直没办法完整传到拾音云端")))
+                    throw EnterpriseServer.Failure.server(kind: "upload_stalled", message: EnterpriseServer.named(String(localized: "会议一直没办法完整传到企业服务器"), cloud: String(localized: "会议上传没有完成，请稍后再试")))
                 }
                 try handle.seek(toOffset: UInt64(offset))
                 let chunk = try handle.read(upToCount: chunkSize) ?? Data()
                 if chunk.isEmpty { break }
                 let (data, response) = try await server.call("PATCH", "api/v1/shares/\(id)/package", body: chunk, headers: [
-                    "Upload-Offset": String(offset), "Content-Type": "application/offset+octet-stream",
+                    "Upload-Offset": String(offset), "Content-Type": EnterpriseServer.chunkType,
                 ], timeout: 300, expireOnForbidden: false)
                 let before = offset
                 switch response.statusCode {

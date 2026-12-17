@@ -189,6 +189,32 @@ try:
     check(not state(other)['pendingQuestion'], '切换会议不会显示另一场会议的待处理问题')
     wait_state(mid, lambda s: not s['asking'] and len(s['questions']) == 3, 'answer completes in original meeting')
     check(not state(other)['visibleQuestions'], '旧会议回答完成后不会污染当前会议的问答列表')
+
+    # 用本地假 OpenAI 服务验证流式回答、思考强度和停止后的数据库状态。
+    ctl('llmurl', 'openai', url)
+    ctl('llmkey', 'openai', 'local-test-key')
+    ctl('llmprovider', 'openai', 'local-test-model', 'high')
+    answer = {'answer': '小王负责交付，计划周五完成。', 'points': [], 'suggestions': ['可以问验收时间。'],
+              'found': True, 'citations': [{'time': '00:05', 'quote': '交付计划由小王负责'}]}
+    mode({'stream_delay': .18, 'responses': {'answer': answer}})
+    ctl('ask', mid, '还有什么可以问？')
+    wait_state(mid, lambda s: s['asking'] and s['stream'].get('answer'), 'partial answer')
+    request = json.loads((base / 'requests.jsonl').read_text().splitlines()[-1])['body']
+    check(request.get('stream') and request.get('reasoning') == {'effort': 'high'}, '流式提问保留手动思考强度')
+    ctl('askstop')
+    stopped = wait_state(mid, lambda s: not s['asking'] and len(s['questions']) == 4, 'stopped answer')['questions'][-1]
+    check(stopped['answer'].get('stopped') and stopped['answer']['answer'], '停止后保留已生成内容并标记已停止')
+    ctl('reanswer', stopped['id'])
+    wait_state(mid, lambda s: s['asking'] and s['stream'].get('answer'), 'partial replacement')
+    ctl('askstop')
+    previous = wait_state(mid, lambda s: not s['asking'], 'stopped replacement')['questions']
+    check(len(previous) == 4 and previous[-1] == stopped, '重新回答时停止，原回答保留')
+    mode({'stream_delay': .01, 'responses': {'answer': answer}})
+    ctl('reanswer', stopped['id'])
+    final = wait_state(mid, lambda s: not s['asking'] and not s['questions'][-1]['answer'].get('stopped'),
+                       'completed replacement')['questions']
+    check(len(final) == 4 and final[-1]['id'] == stopped['id'] and final[-1]['answer']['suggestions'] == answer['suggestions'],
+          '重新回答成功后原位替换，建议单独保存')
     print(f'提问集成检查通过：{checks} 项；测试结果：{base}', flush=True)
 finally:
     try:

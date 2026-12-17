@@ -10,13 +10,15 @@ struct MeetingDetailView: View {
     var body: some View {
         @Bindable var model = model
         VStack(spacing: 0) {
+            // 换会议时重新建立：编辑会议信息的弹窗、猜到的名字的窗口、与会者的菜单是这场的（D256）；页眉不大，重建不会慢
             MeetingTop(detail: detail, isRecording: isRecordingThis)
+                .id(detail.meeting.id)
                 .environment(\.textScale, 1)   // 标题列不跟着文字大小（R59.2）
 
             Divider()
 
             if isRecordingThis {
-                RecordingPanel(detail: detail)
+                RecordingPanel(detail: detail).id(detail.meeting.id)
             } else if detail.meeting.source == "prepared" && !isTrashed {
                 PreparedMeetingView(meeting: detail.meeting)
             } else {
@@ -24,14 +26,15 @@ struct MeetingDetailView: View {
                 let shown = model.viewingNotes.map { detail.showingNotesVersion($0.notes) } ?? detail
                 Group {
                     switch model.tab {
-                    case .summary: NotesPage(detail: shown)
-                    // 换会议时重新建立：编辑中的状态、草稿是每场会议自己的（design §21.15）
+                    // 换会议时重新建立：编辑中的状态、草稿是每场会议自己的（design §21.15）；记录换会议时要先存好正在编辑的（onDisappear）
+                    case .summary: NotesPage(detail: shown).id(detail.meeting.id)
                     case .transcript: TranscriptTab(detail: detail).id(detail.meeting.id)
                     case .ask: AskTab(detail: detail).id(detail.meeting.id)
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                if detail.meeting.hasAudio { PlayerBar(detail: shown) }
+                // 换会议时重新建立：议题带滑过时开着的卡片是这场的
+                if detail.meeting.hasAudio { PlayerBar(detail: shown).id(detail.meeting.id) }
                 else if let cloud = CloudRecords.downloadingAudio(detail.meeting.id) {
                     // 录音还在从云端下载：打开时马上同步一轮（这场排最前面），下载好就换成播放条（design §117.3）
                     CloudAudioDownloading(cloud: cloud)
@@ -44,6 +47,10 @@ struct MeetingDetailView: View {
         }
         .environment(\.meetingLanguage, detail.meeting.meetingLanguage)   // 内容的字形、标题字体（design §18.6）
         .contentTextScale()   // 会议内容的文字大小（design §38.5）
+        // 提示条的「一起改…」（R163.2）：用词修正带好错误写法、正确写法
+        .sheet(item: $model.replacePrefill) { prefill in
+            ReplaceSheet(initialFind: prefill.find, initialReplacement: prefill.replacement)
+        }
         // 文字按钮、链接用一般的字色；青瓷绿只给正在播放这类状态，各自明写（design §102.5、R128.6）
         .tint(Color.primary)
         .navigationTitle(detail.meeting.displayTitle)
@@ -76,15 +83,75 @@ struct MeetingDetailView: View {
     }
 }
 
+/// 页眉的信息列（design §16.3、§59）：信息和菜单放得下就排一行（中间撑开），放不下菜单换到下一行，信息用整行的宽度。
+/// 原本用 ViewThatFits：每次排版都把两种摆法（里面的与会者又有四种）整个量一遍，画面上任何地方一动
+/// （打字、滚动、展开笔记）页眉就跟着重量，2,000 句的会议打一个字要卡 0.2 秒（GitHub #66）。
+/// 两个子 view 的理想大小、换行时信息的大小记在 cache，内容变了 SwiftUI 会叫 updateCache 才重量
+struct InfoRowLayout: Layout {
+    /// 同一行时信息和菜单中间至少留的宽（原本 HStack 的两段间距）、换行时两行之间
+    var gap: CGFloat = 24
+    var lineSpacing: CGFloat = 8
+
+    struct Cache {
+        var info: CGSize
+        var menus: CGSize
+        /// 换行时信息在各个宽度下的大小：与会者多、英文界面常走这条，一样不每次重量。
+        /// 排版时也会用很窄的宽度问最小大小，这时与会者的 ViewThatFits 四种排法都要量过，很花时间
+        var wrapped: [CGFloat: CGSize] = [:]
+    }
+
+    func makeCache(subviews: Subviews) -> Cache { measure(subviews) }
+
+    /// 会议页每次重画（切标签页、资料重读）都会叫到：信息、菜单的理想大小没变时，换行的大小也不会变（信息列只有一行，
+    /// lineLimit(1)），留着不重量（切到逐字稿一次省约 20 毫秒，2026-12-15 量到）
+    func updateCache(_ cache: inout Cache, subviews: Subviews) {
+        let new = measure(subviews)
+        if new.info != cache.info || new.menus != cache.menus { cache = new }
+    }
+
+    private func measure(_ subviews: Subviews) -> Cache {
+        Cache(info: subviews[0].sizeThatFits(.unspecified), menus: subviews[1].sizeThatFits(.unspecified))
+    }
+
+    private func oneLine(_ width: CGFloat, _ cache: Cache) -> Bool {
+        cache.info.width + gap + cache.menus.width <= width
+    }
+
+    private func wrappedInfo(_ width: CGFloat, _ subviews: Subviews, _ cache: inout Cache) -> CGSize {
+        if let info = cache.wrapped[width] { return info }
+        let info = subviews[0].sizeThatFits(ProposedViewSize(width: width, height: nil))
+        if cache.wrapped.count >= 8 { cache.wrapped.removeAll() }   // 拉窗口大小时不一直变多
+        cache.wrapped[width] = info
+        return info
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) -> CGSize {
+        // 没给宽度（问理想大小）时排一行
+        guard let width = proposal.width, !oneLine(width, cache) else {
+            return CGSize(width: proposal.width ?? cache.info.width + gap + cache.menus.width, height: max(cache.info.height, cache.menus.height))
+        }
+        let info = wrappedInfo(width, subviews, &cache)
+        return CGSize(width: width, height: info.height + lineSpacing + cache.menus.height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) {
+        if oneLine(bounds.width, cache) {
+            let height = max(cache.info.height, cache.menus.height)
+            subviews[0].place(at: CGPoint(x: bounds.minX, y: bounds.minY + (height - cache.info.height) / 2), proposal: ProposedViewSize(cache.info))
+            subviews[1].place(at: CGPoint(x: bounds.maxX - cache.menus.width, y: bounds.minY + (height - cache.menus.height) / 2),
+                              proposal: ProposedViewSize(cache.menus))
+        } else {
+            let info = wrappedInfo(bounds.width, subviews, &cache)
+            subviews[0].place(at: bounds.origin, proposal: ProposedViewSize(width: bounds.width, height: info.height))
+            subviews[1].place(at: CGPoint(x: bounds.minX, y: bounds.minY + info.height + lineSpacing), proposal: ProposedViewSize(cache.menus))
+        }
+    }
+}
+
 struct MeetingHeader: View {
     @Environment(AppModel.self) private var model
     let detail: MeetingDetail
     @State private var editing = false
-    /// 会议页上方的说话者：点名字重命名（R100，同逐字稿点说话者）
-    @State private var renamingSpeaker: Int?
-    @State private var speakerName = ""
-    /// 要不要用这段声音认他（R130.1）
-    @State private var speakerLearn = true
 
     var body: some View {
         let meeting = detail.meeting
@@ -114,17 +181,10 @@ struct MeetingHeader: View {
             // 分享的状态（D212）：打开会议页时问一次服务器；没分享过不会连网
             Color.clear.frame(height: 0).task(id: meeting.id) { if let id = meeting.id { await model.loadShareDetail(id) } }
             // 模板和语言菜单放在信息列右边，标题才能用整行的宽度（英文标题比较长，design §16.3）；
-            // 信息列放不下时（说话者多、英文字比较长），菜单改到下一行，说话者名字才不会被截断
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 12) {
-                    infoRow(meeting)
-                    Spacer(minLength: 0)
-                    menus(meeting)
-                }
-                VStack(alignment: .leading, spacing: 8) {
-                    infoRow(meeting)
-                    HStack(spacing: 12) { menus(meeting) }
-                }
+            // 信息列放不下时（说话者多、英文字比较长），菜单改到下一行，说话者名字才不会被截断（InfoRowLayout）
+            InfoRowLayout {
+                infoRow(meeting)
+                HStack(spacing: 12) { menus(meeting) }
             }
         }
     }
@@ -193,14 +253,12 @@ struct MeetingHeader: View {
             if !more.isEmpty {
                 // 自己画的菜单（R105.5、design §79）
                 FloatingMenuDropdown(name: String(localized: "其他与会者"), chevron: false, help: String(localized: "其他与会者"), entries: {
-                    more.map { idx in .submenu(detail.speakers[idx] ?? "", nameMenu(idx)) }
+                    // 声纹自动带入的名字照样标「自动」（同外面的名字，GitHub #61）
+                    more.map { idx in
+                        .submenu(detail.speakers[idx] ?? "", badge: detail.speakerSources[idx] == "voiceprint" ? String(localized: "自动") : nil, nameMenu(idx))
+                    }
                 }) {
                     Text("+\(more.count)")
-                }
-                // 收在「+N」里的人改名：输入框从「+N」弹出
-                .popover(isPresented: Binding(get: { renamingSpeaker.map(more.contains) ?? false },
-                                              set: { if !$0 { renamingSpeaker = nil } }), arrowEdge: .bottom) {
-                    if let idx = renamingSpeaker { renameForm(idx) }
                 }
             }
         }
@@ -223,9 +281,6 @@ struct MeetingHeader: View {
         }
         // 自己画的右键菜单（R105.5）：app 层级看右键，按钮吃不掉
         .floatingContextMenu { speakerMenu(idx) }
-        .popover(isPresented: Binding(get: { renamingSpeaker == idx }, set: { if !$0 { renamingSpeaker = nil } }), arrowEdge: .bottom) {
-            renameForm(idx)
-        }
     }
 
     /// 点名字的菜单：自动带入的是「是别人／不是他」（R33.4）；其他的同右键（重命名、合并到）。「+N」里的子菜单也用这份
@@ -239,32 +294,9 @@ struct MeetingHeader: View {
             items += others.map { other in .action(other) { model.renameSpeaker(idx, to: other) } }
             items.append(.divider)
         }
-        items.append(.action(String(localized: "其他人…（到逐字稿改名）")) { model.tab = .transcript })
+        items.append(.action(String(localized: "其他人…")) { startRenaming(idx) })
         items += [.divider, .action(String(localized: "不是\(name)（不知道是谁）")) { model.rejectVoiceprintMatch(idx) }]
         return items
-    }
-
-    /// 说话者名字的输入框：同弹窗的组件（R106、design §80）
-    private func renameForm(_ idx: Int) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("说话者名字").font(.title3).fontWeight(.bold)
-            SheetTextField(placeholder: String(localized: "名字"), text: $speakerName, focusOnAppear: true) { saveSpeakerName(idx) }
-                .frame(width: 260)
-            if detail.speakerVoice[idx]?.learnable == true, LearnVoiceToggle.shows(for: speakerName) {
-                LearnVoiceToggle(isOn: $speakerLearn).frame(width: 260, alignment: .leading)
-            }
-            HStack(spacing: 8) {
-                Spacer()
-                Button("取消") { renamingSpeaker = nil }
-                    .buttonStyle(SheetPillButtonStyle(.secondary))
-                    .keyboardShortcut(.cancelAction)
-                Button("保存") { saveSpeakerName(idx) }
-                    .buttonStyle(SheetPillButtonStyle(.primary))
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(speakerName.trimmingCharacters(in: .whitespaces).isEmpty)
-            }
-        }
-        .padding(16)
     }
 
     /// 说话者的右键（R100）：重命名、合并到别的说话者（同逐字稿）
@@ -279,21 +311,8 @@ struct MeetingHeader: View {
         return items
     }
 
-    private func startRenaming(_ idx: Int) {
-        speakerName = detail.speakers[idx] ?? ""
-        speakerLearn = detail.speakerVoice[idx]?.learn ?? true
-        renamingSpeaker = idx
-    }
-
-    private func saveSpeakerName(_ idx: Int) {
-        let name = speakerName.trimmingCharacters(in: .whitespaces)
-        renamingSpeaker = nil
-        let voice = detail.speakerVoice[idx]
-        let learn = voice?.learnable == true ? speakerLearn : nil
-        // 名字没改、只改了「用这段声音认得他」也要存（R130.2）
-        guard !name.isEmpty, name != detail.speakers[idx] || (learn != nil && learn != voice?.learn) else { return }
-        model.renameSpeaker(idx, to: name, learnVoice: learn)
-    }
+    /// 重命名说话者（R160.2）：同逐字稿，主窗口打开同一个弹窗
+    private func startRenaming(_ idx: Int) { model.renamingSpeaker = idx }
 
     /// 「会议设置」：模板、会议语言、大约几个人放在一起（design §59、R84.2）；文件菜单照旧
     @ViewBuilder
@@ -319,6 +338,9 @@ struct MeetingHeader: View {
                     + (2...12).map { (n: Int) -> (value: Int?, title: String) in (n, String(localized: "\(n) 人")) }
                 items += [.divider, .submenu(String(localized: "大约几个人"), icon: "person.3",
                                              MenuEntry.choices(counts, selected: meeting.minSpeakers) { model.setMinSpeakers($0) })]
+            } else if meeting.deletedAt == nil {
+                // 录完才发现人数不对（R22.5、GitHub #57）：同一个地方打开重新识别说话者，在那里选大约几个人
+                items += [.divider, .action(String(localized: "大约几个人…"), icon: "person.3") { model.requestRediarize() }]
             }
             return items
         }
@@ -369,8 +391,13 @@ struct EditInfoForm: View {
     @State private var prefilled = ""
 
     var body: some View {
+        let edited = title.trimmingCharacters(in: .whitespaces)
+        // 没改就不能按（R160.5）；标题清空是交给整理时取名（同导入的「选填」），可以存
+        let changed = edited != meeting.displayTitle || DateText.string(date) != meeting.meetingDate || participants != prefilled
         VStack(alignment: .leading, spacing: 18) {
-            SheetHeader(title: String(localized: "编辑会议信息"), subtitle: String(localized: "标题、日期、与会者。"), onClose: onDone)
+            SheetHeader(title: String(localized: "编辑会议信息"),
+                        subtitle: edited.isEmpty ? String(localized: "标题空白时，整理会议记录时会自动取名。") : String(localized: "标题、日期、与会者。"),
+                        onClose: onDone)
             VStack(alignment: .leading, spacing: 6) {
                 SheetFieldLabel(String(localized: "标题"))
                 SheetTextField(placeholder: String(localized: "标题"), text: $title, focusOnAppear: true)
@@ -400,13 +427,14 @@ struct EditInfoForm: View {
                 Button("保存") {
                     // 标题栏预先填的是显示用的标题（还没命名时是文件名）；没动过就照原样存，不然会被当成自订标题锁住，整理时不会再取名。
                     // 与会者一样：预先带入的说话者没动过就不写进去（说话者之后改名，这里才不会留着旧名字）
-                    let edited = title.trimmingCharacters(in: .whitespaces)
                     model.updateInfo(title: edited == meeting.displayTitle ? meeting.title : edited,
                                      date: DateText.string(date), participants: participants == prefilled ? meeting.participants : participants)
                     onDone()
                 }
                 .buttonStyle(SheetPillButtonStyle(.primary))
                 .keyboardShortcut(.defaultAction)
+                .disabled(!changed)
+                .help(changed ? "" : String(localized: "还没有修改"))
             }
         }
         .sheetChrome()
@@ -430,7 +458,7 @@ struct TrashBanner: View {
             Label("这场会议在垃圾桶里，30 天后会永久删除", systemImage: "trash")
             Spacer()
             Button("还原") { model.restore(meetingId) }
-            Button("永久删除", role: .destructive) { model.confirmPurge = [meetingId] }
+            Button("永久删除…", role: .destructive) { model.confirmPurge = [meetingId] }   // 会开确认（R160.8）
         }
         .font(.callout)
         .padding(.horizontal, 14)
@@ -512,6 +540,19 @@ struct StatusBanner: View {
             .padding(.horizontal, 14)
             .padding(.vertical, 8)
             .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
+        } else if let result = model.helperResult, result.meetingId == detail.meeting.id {
+            // 做完的结果留在同一个位置（GitHub #67），按「知道了」收起
+            HStack(spacing: 10) {
+                Image(systemName: "checkmark.circle")
+                Text(result.text)
+                Spacer(minLength: 12)
+                Button("知道了") { model.helperResult = nil }
+            }
+            .font(.callout)
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
         }
     }
 
@@ -530,6 +571,10 @@ struct StatusBanner: View {
         case .transcribing(_, _) where running?.server?.waiting == true:
             // 在等企业服务器（连不上、登录失效，R50.5）：不显示百分比
             return AnyView(Label(running?.server?.text ?? "", systemImage: "clock").lineLimit(2))
+        case .transcribing(_, let stage) where running?.server?.queued == true:
+            // 在服务器上排队：进度不会动，不显示百分比、剩余时间（同上面的排队等待转录）
+            let note = running?.server?.text ?? ""
+            return AnyView(Label(String(localized: "\(stage)中") + (note.isEmpty ? "" : String(localized: "，\(note)")), systemImage: "clock").lineLimit(2))
         case .transcribing(let progress, let stage):
             let note = running?.server?.text ?? ""
             return AnyView(HStack(spacing: 10) {
@@ -718,6 +763,7 @@ struct MeetingTop: View {
             if !detail.speakerSuggestions.isEmpty && !isRecording && !trashed {
                 SpeakerSuggestionsBanner(detail: detail)
             }
+            if !isRecording && !trashed { TermFixBanner(meetingId: detail.meeting.id!) }
         }
         .padding(.horizontal, 32)
         .padding(.top, 22)
@@ -761,6 +807,33 @@ private struct AutoSpeakerName: View {
                 .background(Color.secondary.opacity(0.15), in: Capsule())
         }
         .help("拾音认出这个人的声音，自动带入名字。不对的话点名字")
+    }
+}
+
+/// 在记录、标题改字之后，建议一起改逐字稿（R163、design §137）：「一起改…」打开带好字的用词修正，✕ 收起来。
+/// 同猜到说话者那一条的样子
+struct TermFixBanner: View {
+    @Environment(AppModel.self) private var model
+    let meetingId: Int64
+
+    var body: some View {
+        if let fix = model.termFix, fix.meetingId == meetingId {
+            HStack(spacing: 10) {
+                Label(String(localized: "逐字稿还有 \(fix.offer.segments) 段写成「\(fix.offer.from)」，要一起改成「\(fix.offer.to)」吗？"),
+                      systemImage: "character.cursor.ibeam")
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Spacer(minLength: 8)
+                Button("一起改…") { model.openTermFix() }
+                    .buttonStyle(SheetPillButtonStyle(.secondary, compact: true))
+                    .help(String(localized: "打开用词修正，把「\(fix.offer.from)」换成「\(fix.offer.to)」"))
+                QuietIconButton(systemImage: "xmark", label: String(localized: "不用"), size: 11) { model.termFix = nil }
+            }
+            .font(.callout)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 6)
+            .background(Color.celadon.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+        }
     }
 }
 

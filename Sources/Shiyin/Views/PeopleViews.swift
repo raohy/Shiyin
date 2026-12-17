@@ -247,18 +247,29 @@ struct PersonMenuItems: View {
     }
 }
 
-/// 人物模式、还没选人时的右边（design §60.2）
+/// 人物模式、还没选人时的右边（design §60.2）；还没有人时说明怎么认人、可以直接录自己的声音（R160.10，同「还没有会议」）
 struct PeopleEmptyView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        VStack(spacing: 10) {
-            Image(systemName: "person.2").font(.largeTitle).foregroundStyle(.tertiary)
-            Text(model.peopleOverview.isEmpty
-                 ? String(localized: "还没有认识的人")
-                 : String(localized: "选一个人，看一起开过的会议和负责的待办"))
-                .foregroundStyle(.secondary)
+        if model.peopleOverview.isEmpty {
+            ContentUnavailableView {
+                Label("还没有认识的人", systemImage: "person.2")
+            } description: {
+                // 说明的宽度只放得下约 13 个字：自己在逗号后换行（同「还没有会议」）
+                Text("在逐字稿点「说话者 1」改成名字，\n拾音就会记住他的声音。\n先录一段自己的声音，\n第一场会议就认得你。")
+            } actions: {
+                Button("录一段我的声音…") {
+                    model.requestEnrollVoice = true
+                    openWindow.settings(.speakers)
+                }
+                .disabled(!AppSettings.voiceprints || model.recorder.isRecording)
+                .help(!AppSettings.voiceprints ? String(localized: "先到「设置 → 说话者」打开「记住说话者的声音」")
+                      : model.recorder.isRecording ? String(localized: "录音中不能录（麦克风在用）") : "")
+            }
+        } else {
+            ContentUnavailableView("选一个人", systemImage: "person.2", description: Text("看一起开过的会议和负责的待办。"))
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }

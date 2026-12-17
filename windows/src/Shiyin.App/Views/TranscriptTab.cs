@@ -11,7 +11,7 @@ namespace Shiyin.App.Views;
 
 /// <summary>
 /// 逐字稿分頁（同 Mac 的 TranscriptTab，R4）：時間點跳播、播放時高亮跟隨、搜尋、篩選說話者、單段編輯（草稿存資料庫）、
-/// 用詞修正、校正建議、改說話者（改名、合併、這句是誰說的）。長的逐字稿用 ListView 的虛擬化，只建出看得到的那幾段（R20.3）
+/// 用詞修正、校正建議、改說話者（重新命名、合併、這句是誰說的）。長的逐字稿用 ListView 的虛擬化，只建出看得到的那幾段（R20.3）
 /// </summary>
 public sealed class TranscriptTab
 {
@@ -48,6 +48,8 @@ public sealed class TranscriptTab
     public bool Editing => editingId is not null;
     string editText = "";
     long? currentId;
+    /// <summary>上次跟隨時的播放時間（看是不是跳過去的）</summary>
+    double? lastFollowTime;
     long? highlightId;
     bool showGroups;
     bool updating;
@@ -156,6 +158,7 @@ public sealed class TranscriptTab
             filter = null;
             search.Text = "";
             currentId = null;
+            lastFollowTime = null;
         }
         detail = value;
         top.Child = notes;
@@ -212,11 +215,11 @@ public sealed class TranscriptTab
         updating = false;
         viewBar.IsEnabled = detail.Segments.Count > 0;
         AddToSearchRow(viewBar, GridLength.Auto);
-        var replace = Ui.Button(L.T("用詞修正…"), () => _ = Dialogs.Replace(window, detail.Meeting.Id!.Value, search.Text),
-            tooltip: L.T("把逐字稿和會議紀錄裡的同一個詞一起改掉"));
-        // 轉錄或整理中不能改：工作完成時會整份寫回逐字稿或會議紀錄
+        var replace = Ui.Button(L.T("用詞修正…"), () => _ = Dialogs.Replace(window, detail.Meeting.Id!.Value, search.Text));
+        // 轉錄或整理中不能改：工作完成時會整份寫回逐字稿或會議紀錄。停用時寫原因（R160.7）
         replace.IsEnabled = detail.Segments.Count > 0 && !Busy;
-        AddToSearchRow(replace, GridLength.Auto);
+        AddToSearchRow(Ui.Reasoned(replace, detail.Segments.Count == 0 ? L.T("還沒有逐字稿") : L.T("正在處理這場會議，完成後才能修正用詞"),
+            L.T("把逐字稿和會議紀錄裡的同一個詞一起改掉")), GridLength.Auto);
     }
 
     void BuildBars()
@@ -339,11 +342,13 @@ public sealed class TranscriptTab
             var label = d.CleanFailure is null ? L.T("產生精簡版") : L.T("再試一次");
             var button = new Button { Content = Ui.Row(8, new SymbolIcon(Symbol.Filter), Ui.Text(label, wrap: false)) };
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, label);
-            ToolTipService.SetToolTip(button, L.T("會用整理工具的額度；長的會議要幾分鐘"));
             button.IsEnabled = !Busy;
             var id = d.Meeting.Id!.Value;
             button.Click += (_, _) => host.Controller.GenerateCleanTranscript(id);
-            column.Children.Add(button);
+            // 停用時寫原因（R160.7）
+            var generate = Ui.Reasoned(button, L.T("正在處理這場會議，完成後才能產生精簡版"), L.T("會用整理工具的額度；長的會議要幾分鐘"));
+            generate.HorizontalAlignment = HorizontalAlignment.Left;
+            column.Children.Add(generate);
         }
         return new Border { Padding = new Thickness(22), Child = column };
     }
@@ -418,8 +423,16 @@ public sealed class TranscriptTab
     public void Follow(double time)
     {
         if (detail is null) return;
+        // 每 0.2 秒一次、播放時前進一點；差得多就是換了位置（時間軸、重點標記，同 Mac 的 PlaybackFollower）
+        var jumped = lastFollowTime is not double last || Math.Abs(time - last) > 1.5;
+        lastFollowTime = time;
         var id = host.Player.IsPlaying || time > 0 ? detail.SegmentId(time) : null;
-        if (id == currentId) return;
+        if (id == currentId)
+        {
+            // 跳到正在播的同一句（再按一次同一個重點標記，GitHub #68）：那一句可能已經被捲出畫面
+            if (jumped && id is long same && host.Player.IsPlaying && editingId is null) ScrollTo(same);
+            return;
+        }
         currentId = id;
         RefreshRows();
         if (id is long s && host.Player.IsPlaying && editingId is null) ScrollTo(s);
@@ -449,6 +462,8 @@ public sealed class TranscriptTab
         // 說話者欄放頭像加名字（M§58.2），比原本寬一點（同 Mac 的 72 → 96）
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(d.Speakers.Count > 0 || segment.Speaker is not null ? Ui.C(104) : 0) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        // 滑過時右邊的「⋯」（R160.16）：沒顯示時透明、照樣佔位，列寬不跳
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         if (segment.Id == currentId) grid.Background = Ui.Tint(Ui.CeladonColor, 34 / 255.0);
         else if (segment.Id == highlightId) grid.Background = Ui.Tint(Ui.SignalColor, 46 / 255.0);
         if (segment.LowConfidence)
@@ -470,6 +485,18 @@ public sealed class TranscriptTab
         // 時間、說話者對齊第一行（同 Mac 的 firstTextBaseline）：預設是上下置中，長的段落、有校正建議時會對不齊
         time.VerticalAlignment = VerticalAlignment.Top;
         grid.Children.Add(time);
+        // 標成重點的句子（R8.5、M§74）：星號放在時間欄左邊的內距，跟第一行對齊
+        if (segment.Id is long markedId && d.Bookmarks.Any(b => d.BookmarkSegmentId(b.Time) == markedId))
+        {
+            var star = new FontIcon
+            {
+                Glyph = "\uE735", FontSize = Ui.C(10), Foreground = Ui.Celadon, HorizontalAlignment = HorizontalAlignment.Left,
+                VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(-9, Ui.C(4), 0, 0),
+            };
+            ToolTipService.SetToolTip(star, L.T("已標記"));
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(star, L.T("已標記"));
+            grid.Children.Add(star);
+        }
         if (segment.Speaker is int idx)
         {
             // 頭像加名字（M§58.2、R83.2）：名字太長時切掉，頭像一直看得到
@@ -481,16 +508,27 @@ public sealed class TranscriptTab
                 VerticalAlignment = VerticalAlignment.Top, HorizontalContentAlignment = HorizontalAlignment.Left,
             };
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(speaker, d.SpeakerName(idx) ?? "");
-            ToolTipService.SetToolTip(speaker, L.T("點一下幫這位說話者改名"));
-            speaker.Click += (_, _) => RenameFlyout(speaker, idx).ShowAt(speaker);
+            ToolTipService.SetToolTip(speaker, L.T("點一下重新命名這位說話者"));
+            // 重新命名說話者（R160.2）：會議頁上方的名字、「+N」也打開同一個對話框
+            speaker.Click += (_, _) => { if (detail is { } current) _ = Dialogs.RenameSpeaker(window, current, idx); };
             Grid.SetColumn(speaker, 1);
             grid.Children.Add(speaker);
         }
-        var menu = Menu(segment);
+        var menu = RowMore.Context(m => FillMenu(m, segment));
         FrameworkElement body = segment.Id == editingId ? Editor(segment) : Text(segment, menu);
         Grid.SetColumn(body, 2);
         grid.Children.Add(body);
         grid.ContextFlyout = menu;
+        // 滑過這一句時右邊出現「⋯」，內容同右鍵（R160.16，同紀錄的條目）；正在改的那一句不放。整列都要收得到滑鼠，沒底色的列給透明的底
+        if (segment.Id != editingId)
+        {
+            grid.Background ??= new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+            var more = RowMore.Button(m => FillMenu(m, segment));
+            more.VerticalAlignment = VerticalAlignment.Top;
+            Grid.SetColumn(more, 3);
+            grid.Children.Add(more);
+            RowMore.Attach(grid, more);
+        }
         return grid;
     }
 
@@ -546,12 +584,22 @@ public sealed class TranscriptTab
                 Ui.Link(L.T("接受"), () => { if (c.Id is long id) host.Controller.AcceptCorrection(meeting, id); })));
     }
 
-    MenuFlyout Menu(Segment segment)
+    /// <summary>一句的選單：右鍵和滑過時的「⋯」同一份（R160.16），打開時才建</summary>
+    void FillMenu(MenuFlyout menu, Segment segment)
     {
-        var menu = new MenuFlyout();
+        menu.Items.Clear();
         menu.Items.Add(Ui.Item(L.T("從這裡播放"), () => host.Player.Seek(segment.Start), enabled: host.Player.IsLoaded));
-        menu.Items.Add(Ui.Item(L.T("編輯這一段"), () => StartEdit(segment)));
+        // 同「拆成兩句…」「刪除這句」用「句」（R160.8）
+        menu.Items.Add(Ui.Item(L.T("編輯這一句"), () => StartEdit(segment)));
         menu.Items.Add(Ui.Item(L.T("拷貝"), () => Copy.Text(segment.Text)));
+        // 標成重點（R8.5）：用重點標記；落在這一句的標記都算
+        if (segment.Id is long markId && detail is { Meeting.Id: long markMeeting } md)
+        {
+            var marks = md.Bookmarks.Where(b => b.Id is not null && md.BookmarkSegmentId(b.Time) == markId).Select(b => b.Id!.Value).ToList();
+            menu.Items.Add(marks.Count == 0
+                ? Ui.Item(L.T("標記重點"), () => host.Controller.AddBookmark(markMeeting, segment.Start, Bookmark.SentenceLabel(segment.Text)), glyph: "\uE734")
+                : Ui.Item(L.T("取消重點"), () => { foreach (var mark in marks) host.Controller.DeleteBookmark(markMeeting, mark); }, glyph: "\uE735"));
+        }
         if (segment.Id is long id && segment.Kind == "final")
         {
             var d = detail!;
@@ -568,13 +616,14 @@ public sealed class TranscriptTab
             // 分割會議（R90、M§64）：第一句之前沒有東西，不能從第一句分
             if (d.Segments.FirstOrDefault(s => s.Kind == "final")?.Id != id)
                 menu.Items.Add(Ui.Item(L.T("從這裡分成兩場…"), () => _ = window.ConfirmSplitMeeting(meeting, segment)));
-            // 刪除這句（R89、M§63）：不用確認，可以復原（D171）；沒辨識說話者的會議也有
-            menu.Items.Add(Ui.DangerItem(L.T("刪除這句"), () => host.Controller.DeleteSegment(meeting, id)));
-            // 復原最近一次說話者的調整、刪除（R44.4、R89）：有東西可復原才出現
+            // 復原最近一次說話者的調整、刪除（R44.4、R89）：有東西可復原才出現，放在刪除前面（R160.8）
             if (d.SpeakerUndoLabel is { } label)
                 menu.Items.Add(Ui.Item(L.F("復原：%@", label), () => host.Controller.UndoSpeakerEdit(meeting), icon: Symbol.Undo));
+            // 刪除這句（R89、M§63）：不用確認，可以復原（D171）；沒辨識說話者的會議也有。放最後、前面分隔線（R160.8；
+            // 第一句、沒辨識說話者時上面已經是分隔線，不再加一條）
+            if (menu.Items[^1] is not MenuFlyoutSeparator) menu.Items.Add(new MenuFlyoutSeparator());
+            menu.Items.Add(Ui.DangerItem(L.T("刪除這句"), () => host.Controller.DeleteSegment(meeting, id)));
         }
-        return menu;
     }
 
     MenuFlyoutSubItem SpeakerChoices(string title, List<long> ids, int? current)
@@ -586,62 +635,6 @@ public sealed class TranscriptTab
         sub.Items.Add(new MenuFlyoutSeparator());
         sub.Items.Add(Ui.Item(L.T("新的說話者"), () => host.Controller.ReassignSegments(meeting, ids, null)));
         return sub;
-    }
-
-    /// <summary>改名（同 Mac 的 RenameSpeakerForm）：聲紋自動帶入的多一個「不是他」；「合併到…」把這位說的話全部算到另一位；
-    /// 有可以復原的調整時多一個「復原：…」（R44.4，原本在「更多」）</summary>
-    Flyout RenameFlyout(FrameworkElement anchor, int idx)
-    {
-        var d = detail!;
-        var meeting = d.Meeting.Id!.Value;
-        var flyout = new Flyout();
-        // 同彈窗的元件（R106.4、design-windows §11.39）：標題粗體、同一種框、圓角按鈕
-        var name = Sheet.TextField(d.SpeakerName(idx) ?? "", L.T("例如：小明"));
-        // 「用這段聲音認得他」（R130.1）：顯示的時候上面的說明不寫「記住這個人的聲音」（同 Mac 的 RenameSpeakerForm）
-        var learn = new LearnVoiceToggle(d.SpeakerVoice.TryGetValue(idx, out var voice) ? voice : null);
-        void Save()
-        {
-            flyout.Hide();
-            host.Controller.RenameSpeaker(meeting, idx, name.Text, learnVoice: learn.Value);
-        }
-        name.KeyDown += (_, e) => { if (e.Key == Windows.System.VirtualKey.Enter) Save(); };
-        var panel = Ui.Column(12, Ui.Text(L.T("說話者名字"), 18, bold: true), name);
-        var automatic = d.SpeakerSources.GetValueOrDefault(idx) == "voiceprint";
-        if (automatic) panel.Children.Add(Ui.Caption(L.T("這個名字是拾音認出聲音後自動帶入的。不對的話直接改名，或按「不是他」。")));
-        var plain = Ui.Caption(L.T("整場逐字稿和之後的會議紀錄都會用這個名字。"));
-        var remember = Ui.Caption(L.T("整場逐字稿和之後的會議紀錄都會用這個名字；拾音也會記住這個人的聲音，之後的會議自動帶入。"));
-        void UpdateLearn()
-        {
-            learn.Update(name.Text);
-            var shown = learn.IsShown(name.Text);
-            plain.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
-            remember.Visibility = shown ? Visibility.Collapsed : Visibility.Visible;
-        }
-        name.TextChanged += (_, _) => UpdateLearn();
-        UpdateLearn();
-        panel.Children.Add(plain);
-        panel.Children.Add(remember);
-        panel.Children.Add(learn.View);
-        var buttons = Ui.Row(8);
-        if (automatic) buttons.Children.Add(Sheet.Pill(L.T("不是他"), click: () => { flyout.Hide(); host.Controller.RejectVoiceprintMatch(meeting, idx); }));
-        var others = d.Speakers.Keys.Order().Where(k => k != idx).ToList();
-        if (others.Count > 0)
-        {
-            var merge = Sheet.Pill(new DropDownButton { Content = L.T("合併到…") });
-            var menu = new MenuFlyout();
-            foreach (var other in others) menu.Items.Add(Ui.Item(d.SpeakerName(other) ?? "", () => { flyout.Hide(); host.Controller.MergeSpeaker(meeting, idx, other); }));
-            merge.Flyout = menu;
-            ToolTipService.SetToolTip(merge, L.T("同一個人被分成兩位時，把這位說的話全部算到另一位"));
-            buttons.Children.Add(merge);
-        }
-        if (d.SpeakerUndoLabel is { } undo)
-            buttons.Children.Add(Sheet.Pill(Ui.Button(L.F("復原：%@", undo), () => { flyout.Hide(); host.Controller.UndoSpeakerEdit(meeting); },
-                tooltip: L.T("復原最近一次合併或改句子的說話者"))));
-        panel.Children.Add(Ui.Bar(buttons, null, Sheet.Pill(L.T("儲存"), Sheet.Kind.Primary, click: Save)));
-        panel.Width = 320;
-        flyout.Content = panel;
-        flyout.Opened += (_, _) => { name.Focus(FocusState.Programmatic); name.SelectAll(); };
-        return flyout;
     }
 
     // MARK: 單段編輯（草稿存資料庫，M§21.15、R20.6）

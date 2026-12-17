@@ -354,7 +354,8 @@ extension ActivityLog.Item {
         case .downloadFailed:
             return (String(localized: "下载失败"), self.detail.map { String(localized: "\(name)：\($0)") } ?? name)
         case .serverFallback:
-            return (EnterpriseServer.named(String(localized: "企业服务器连不上，已改在这台电脑转录"), cloud: String(localized: "拾音云端连不上，已改在这台电脑转录")), name)
+            // 拾音云端用中性的说法（R164；显示时才组字，不知道当时有没有网络）
+            return (EnterpriseServer.named(String(localized: "企业服务器连不上，已改在这台电脑转录"), cloud: String(localized: "拾音云端忙碌中，已改在这台电脑转录")), name)
         case .shared:
             return (String(localized: "\(self.detail ?? "")分享了「\(title ?? "")」给你"),
                     updated == true ? String(localized: "分享的内容更新了，可以再导入一次") : String(localized: "在侧栏的「与我分享」导入"))

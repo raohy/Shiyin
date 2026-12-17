@@ -2,6 +2,62 @@ import XCTest
 @testable import Shiyin
 
 final class SmallLogicTests: ShiyinTestCase {
+    /// 自己畫的選單：子選單開著時，游標正往子選單移才等一下再換，其他時候馬上換（GitHub #66、design §79）
+    func testFloatingMenuHeadingTowardSubmenu() {
+        let right = CGRect(x: 200, y: 0, width: 200, height: 300)
+        let from = CGPoint(x: 150, y: 100)
+        XCTAssertTrue(FloatingMenuState.heading(from: from, to: CGPoint(x: 160, y: 105), toward: right))    // 往右下、在三角形裡
+        XCTAssertTrue(FloatingMenuState.heading(from: from, to: CGPoint(x: 160, y: 140), toward: right))
+        XCTAssertFalse(FloatingMenuState.heading(from: from, to: CGPoint(x: 160, y: 150), toward: right))   // 太往下，到不了子選單
+        XCTAssertFalse(FloatingMenuState.heading(from: from, to: CGPoint(x: 150, y: 130), toward: right))   // 直直往下換人
+        XCTAssertFalse(FloatingMenuState.heading(from: from, to: CGPoint(x: 140, y: 100), toward: right))   // 往反方向
+        XCTAssertFalse(FloatingMenuState.heading(from: nil, to: CGPoint(x: 160, y: 105), toward: right))
+        // 子選單開在左邊（右邊放不下）
+        let left = CGRect(x: -200, y: 0, width: 200, height: 300)
+        XCTAssertTrue(FloatingMenuState.heading(from: CGPoint(x: 50, y: 100), to: CGPoint(x: 40, y: 100), toward: left))
+        XCTAssertFalse(FloatingMenuState.heading(from: CGPoint(x: 50, y: 100), to: CGPoint(x: 60, y: 100), toward: left))
+    }
+
+    /// 方向看幾次移動之前的位置：斜著往子選單移、跨進下一列那一下剛好只往下動，子選單也不能被換掉；直直往下才馬上換
+    @MainActor
+    func testFloatingMenuDiagonalMoveKeepsSubmenu() {
+        func menu() -> FloatingMenuState {
+            let items = [MenuEntry.action("改名") {}]
+            let state = FloatingMenuState(entries: [.submenu("甲", items), .submenu("乙", items), .submenu("丙", items)], dismiss: {})
+            for i in 0..<3 { state.rowFrames[i] = CGRect(x: 0, y: CGFloat(i) * 24, width: 200, height: 24) }
+            state.submenuFrame = CGRect(x: 200, y: 0, width: 180, height: 120)
+            state.trackMouse(CGPoint(x: 100, y: 12))
+            return state
+        }
+        let diagonal = menu()
+        XCTAssertEqual(diagonal.openSubmenu, 0)
+        for p in [CGPoint(x: 110, y: 16), CGPoint(x: 120, y: 20), CGPoint(x: 130, y: 23), CGPoint(x: 130, y: 25)] { diagonal.trackMouse(p) }
+        XCTAssertEqual(diagonal.highlighted, 1)
+        XCTAssertEqual(diagonal.openSubmenu, 0)
+        let down = menu()
+        for p in [CGPoint(x: 100, y: 16), CGPoint(x: 100, y: 20), CGPoint(x: 100, y: 25)] { down.trackMouse(p) }
+        XCTAssertEqual(down.openSubmenu, 1)
+    }
+
+    /// 標記重點對到的句子（R8.5、design §74）：後半句的開頭離前半句不到 0.05 秒時，前半句的標記不算到後半句；播放跟隨照舊多算 0.05 秒
+    func testBookmarkMapsToItsOwnSentence() throws {
+        let db = try makeDatabase()
+        let id = try insertMeeting(db)
+        try db.saveTranscript(id, segments: [
+            Segment(meetingId: id, seq: 0, start: 4.20, end: 4.24, text: "大家", lowConfidence: false, kind: "final"),
+            Segment(meetingId: id, seq: 1, start: 4.24, end: 5.0, text: "好，今天的週會", lowConfidence: false, kind: "final"),
+        ], duration: 5, speakerCount: 1)
+        let segments = try db.segments(id)
+        var detail = MeetingDetail(meeting: try XCTUnwrap(try db.meeting(id)), segments: segments, notes: nil, versionCount: 0, latestJob: nil,
+                                   speakers: [:], bookmarks: [], corrections: [])
+        detail.buildIndexes()
+        let (first, second) = (segments[0].id, segments[1].id)
+        XCTAssertEqual(detail.bookmarkSegmentId(at: 4.20), first)
+        XCTAssertEqual(detail.bookmarkSegmentId(at: 4.24), second)
+        XCTAssertNil(detail.bookmarkSegmentId(at: 4.0))
+        XCTAssertEqual(detail.segmentId(at: 4.20), second)
+    }
+
     /// 60 秒內重新連接 n 次後等多久（design §50.1）
     func testRestartDelay() {
         XCTAssertEqual([0, 1, 2, 3, 4, 5, 6, 7, 20].map(Recorder.restartDelay), [0.3, 0.3, 0.3, 2, 4, 8, 16, 30, 30])
@@ -13,6 +69,31 @@ final class SmallLogicTests: ShiyinTestCase {
         let failure = ServerTranscriber.TooLong(message: EnterpriseServer.Failure.quotaExceeded(quota).errorDescription ?? "")
         XCTAssertEqual((failure as Error).logSummary, "ServerTranscriber.tooLong")
         XCTAssertEqual(failure.localizedDescription, "这场会议比方案的单场上限（30 分钟）长。可以升级方案，或改在这台电脑转录。")
+    }
+
+    /// codex 失敗（GitHub #60）：stderr 前面照抄的提示詞不顯示，只給「ERROR:」那幾行（一樣的只留一行）；
+    /// 模型不能用 ChatGPT 账号时说要去填模型（同 Windows 的 CodexErrorsShowOnlyTheErrorLines）
+    func testCodexErrorLines() {
+        let model = "ERROR: The 'gpt-6.3-astra' model is not supported when using Codex with a ChatGPT account."
+        let stderr = "user\n這是連線測試。逐字稿：\n[00:00] 說話者 1：大家好\nwarning: Model metadata for `gpt-6.3-astra` not found.\n\(model)\n\(model)\n"
+        XCTAssertEqual(CodexCLI.errorLines(stderr), model)
+        XCTAssertNil(CodexCLI.errorLines("user\n逐字稿\n"))
+        XCTAssertEqual(CodexCLI.unsupportedModel(stderr), "gpt-6.3-astra")
+        XCTAssertNil(CodexCLI.unsupportedModel("ERROR: stream disconnected before completion"))
+        XCTAssertEqual(CodexCLI.unsupportedModelAdvice("gpt-6.3-astra", chosen: false),
+                       "Codex 默认的模型 gpt-6.3-astra 不能用 ChatGPT 账号登录使用。请到设置 → 整理工具的「模型」填一个账号能用的模型（在终端执行 codex、输入「/model」可以看到）。")
+        XCTAssertEqual(CodexCLI.unsupportedModelAdvice("gpt-6.3-astra", chosen: true),
+                       "模型 gpt-6.3-astra 不能用 ChatGPT 账号登录的 Codex 使用。请到设置 → 整理工具换一个模型（在终端执行 codex、输入「/model」可以看到能用的），或留空用默认。")
+        XCTAssertTrue(LLMError.notConfigured("").isSetupProblem)
+    }
+
+    /// 逐字稿的一句標成重點時的名稱（R8.5）：前後空白去掉，超過 30 個字（字素）取前 30 個加「…」（同 Windows 的 BookmarkSentenceLabel）
+    func testBookmarkSentenceLabel() {
+        XCTAssertEqual(Bookmark.sentenceLabel("  預算下週三前要定案。\n"), "預算下週三前要定案。")
+        XCTAssertEqual(Bookmark.sentenceLabel(String(repeating: "字", count: 30)), String(repeating: "字", count: 30))
+        XCTAssertEqual(Bookmark.sentenceLabel(String(repeating: "字", count: 31)), String(repeating: "字", count: 30) + "…")
+        XCTAssertEqual(Bookmark.sentenceLabel(String(repeating: "👨‍👩‍👧", count: 31)), String(repeating: "👨‍👩‍👧", count: 30) + "…")
+        XCTAssertEqual(Bookmark.sentenceLabel("　 "), "")
     }
 
     @MainActor func testVersionCompare() {

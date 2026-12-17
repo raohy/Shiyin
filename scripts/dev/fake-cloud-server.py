@@ -9,7 +9,7 @@
     沒給是舊的伺服器（404）。POST、DELETE /api/v1/push/devices 印出收到的（token 只印前 8 個字）
   --quota：雲端轉錄、整理回 403 quota_exceeded（meeting：錄音超過 30 分鐘的回單場上限 maxMeetingMinutes，短的照舊回伺服器忙）；--team：帳號多一個團隊工作區；--no-share-links：同舊的伺服器（沒有 share-links）
 """
-import argparse, base64, hashlib, html, json, re, secrets, threading, time, urllib.parse, urllib.request
+import argparse, base64, hashlib, html, json, re, secrets, threading, time, urllib.error, urllib.parse, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 parser = argparse.ArgumentParser()
@@ -26,6 +26,16 @@ parser.add_argument("--audio-delay", type=float, default=0)
 # 沒給是「假的雲端不整理」（503）。--llm-busy N：前 N 個整理請求先回 503（看 app 的重試，R150）
 parser.add_argument("--llm-proxy", default="")
 parser.add_argument("--llm-busy", type=int, default=0)
+# 提問邊產生邊顯示（R161.9、design §36.2）：info 加 llmStream，帶 "stream": true 的整理請求把上游的 event-stream 逐行轉回
+# （開頭先送一行 ": ping" 註解）；--llm-stream-error：轉幾行之後改送伺服器自己的錯誤事件再結束（看 app 只顯示訊息）
+parser.add_argument("--llm-stream", action="store_true")
+parser.add_argument("--llm-stream-error", action="store_true")
+# 轉錄（design §36.3）：--transcribe 排隊秒數,轉錄秒數。收完錄音後先排隊（前一半前面還有 1 場），再慢慢轉、回一段假的逐字稿；
+# 沒給是「假的雲端不轉錄」（503）。看會議頁排隊、轉錄中的進度和剩餘時間
+parser.add_argument("--transcribe", default="")
+# 上傳卡住（R165、design §36.2）：前 N 個 PATCH（錄音、分享的封包、雲端紀錄）只讀 64 KB 就不讀、不回，2 分鐘後才關掉連線。
+# 看 app 30 秒後斷掉這一塊、等一下再從收到的地方接著傳
+parser.add_argument("--upload-stall", type=int, default=0)
 options = parser.parse_args()
 QUOTA = set(filter(None, options.quota.split(",")))
 BASE = f"http://127.0.0.1:{options.port}"
@@ -33,6 +43,8 @@ lock = threading.Lock()
 codes, tokens, refresh_tokens, shares, guesses = {}, {}, {}, {}, {}
 records, uploads, record_state = {}, {}, {"seq": 0, "folders_revision": 0, "folders": []}
 llm_state = {"requests": 0}
+upload_state = {"stalls": 0}
+transcriptions = {}
 
 
 def b64url(data):
@@ -51,6 +63,45 @@ class Handler(BaseHTTPRequestHandler):
         print("fake-cloud:", self.command, self.path.split("?")[0], args[1] if len(args) > 1 else "")
 
     # MARK: 回應
+
+    def stream_llm(self):
+        """把上游（fake-llm-server.py）的 event-stream 逐行轉回 app（design §36.2）"""
+        with lock:
+            if self.user() is None:
+                return self.error(401, "unauthorized", "要先登入")
+            llm_state["requests"] += 1
+            count = llm_state["requests"]
+        print("fake-cloud: llm request", count, "stream", self.headers.get("X-Shiyin-Purpose"), flush=True)
+        forward = urllib.request.Request(options.llm_proxy.rstrip("/") + "/chat/completions", data=self.request_body, method="POST",
+                                         headers={"Content-Type": "application/json", "Authorization": "Bearer fake"})
+        try:
+            response = urllib.request.urlopen(forward, timeout=120)
+        except urllib.error.HTTPError as e:
+            return self.send(e.code, e.read())
+        with response:
+            if "text/event-stream" not in (response.headers.get("Content-Type") or ""):
+                return self.send(response.status, response.read())   # 上游不理 stream：照一般的 JSON 回
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.send_header("Cache-Control", "no-cache")
+            self.send_header("X-Accel-Buffering", "no")
+            self.send_header("Connection", "close")   # 沒有 Content-Length：轉完關掉連線才算結束
+            self.close_connection = True
+            self.end_headers()
+            self.wfile.write(b": ping\n\n")
+            self.wfile.flush()
+            data_lines = 0
+            for raw in response:
+                if raw.startswith(b"data:"):
+                    data_lines += 1
+                    if options.llm_stream_error and data_lines > 4:
+                        error = {"error": {"kind": "server_error", "message": "假的雲端：整理的模型中途出錯了"}}
+                        self.wfile.write(b"data: " + json.dumps(error, ensure_ascii=False).encode() + b"\n\n")
+                        self.wfile.flush()
+                        return print("fake-cloud: 串流中送了錯誤事件", flush=True)
+                self.wfile.write(raw)
+                self.wfile.flush()
+            print("fake-cloud: 串流轉完", data_lines, "段", flush=True)
 
     def send(self, status, body=b"", content_type="application/json", headers=None):
         if isinstance(body, (dict, list)):
@@ -71,6 +122,18 @@ class Handler(BaseHTTPRequestHandler):
     def error(self, status, kind, message, **extra):
         return self.send(status, {"error": {"kind": kind, "message": message, **extra}})
 
+    def stall_upload(self):
+        """--upload-stall：這個 PATCH 要不要卡住；要的話讀 64 KB 就停著，2 分鐘後關掉連線"""
+        with lock:
+            if upload_state["stalls"] >= options.upload_stall:
+                return False
+            upload_state["stalls"] += 1
+        self.rfile.read(min(64 * 1024, int(self.headers.get("Content-Length") or 0)))
+        print("fake-cloud: upload stalled", self.path, flush=True)
+        time.sleep(120)
+        self.close_connection = True
+        return True
+
     def body(self):
         """請求的內容：route 一開始就讀完（提早回錯誤時沒讀的內容會留在連線裡，下一個請求就解析錯了）"""
         return self.request_body
@@ -85,6 +148,39 @@ class Handler(BaseHTTPRequestHandler):
         auth = self.headers.get("Authorization", "")
         return tokens.get(auth[7:]) if auth.startswith("Bearer ") else None
 
+    def transcription(self, m, job_id, part):
+        """假的轉錄（--transcribe 排隊秒數,轉錄秒數）：分塊上傳 → 排隊 → 轉錄 → 結果（design §36.2、§36.3）"""
+        job = transcriptions.get(job_id)
+        if job is None:
+            return self.error(404, "not_found", "找不到這個轉錄工作")
+        queue_seconds, run_seconds = (float(v) for v in options.transcribe.split(","))
+        offset = {"Upload-Offset": str(job["received"])}
+        if part == "/audio" and m == "HEAD":
+            return self.send(200, headers=offset)
+        if part == "/audio" and m == "PATCH":
+            if int(self.headers.get("Upload-Offset", "-1")) != job["received"]:
+                return self.send(409, headers=offset)
+            job["received"] += len(self.body())
+            if job["received"] >= job["bytes"] and job["uploaded"] is None:
+                job["uploaded"] = time.time()
+                print("fake-cloud: transcription uploaded", job_id[:8], flush=True)
+            return self.send(204, headers={"Upload-Offset": str(job["received"])})
+        if part == "/result" and m == "GET":
+            return self.send(200, {"segments": [{"start": 0.0, "end": 3.0, "text": "假的雲端轉錄的第一句。"}], "engine": "breeze"})
+        if part == "" and m == "DELETE":
+            transcriptions.pop(job_id, None)
+            return self.send(204)
+        if part == "" and m == "GET":
+            if job["uploaded"] is None:
+                return self.send(200, {"id": job_id, "status": "uploading"})
+            elapsed = time.time() - job["uploaded"]
+            if elapsed < queue_seconds:
+                return self.send(200, {"id": job_id, "status": "queued", "queueAhead": 1 if elapsed < queue_seconds / 2 else 0})
+            if elapsed < queue_seconds + run_seconds:
+                return self.send(200, {"id": job_id, "status": "running", "stage": "transcribe", "progress": (elapsed - queue_seconds) / run_seconds})
+            return self.send(200, {"id": job_id, "status": "done"})
+        return self.error(405, "method_not_allowed", "不支援")
+
     # MARK: 路由
 
     def do_HEAD(self): self.route()
@@ -95,10 +191,20 @@ class Handler(BaseHTTPRequestHandler):
     def do_PUT(self): self.route()
 
     def route(self):
+        # 卡住的上傳不拿著 lock（其他請求照常回）
+        if self.command == "PATCH" and self.stall_upload():
+            return
         length = int(self.headers.get("Content-Length") or 0)
         self.request_body = self.rfile.read(length) if length else b""
         url = urllib.parse.urlsplit(self.path)
         path, query = url.path, urllib.parse.parse_qs(url.query)
+        # 串流的整理請求不拿著 lock（要好幾秒，其他請求不能被卡住）
+        if options.llm_stream and options.llm_proxy and path in ("/api/v1/llm", "/api/v1/llm/chat/completions") and self.command == "POST" \
+                and (self.json() or {}).get("stream") is True and "summarize" not in QUOTA:
+            try:
+                return self.stream_llm()
+            except BrokenPipeError:
+                return print("fake-cloud: app 關掉了串流的連線", flush=True)
         with lock:
             try:
                 self.dispatch(path, query)
@@ -111,6 +217,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, {
                 "server": "shiyin", "apiVersion": 1, "minAppApi": 1, "name": "拾音雲端（測試）", "version": "0.1.0-fake", "login": "/login",
                 "maxAudioSeconds": 28800, "transcription": {"engine": "breeze", "languages": ["zh", "en", "ja"]}, "llm": True, "cloud": True,
+                **({"llmStream": True} if options.llm_stream else {}),
                 "sharing": {"enabled": True, "publicLinks": True, "maxDays": 30, "maxBytes": 2 * 1024 ** 3,
                             "linkAccess": ["team", "password", "public"] if options.team else ["password", "public"], "viewOnly": True},
                 **({"records": {"enabled": True}} if options.records else {})})
@@ -158,7 +265,14 @@ class Handler(BaseHTTPRequestHandler):
                     return self.error(403, "quota_exceeded", "這場比方案的單場上限長", limit="maxMeetingMinutes", used=round(seconds / 60), max=30)
             if "transcribe" in QUOTA:
                 return self.error(403, "quota_exceeded", "這個月的雲端轉錄用完了", limit="transcribeMinutes", used=60, max=60, resetsAt="2026-12-01T00:00:00+08:00")
-            return self.error(503, "busy", "假的雲端不轉錄")
+            if not options.transcribe:
+                return self.error(503, "busy", "假的雲端不轉錄")
+            job_id = secrets.token_hex(16)
+            transcriptions[job_id] = {"bytes": int((self.json().get("audio") or {}).get("bytes") or 0), "received": 0, "uploaded": None}
+            print("fake-cloud: transcription created", job_id[:8], flush=True)
+            return self.send(201, {"id": job_id, "status": "uploading"})
+        if options.transcribe and (match := re.fullmatch(r"/api/v1/transcriptions/([0-9a-f]{32})(/audio|/result)?", path)):
+            return self.transcription(m, match.group(1), match.group(2) or "")
         if path in ("/api/v1/llm", "/api/v1/llm/chat/completions") and m == "POST":
             body = self.body()
             if "summarize" in QUOTA:

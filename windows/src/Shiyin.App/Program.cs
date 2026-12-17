@@ -91,6 +91,8 @@ public sealed class App : Application, Microsoft.UI.Xaml.Markup.IXamlMetadataPro
     public IslandWindow? Island => island;
     /// <summary>主視窗的 HWND（錄音島的「打開拾音」拉到前面用）</summary>
     public IntPtr? MainHandle => main?.Handle;
+    /// <summary>主視窗（設定的「說話者」頁重新命名一個人時，名單照主視窗的 state，R160.8）</summary>
+    public MainWindow? Main => main;
     WinUIEx.TrayIcon? tray;
     /// <summary>系統匣現在是斜線麥克風的圖示（R116.6；DEBUG 的 state 讀）</summary>
     public bool TrayMicPaused => trayMicPaused;
@@ -369,6 +371,15 @@ public sealed class App : Application, Microsoft.UI.Xaml.Markup.IXamlMetadataPro
         settings.Activate();
     }
 
+    /// <summary>
+    /// 人物頁的「錄一段我的聲音…」（R160.10、M§135.4）：打開設定的「說話者」頁，直接開錄聲音的對話框（聲紋功能關著、錄音中時不開，設定頁寫原因）
+    /// </summary>
+    public void RecordMyVoice()
+    {
+        ShowSettings("speakers");
+        settings?.RecordMyVoiceWhenReady();
+    }
+
     /// <summary>DEBUG 控制通道的 closewindow settings</summary>
     public void CloseSettings() => settings?.Close();
 
@@ -613,7 +624,7 @@ public sealed class App : Application, Microsoft.UI.Xaml.Markup.IXamlMetadataPro
                     JobKind.Summarize or JobKind.Clean => L.T("整理"),
                     _ => running.Stage.Length == 0 ? L.T("轉錄") : running.Stage,
                 };
-                var progress = running.Progress is double p ? $" {(int)(p * 100)}%" : "";
+                var progress = running.ShownProgress is double p ? $" {(int)(p * 100)}%" : "";
                 menu.Items.Add(new MenuFlyoutItem { Text = L.F("%@中：%@", stage, title) + progress, IsEnabled = false });
             }
         if (!host.Runner.IsBusy) menu.Items.Add(new MenuFlyoutItem { Text = L.T("目前沒有進行中的工作"), IsEnabled = false });

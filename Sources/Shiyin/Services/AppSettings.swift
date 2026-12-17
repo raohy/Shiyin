@@ -56,6 +56,7 @@ enum AppSettings {
     static let seenSharesKey = "seenShares"            // 看过的「与我分享」：id → 版本（新的、更新过的才通知，design §99.4）
     static let shareNoticeShown = "shareNoticeShown"   // 第一次通过服务器分享时的说明看过了（R125.3）
     static let emailShareItems = "emailShareItems"     // 「用 email 寄出」上次勾的附件：pdf、docx、shiyin（R125.11）
+    static let glossarySuggestionsExpandedKey = "glossarySuggestionsExpanded"   // 词汇的「建议加入」展开全部（R160.18）
     static let glossarySortKey = "glossarySort"       // 词汇表的排序：added（加入顺序）／recent（最近加入）／alpha（字母顺序，design §100.3）
     static let meetingSortKey = "meetingSort"   // 会议列表的排序（design §71）
     static let meetingGroupingKey = "meetingGrouping"   // 会议列表的分组（design §71）

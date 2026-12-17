@@ -35,7 +35,12 @@ extension AppModel {
 
     func updateInfo(title: String, date: String, participants: String) {
         guard let id = selection else { return }
-        perform { try db.updateInfo(id, title: title, date: date, participants: participants) }
+        // 旧的标题用存的 title：还没有标题时画面上是文件名，第一次取名不是「换掉一个词」（R163.3）
+        let oldTitle = (try? db.meeting(id))?.title
+        let saved = perform(.all) { try db.updateInfo(id, title: title, date: date, participants: participants) }
+        let newTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        // 标题没改（只改日期、与会者）时不动已经出现的提示（同 Windows；2026-12-15 发版前的 code review）
+        if saved, let oldTitle, !oldTitle.isEmpty, !newTitle.isEmpty, newTitle != oldTitle { offerTermFix(meetingId: id, old: oldTitle, new: newTitle) }   // R163
     }
 
     /// 改会议语言（design §16.3）：之后的转录、整理、导出都用新的语言，已经有的逐字稿和记录不会自动重做
@@ -66,8 +71,8 @@ extension AppModel {
     func requestDelete() {
         let ids = multiSelected.isEmpty ? [selection].compactMap { $0 } : multiSelected
         guard !ids.isEmpty else { return }
-        deleteTargets = ids
-        confirmDelete = true
+        // 可以还原的不确认（R160.3、D252）：直接移、提示可以从垃圾桶还原
+        moveToTrash(ids)
     }
 
     /// 照公司规定清掉旧的录音、会议（R142.2）：录音中、还有工作的会议不动；正在看的那场录音被删时停止播放
@@ -90,8 +95,9 @@ extension AppModel {
     func moveToTrash(_ ids: [Int64]) {
         let recording = recorder.isRecording ? recorder.meetingId : nil
         if let recording, ids.contains(recording) {
-            errorMessage = ids.count == 1 ? String(localized: "这场会议还在录音，请先停止录音再移到垃圾桶")
-                                          : String(localized: "还在录音的那场会议没有移到垃圾桶，请先停止录音")
+            // 只有这一场：是「不能做的原因」，底部提示就好（R160.1，不跳弹窗）；多选时其他场照样移，这句要留着让人注意到
+            if ids.count == 1 { noticeMessage = String(localized: "这场会议还在录音，请先停止录音再移到垃圾桶") }
+            else { errorMessage = String(localized: "还在录音的那场会议没有移到垃圾桶，请先停止录音") }
         }
         // 已经在垃圾桶里就不再处理，不然 30 天的期限会重新计算
         let targets = ids.filter { $0 != recording && (try? db.meeting($0))?.deletedAt == nil }
@@ -169,6 +175,7 @@ extension AppModel {
 
     func cancelJobs() {
         guard let id = selection else { return }
+        manualChecks.remove(id)
         runner.cancel(meetingId: id)
     }
 
@@ -290,6 +297,7 @@ extension AppModel {
 
     /// 选人数的窗口按「开始」（DEBUG 的 rediarize 也用这个）：记住人数（R22.3），排重新识别的工作
     func rediarize(meetingId: Int64, minSpeakers: Int?) {
+        if helperResult?.meetingId == meetingId { helperResult = nil }
         perform { try db.setMinSpeakers(meetingId, minSpeakers); try db.enqueue(meetingId, kind: .rediarize) }
         runner.wake()
     }

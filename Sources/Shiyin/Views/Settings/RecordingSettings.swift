@@ -15,7 +15,7 @@ struct RecordingSettings: View {
         switch engine {
         case "server":
             return EnterpriseServer.named(String(localized: "录音会送到 \(EnterpriseServer.shared.host)（公司的服务器）转录，转完就删；说话者识别和声纹在这台 Mac 上做，声纹不会送出。会参考词汇表。连不上时会等，也可以改在这台 Mac 转录。"),
-                                          cloud: String(localized: "录音会送到拾音云端转录，转完就删，扣方案的云端转录分钟；说话者识别和声纹在这台 Mac 上做，声纹不会送出。会参考词汇表。连不上时会等，也可以改在这台 Mac 转录。"))
+                                          cloud: String(localized: "录音会送到拾音云端转录，转完就删，扣方案的云端转录分钟；说话者识别和声纹在这台 Mac 上做，声纹不会送出。会参考词汇表。忙碌时会等，也可以改在这台 Mac 转录。"))
         case "system":
             return String(localized: "不用下载模型，速度快很多；但不参考词汇表，英文专有名词、人名比较容易错。")
         case "qwen":

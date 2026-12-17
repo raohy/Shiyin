@@ -306,6 +306,8 @@ public interface IEnterpriseAccess
     bool IsCloud { get; }
     /// <summary>伺服器說不是那個工作區的成員（workspace_forbidden）：清掉選的工作區，改用帳號的預設</summary>
     void ForgetWorkspace();
+    /// <summary>伺服器的 info 說支援提問邊產生邊顯示（R161.9、M§36.2）；舊的伺服器、測試用的假帳號是 false</summary>
+    bool StreamsLlm => false;
 }
 
 /// <summary>找外部程式（claude、codex、agy），找不到回傳 null（design-windows §10）</summary>
@@ -325,6 +327,11 @@ public interface ILLMBackend
     /// <summary>回傳符合 format.Schema 的 JSON</summary>
     Task<string> GenerateJson(string system, string prompt, OutputFormat format, CancellationToken cancel);
 
+    /// <summary>同 GenerateJson，回答邊產生邊顯示（M§136.1）：onPartial 收到「到目前為止的 JSON 原文」（整段），哪個執行緒都可能。
+    /// 預設直接呼叫 GenerateJson、不會有 onPartial（Codex、Antigravity、Gemini；企業伺服器在伺服器支援時才串流，R161.9）</summary>
+    Task<string> StreamJson(string system, string prompt, OutputFormat format, Action<string> onPartial, CancellationToken cancel) =>
+        GenerateJson(system, prompt, format, cancel);
+
     /// <summary>可用的模型，給設定頁選；不支援或失敗回空陣列</summary>
     Task<List<string>> ListModels(CancellationToken cancel);
 }
@@ -339,6 +346,10 @@ public sealed record LLMUse(long? Meeting, string Purpose)
     static readonly AsyncLocal<LLMUse?> current = new();
 
     public static LLMUse? Current => current.Value;
+
+    /// <summary>使用者在等這次的結果（提問、測試整理工具，M§136.2，同 Mac 的 userWaiting）：整理工具能加快的就加快，
+    /// 每種整理工具自己決定怎麼做，不在呼叫的地方寫任何模型、整理工具專屬的參數</summary>
+    public bool UserWaiting => Purpose is "ask" or "test";
 
     /// <summary>從這裡到 Dispose 之間（包含 await 下去的呼叫）送出的請求都帶這個</summary>
     public static IDisposable Begin(long? meeting, string purpose)
@@ -408,6 +419,14 @@ public sealed class LLMClient(IKeyStore keys, IToolLocator tools, ProcessRunner 
         return backend.GenerateJson(system, prompt, format, cancel);
     }
 
+    /// <summary>同 GenerateJson，回答邊產生邊顯示（M§136.1）；不支援的整理工具不會呼叫 onPartial</summary>
+    public Task<string> StreamJson(LLMProvider provider, string model, string system, string prompt, OutputFormat format, Action<string> onPartial,
+                                   CancellationToken cancel)
+    {
+        var backend = Backend(provider, model) ?? throw LLMException.Failed(L.T("整理工具設定為「不整理」"));
+        return backend.StreamJson(system, prompt, format, onPartial, cancel);
+    }
+
     public async Task<MeetingNotes> Generate(LLMProvider provider, string model, string system, string prompt, CancellationToken cancel)
     {
         var json = await GenerateJson(provider, model, system, prompt, OutputFormat.MeetingNotes, cancel);
@@ -419,4 +438,71 @@ public sealed class LLMClient(IKeyStore keys, IToolLocator tools, ProcessRunner 
 
     /// <summary>公司在後台設定的模型（R51.1）；取不到是 null</summary>
     public Task<List<EnterpriseModel>?> EnterpriseModels(CancellationToken cancel) => new EnterpriseApi(this, "").Models(cancel);
+}
+
+/// <summary>
+/// 回答邊產生邊顯示的節流（M§136.1，同 Mac 的 LLMStreamThrottle）：整理工具在背景交來「到目前為止的 JSON 原文」，
+/// 這裡只記最新的一份，最多每 0.15 秒交給 handler 一次（拿到的一定是最新的整段；handler 在執行緒池上跑，一次只有一個）；Close 之後不再交出去
+/// </summary>
+public sealed class StreamThrottle(Action<string> handler)
+{
+    public static TimeSpan Interval { get; set; } = TimeSpan.FromMilliseconds(150);
+    readonly Lock gate = new();
+    string? latest;
+    // version：Update 的次數；交出去的是哪一次。scheduled 在 handler 跑完才放掉：同一時間只有一個 handler、照順序
+    long version, delivered;
+    bool scheduled, closed;
+    long lastFlush;
+
+    /// <summary>哪個執行緒都可以呼叫</summary>
+    public void Update(string text)
+    {
+        TimeSpan delay;
+        lock (gate)
+        {
+            if (closed) return;
+            latest = text;
+            version++;
+            if (scheduled) return;
+            scheduled = true;
+            delay = Wait();
+        }
+        Schedule(delay);
+    }
+
+    /// <summary>距離上一次交出去不到 Interval 時等到 Interval（在 gate 裡呼叫）</summary>
+    TimeSpan Wait()
+    {
+        var elapsed = System.Diagnostics.Stopwatch.GetElapsedTime(lastFlush);
+        return lastFlush == 0 || elapsed >= Interval ? TimeSpan.Zero : Interval - elapsed;
+    }
+
+    void Schedule(TimeSpan delay) => _ = Task.Delay(delay).ContinueWith(_ => Flush(), TaskScheduler.Default);
+
+    void Flush()
+    {
+        string? text;
+        long sending;
+        lock (gate)
+        {
+            lastFlush = System.Diagnostics.Stopwatch.GetTimestamp();
+            text = closed ? null : latest;
+            sending = version;
+        }
+        if (text is not null) handler(text);
+        TimeSpan? next = null;
+        lock (gate)
+        {
+            delivered = sending;
+            // 交出去的時候又來了新的：handler 跑完才排下一次（不會兩個 handler 同時跑、舊的蓋掉新的）
+            if (!closed && version != delivered) next = Wait();
+            else scheduled = false;
+        }
+        if (next is { } wait) Schedule(wait);
+    }
+
+    public void Close()
+    {
+        lock (gate) closed = true;
+    }
 }

@@ -324,8 +324,19 @@ protocol LLMBackend {
     /// 回传符合 format.schema 的 JSON；images 是会议中的画面（design §83.5），不支持看图的整理工具不会收到
     func generateJSON(system: String, prompt: String, format: LLMClient.OutputFormat, images: [LLMImage],
                       onStart: (Subprocess) -> Void) async throws -> Data
+    /// 同 generateJSON，回答边产生边显示（design §136.1）：onPartial 收到「到目前为止的 JSON 原文」（整段），哪个线程都可能。
+    /// 默认直接调用 generateJSON、不会有 onPartial（Codex、Antigravity、Gemini、企业服务器）
+    func streamJSON(system: String, prompt: String, format: LLMClient.OutputFormat, images: [LLMImage],
+                    onStart: (Subprocess) -> Void, onPartial: @escaping @Sendable (String) -> Void) async throws -> Data
     /// 可用的模型，给设置页选；不支持或失败回空数组
     func listModels() async -> [String]
+}
+
+extension LLMBackend {
+    func streamJSON(system: String, prompt: String, format: LLMClient.OutputFormat, images: [LLMImage],
+                    onStart: (Subprocess) -> Void, onPartial: @escaping @Sendable (String) -> Void) async throws -> Data {
+        try await generateJSON(system: system, prompt: prompt, format: format, images: images, onStart: onStart)
+    }
 }
 
 extension LLMProvider {
@@ -356,6 +367,10 @@ struct LLMUse: Sendable, Equatable {
     var purpose: String
 
     @TaskLocal static var current: LLMUse?
+
+    /// 用户在等这次的结果（提问、测试整理工具，design §136.2）：整理工具能加快的就加快（每种整理工具自己决定怎么做，
+    /// 不在调用的地方写任何模型、整理工具专属的参数）；背景的整理会议记录不是
+    var userWaiting: Bool { purpose == "ask" || purpose == "test" }
 
     static var headers: [String: String] {
         guard let use = current else { return [:] }
@@ -417,6 +432,22 @@ enum LLMClient {
             // 模型不能看图（design §83.5）：同一次整理改成只送文字，画面识别出的文字照样在提示词里
             log.info("model rejected images, retrying with text only")
             return try await backend.generateJSON(system: system, prompt: prompt, format: format, images: [], onStart: onStart)
+        }
+    }
+
+    /// 同 generateJSON，回答边产生边显示（design §136.1）；不支持的整理工具不会调用 onPartial
+    static func streamJSON(provider: LLMProvider, model: String, thinkingEffort: ThinkingEffort = .auto,
+                           system: String, prompt: String, format: OutputFormat,
+                           images: [LLMImage] = [], onStart: (Subprocess) -> Void,
+                           onPartial: @escaping @Sendable (String) -> Void) async throws -> Data {
+        guard let backend = provider.backend(model: model, thinkingEffort: thinkingEffort) else {
+            throw LLMError.failed(String(localized: "整理工具设置为「不整理」"))
+        }
+        do {
+            return try await backend.streamJSON(system: system, prompt: prompt, format: format, images: images, onStart: onStart, onPartial: onPartial)
+        } catch let error as LLMError where !images.isEmpty && error.rejectsImages {
+            log.info("model rejected images, retrying with text only")
+            return try await backend.streamJSON(system: system, prompt: prompt, format: format, images: [], onStart: onStart, onPartial: onPartial)
         }
     }
 

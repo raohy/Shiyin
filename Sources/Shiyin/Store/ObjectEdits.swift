@@ -13,14 +13,25 @@ extension AppModel {
         return detailStatus?.isActive != true && recorder.meetingId != detail.meeting.id
     }
 
+    /// 不能编辑会议记录的原因（R160.7：禁用时写原因）；能编辑时 nil
+    var noteEditBlockedReason: String? {
+        guard !canEditNotes, let detail else { return nil }
+        if detail.meeting.deletedAt != nil { return String(localized: "垃圾桶里的会议不能编辑，先还原") }
+        if recorder.meetingId == detail.meeting.id { return String(localized: "录音中不能编辑") }
+        if detailStatus?.isActive == true { return String(localized: "正在处理这场会议，完成后才能编辑") }
+        return nil
+    }
+
     /// 就地改一条记录（双击、右键「编辑这一条」）：存成一个版本，同手动编辑
     func editNoteItem(_ ref: NoteItemRef, text: String) {
         editingNoteItem = nil
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard canEditNotes, let id = detail?.meeting.id, var notes = detail?.notes, !trimmed.isEmpty,
-              notes.text(at: ref) != trimmed else { return }
+              let old = notes.text(at: ref), old != trimmed else { return }
         notes.setText(trimmed, at: ref)
         saveEditedNotes(notes, meetingId: id)
+        // 换掉一个词、逐字稿还有旧的写法时建议一起改（R163）
+        offerTermFix(meetingId: id, old: old, new: trimmed)
     }
 
     /// 删除一条记录：不确认，可以用「复原上一版会议记录」还原
@@ -50,6 +61,8 @@ extension AppModel {
             return true
         }
         if selectedMeetings.count > 1 { return false }
+        // 选到「与我分享」的一场：不能改名，也不能动到后面正在看的文件夹（R160.20）
+        if selection == nil, selectedShared != nil { return false }
         if let id = selection {
             requestRenameMeeting(id)
         } else if let folder = folderFilter {
@@ -68,13 +81,15 @@ extension AppModel {
             if let id = selectedPerson { confirmRemovePerson = id }
             return
         }
+        // 选到「与我分享」的一场：不能删到后面正在看的文件夹（R160.20）；要拿掉用右键的「从清单移除」
+        if selection == nil, multiSelected.isEmpty, selectedShared != nil { return }
         let ids = multiSelected.isEmpty ? [selection].compactMap { $0 } : multiSelected
         if !ids.isEmpty {
             if showTrash {
                 confirmPurge = ids
             } else {
-                deleteTargets = ids
-                confirmDelete = true
+                // 可以还原的不确认（R160.3、D252）
+                moveToTrash(ids)
             }
         } else if !showTrash, let folder = folderFilter {
             // 我加入的共用文件夹：Delete 是「离开…」（design §126.2）

@@ -74,13 +74,18 @@ extension JobRunner {
             guard isStillRunning(job) else { return }
             // 中文会议用简体时，建议和原因转成简体（原文照逐字稿，已经对过，design §47.2）
             let script = { (text: String) in AppSettings.script(text, for: language) }
-            try db.saveCorrections(job.meetingId, suggestions.compactMap { s in
+            let corrections = suggestions.compactMap { s in
                 segments[s.segment].id.map {
                     Correction(meetingId: job.meetingId, segmentId: $0, original: s.original, suggestion: script(s.suggestion), reason: script(s.reason))
                 }
-            })
+            }
+            try db.saveCorrections(job.meetingId, corrections)
+            onCorrected?(job.meetingId, .success(corrections.count))
         } catch {
             log.error("transcript correction failed: \(error.logSummary, privacy: .public)")
+            // 辅助工作不发通知，但正在看这场时要说（GitHub #60：失败了画面上什么都没有，「没有反应」）
+            // 按了取消、结束 app 时（工作已经不是执行中）不说：CLI 被结束时丢的是一般的失败，不是 CancellationError（design §17.4「取消的不说」）
+            if !(error is CancellationError), isStillRunning(job) { onCorrected?(job.meetingId, .failure(error)) }
         }
     }
 

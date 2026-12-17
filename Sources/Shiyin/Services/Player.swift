@@ -1,11 +1,17 @@
 import AVFoundation
+import Combine
 import Observation
 
 /// 播放录音、时间点跳播（R4.2、R5.3）
 @MainActor
 @Observable
 final class Player {
-    private(set) var currentTime: Double = 0
+    /// 播放的位置（秒）：播放时每 0.1 秒变一次，不让 SwiftUI 观察（GitHub #62、design §21.12）：SwiftUI 里任何一个 view 变了，
+    /// 整个窗口都要重新排版，长逐字稿、记录卷起来会卡。要跟着动的画面订阅 `time`、算出来的值变了才改状态，或用 AppKit 自己画（`PlaybackClock`、时间轴的播放头）
+    @ObservationIgnored let time = CurrentValueSubject<Double, Never>(0)
+    /// 换过几次位置（seek）：逐字稿跟随分得出「跳过去」和主线程卡一下时的时间差（GitHub #68）
+    @ObservationIgnored private(set) var seeks = 0
+    var currentTime: Double { time.value }
     private(set) var duration: Double = 0
     private(set) var isPlaying = false
     private(set) var isLoaded = false
@@ -44,8 +50,10 @@ final class Player {
         observer = player.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 10), queue: .main) { [weak self] time in
             MainActor.assumeIsolated {
                 guard let self, let player = self.player else { return }
-                self.currentTime = time.seconds.isFinite ? time.seconds : 0
-                self.isPlaying = player.rate > 0
+                self.setTime(time.seconds.isFinite ? time.seconds : 0)
+                // 值变了才设（R160.13）：@Observable 设一样的值也会让读它的画面（播放列）重算
+                let playing = player.rate > 0
+                if self.isPlaying != playing { self.isPlaying = playing }
             }
         }
         Task {
@@ -62,7 +70,7 @@ final class Player {
         observer = nil
         loadedURL = nil
         isMixing = false
-        currentTime = 0
+        setTime(0)
         duration = 0
         isPlaying = false
         isLoaded = false
@@ -96,14 +104,20 @@ final class Player {
 
     func seek(to seconds: Double, play: Bool = true, anchor: String? = nil) {
         guard let player else { return }
+        seeks += 1
         if self.anchor != anchor { self.anchor = anchor }
         let target = max(0, duration > 0 ? min(seconds, duration) : seconds)
-        currentTime = target
         player.seek(to: CMTime(seconds: target, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
         if play {
             player.play()
             onPlay?()
         }
         isPlaying = player.rate > 0 || play
+        // 最后才送出新的位置：订阅的地方（逐字稿跟随）收到时已经是播放中
+        setTime(target)
+    }
+
+    private func setTime(_ value: Double) {
+        if time.value != value { time.send(value) }
     }
 }

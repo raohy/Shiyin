@@ -25,8 +25,6 @@ struct ShareSheet: View {
     @State private var viewOnly = false
     @State private var days: Int? = 30
     @State private var contents = EnterpriseShares.Contents()
-    @State private var confirmNotice = false
-    @State private var confirmStop = false
     @State private var loaded = false
     @State private var emailPage: Bool
     @State private var emailItems = EmailAttachment.saved
@@ -36,7 +34,9 @@ struct ShareSheet: View {
     @State private var hasNotes = true
     @State private var packageLabel = String(localized: "整场会议（.shiyin，对方有拾音才能导入）")
 
-    private var meeting: Meeting? { model.detail?.meeting.id == meetingId ? model.detail?.meeting : (try? model.db.meeting(meetingId)) }
+    /// 不是目前这场时，打开时读一次存起来（R160.13：不要每次重画都查数据库）
+    @State private var loadedMeeting: Meeting?
+    private var meeting: Meeting? { model.detail?.meeting.id == meetingId ? model.detail?.meeting : loadedMeeting }
     private var detail: EnterpriseShares.Detail? { model.shareDetails[meetingId] }
 
     var body: some View {
@@ -64,6 +64,7 @@ struct ShareSheet: View {
         .frame(width: 520)
         .onDisappear { if emailing { model.shareTask?.cancel() } }
         .task {
+            if model.detail?.meeting.id != meetingId { loadedMeeting = try? model.db.meeting(meetingId) }
             hasNotes = meeting?.notes?.isEmpty == false
             packageLabel = Self.packageLabel(meeting)
             if let max = model.sharing?.maxDays { days = min(30, max) }
@@ -71,21 +72,26 @@ struct ShareSheet: View {
             await model.loadShareDetail(meetingId)
             loaded = true
         }
-        .confirmationDialog(EnterpriseServer.named(String(localized: "通过公司的服务器分享？"), cloud: String(localized: "通过拾音云端分享？")), isPresented: $confirmNotice) {
-            Button("分享") {
-                UserDefaults.standard.set(true, forKey: AppSettings.shareNoticeShown)
-                share()
-            }
-        } message: {
-            Text(EnterpriseServer.named(String(localized: "这场会议会存在 \(EnterpriseServer.shared.host)（公司的服务器），直到你停止分享或到期。收到的人导入后是他自己的一份，停止分享不会删掉别人已经导入的。"),
-                                        cloud: String(localized: "这场会议会存在拾音云端，直到你停止分享或到期。收到的人导入后是他自己的一份，停止分享不会删掉别人已经导入的。")))
-        }
-        .confirmationDialog(String(localized: "停止分享这场会议？"), isPresented: $confirmStop) {
-            Button("停止分享", role: .destructive) { Task { await model.stopSharing(meetingId) } }
-        } message: {
-            Text(EnterpriseServer.named(String(localized: "公司的服务器会删掉这场，名单上的人和链接都打不开；别人已经导入的那份不受影响。"),
-                                        cloud: String(localized: "拾音云端会删掉这场，名单上的人和链接都打不开；别人已经导入的那份不受影响。")))
-        }
+    }
+
+    /// 第一次通过服务器分享的说明（R160.1：拾音样式的确认，叠在分享弹窗上）
+    private func confirmShareNotice() {
+        AppDialog.present(ConfirmRequest(
+            id: "shareNotice", title: EnterpriseServer.named(String(localized: "通过公司的服务器分享？"), cloud: String(localized: "通过拾音云端分享？")),
+            message: EnterpriseServer.named(String(localized: "这场会议会存在 \(EnterpriseServer.shared.host)（公司的服务器），直到你停止分享或到期。收到的人导入后是他自己的一份，停止分享不会删掉别人已经导入的。"),
+                                            cloud: String(localized: "这场会议会存在拾音云端，直到你停止分享或到期。收到的人导入后是他自己的一份，停止分享不会删掉别人已经导入的。")),
+            confirmTitle: String(localized: "分享"), destructive: false) {
+            UserDefaults.standard.set(true, forKey: AppSettings.shareNoticeShown)
+            share()
+        })
+    }
+
+    private func confirmStopSharing() {
+        AppDialog.present(ConfirmRequest(
+            id: "stopSharing", title: String(localized: "停止分享这场会议？"),
+            message: EnterpriseServer.named(String(localized: "公司的服务器会删掉这场，名单上的人和链接都打不开；别人已经导入的那份不受影响。"),
+                                            cloud: String(localized: "拾音云端会删掉这场，名单上的人和链接都打不开；别人已经导入的那份不受影响。")),
+            confirmTitle: String(localized: "停止分享")) { [model, meetingId] in Task { await model.stopSharing(meetingId) } })
     }
 
     private var subtitle: String {
@@ -261,25 +267,31 @@ struct ShareSheet: View {
         }
     }
 
-    /// 谁打得开（R137.3）：照服务器允许的
+    /// 谁打得开（R137.3）：照服务器允许的。自己画的菜单、选到的打勾（R160.15）
     private func accessPicker(_ value: Binding<String>) -> some View {
         let allowed = model.sharing?.allowedAccess ?? ["company"]
-        return Picker("谁打得开", selection: value) {
-            ForEach(allowed.contains(value.wrappedValue) ? allowed : allowed + [value.wrappedValue], id: \.self) { access in
-                Text(EnterpriseShares.accessLabel(access)).tag(access)
-            }
+        let options = (allowed.contains(value.wrappedValue) ? allowed : allowed + [value.wrappedValue]).map { ($0, EnterpriseShares.accessLabel($0)) }
+        return labeledMenu(String(localized: "谁打得开"), current: EnterpriseShares.accessLabel(value.wrappedValue)) {
+            MenuEntry.choices(options, selected: value.wrappedValue) { value.wrappedValue = $0 }
         }
-        .pickerStyle(.menu).fixedSize()
     }
 
     private func expiryPicker(_ value: Binding<Int?>) -> some View {
         let max = model.sharing?.maxDays
-        return Picker("有效期限", selection: value) {
-            ForEach([7, 30].filter { max == nil || $0 <= max! }, id: \.self) { Text("\($0) 天").tag(Optional($0)) }
-            if let max, max != 7, max != 30 { Text("\(max) 天").tag(Optional(max)) }
-            if max == nil { Text("不限").tag(Int?.none) }
+        var options: [(value: Int?, title: String)] = [7, 30].filter { max == nil || $0 <= max! }.map { (Optional($0), String(localized: "\($0) 天")) }
+        if let max, max != 7, max != 30 { options.append((Optional(max), String(localized: "\(max) 天"))) }
+        if max == nil { options.append((nil, String(localized: "不限"))) }
+        return labeledMenu(String(localized: "有效期限"), current: options.first { $0.value == value.wrappedValue }?.title ?? "") {
+            MenuEntry.choices(options, selected: value.wrappedValue) { value.wrappedValue = $0 }
         }
-        .pickerStyle(.menu).fixedSize()
+    }
+
+    /// 「标签：目前的值 ⌄」（取代 Picker(.menu)，R160.15）
+    private func labeledMenu(_ label: String, current: String, entries: @escaping () -> [MenuEntry]) -> some View {
+        HStack(spacing: 8) {
+            Text(label)
+            FloatingMenuDropdown(current, name: label, bordered: true, entries: entries)
+        }
     }
 
     // MARK: 分享了之后
@@ -373,15 +385,18 @@ struct ShareSheet: View {
         HStack {
             Text(detail.expiresAt.map { String(localized: "到期：\(ShareDate.day($0))") } ?? String(localized: "不限期")).font(.callout).foregroundStyle(.secondary)
             Spacer()
-            Menu("改期限") {
+            // 自己画的菜单（R160.15）
+            FloatingMenuDropdown(String(localized: "改期限")) { [model, meetingId] in
                 let max = model.sharing?.maxDays
-                ForEach([7, 30].filter { max == nil || $0 <= max! }, id: \.self) { n in
-                    Button("从今天起 \(n) 天") { Task { await model.setShareExpiry(meetingId, days: n) } }
+                var days: [Int?] = [7, 30].filter { max == nil || $0 <= max! }.map { Optional($0) }
+                if let max, max != 7, max != 30 { days.append(max) }
+                if max == nil { days.append(nil) }
+                return days.map { n in
+                    .action(n.map { String(localized: "从今天起 \($0) 天") } ?? String(localized: "不限期")) {
+                        Task { await model.setShareExpiry(meetingId, days: n) }
+                    }
                 }
-                if let max, max != 7, max != 30 { Button("从今天起 \(max) 天") { Task { await model.setShareExpiry(meetingId, days: max) } } }
-                if max == nil { Button("不限期") { Task { await model.setShareExpiry(meetingId, days: nil) } } }
             }
-            .menuStyle(.borderlessButton).fixedSize()
         }
     }
 
@@ -415,7 +430,7 @@ struct ShareSheet: View {
             Button("用 email 寄出…") { emailPage = true }
                 .buttonStyle(.link)
             if detail != nil, model.sharing != nil {
-                Button("停止分享…", role: .destructive) { confirmStop = true }
+                Button("停止分享…", role: .destructive) { confirmStopSharing() }
                     .buttonStyle(.plain).foregroundStyle(.red).disabled(model.shareBusy)
             }
             Spacer()
@@ -430,7 +445,7 @@ struct ShareSheet: View {
             if detail == nil, model.sharing != nil {
                 Button("分享") {
                     addDraft()
-                    if UserDefaults.standard.bool(forKey: AppSettings.shareNoticeShown) { share() } else { confirmNotice = true }
+                    if UserDefaults.standard.bool(forKey: AppSettings.shareNoticeShown) { share() } else { confirmShareNotice() }
                 }
                 .buttonStyle(SheetPillButtonStyle(.primary))
                 .keyboardShortcut(.defaultAction)

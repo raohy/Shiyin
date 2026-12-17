@@ -32,23 +32,27 @@ struct ModelRows: View {
     var body: some View {
         ModelRow(title: ModelStore.breeze.name, state: model.models.state,
                  start: { model.models.start() }, pause: { model.models.pause() },
-                 delete: { model.models.delete(); model.refreshEnvironment() }, deleteDisabled: transcribing)
-        Text("中文、英文會議用，1.66 GB。").font(.caption).foregroundStyle(.secondary)
-        ModelRow(title: String(localized: "Qwen3-ASR 1.7B（q8_0，含音訊編碼器）"), state: model.models.combinedState(.qwen),
+                 delete: { model.models.delete(); model.refreshEnvironment() }, deleteDisabled: transcribing,
+                 speed: { model.models.speed(.breeze) })
+        Text("中文、英文会议用，1.66 GB。").font(.caption).foregroundStyle(.secondary)
+        ModelRow(title: String(localized: "Qwen3-ASR 1.7B（q8_0，含音频编码器）"), state: model.models.combinedState(.qwen),
                  start: { model.models.startAll(.qwen) }, pause: { model.models.pauseAll(.qwen) },
-                 delete: { model.models.deleteAll(.qwen); model.refreshEnvironment() }, deleteDisabled: transcribing)
-        Text(MeetingLanguage.uiNames(model: "qwen").isEmpty ? String(localized: "正式轉錄選「Qwen3-ASR」時用，2.5 GB。")
-             : String(localized: "正式轉錄選「Qwen3-ASR」時用；\(MeetingLanguage.uiNames(model: "qwen"))會議一律用。2.5 GB。"))
+                 delete: { model.models.deleteAll(.qwen); model.refreshEnvironment() }, deleteDisabled: transcribing,
+                 speed: { model.models.speed(.qwen) })
+        Text(MeetingLanguage.uiNames(model: "qwen").isEmpty ? String(localized: "正式转录选「Qwen3-ASR」时用，2.5 GB。")
+             : String(localized: "正式转录选「Qwen3-ASR」时用；\(MeetingLanguage.uiNames(model: "qwen"))会议一律用。2.5 GB。"))
             .font(.caption).foregroundStyle(.secondary)
         ModelRow(title: ModelStore.japanese.name, state: model.models.state(.japanese),
                  start: { model.models.start(.japanese) }, pause: { model.models.pause(.japanese) },
-                 delete: { model.models.delete(.japanese); model.refreshEnvironment() }, deleteDisabled: transcribing)
-        Text("\(MeetingLanguage.uiNames(model: "turbo"))會議用，574 MB。第一次轉錄這些語言的會議時會自動下載。").font(.caption).foregroundStyle(.secondary)
+                 delete: { model.models.delete(.japanese); model.refreshEnvironment() }, deleteDisabled: transcribing,
+                 speed: { model.models.speed(.japanese) })
+        Text("\(MeetingLanguage.uiNames(model: "turbo"))会议用，574 MB。第一次转录这些语言的会议时会自动下载。").font(.caption).foregroundStyle(.secondary)
         ModelRow(title: ModelStore.languageDetection.name, state: model.models.state(.languageDetection),
                  start: { model.models.start(.languageDetection) }, pause: { model.models.pause(.languageDetection) },
-                 delete: { model.models.delete(.languageDetection); model.refreshEnvironment() }, deleteDisabled: model.recorder.isRecording)
-        Text("自動偵測會議語言用，60 MB。").font(.caption).foregroundStyle(.secondary)
-        ModelRow(title: String(localized: "說話者辨識模型（FluidAudio）"), state: model.models.diarizerState,
+                 delete: { model.models.delete(.languageDetection); model.refreshEnvironment() }, deleteDisabled: model.recorder.isRecording,
+                 speed: { model.models.speed(.languageDetection) })
+        Text("自动检测会议语言用，60 MB。").font(.caption).foregroundStyle(.secondary)
+        ModelRow(title: String(localized: "说话者识别模型（FluidAudio）"), state: model.models.diarizerState,
                  start: model.models.prepareDiarizer, pause: nil, delete: nil)
         // Nemotron-3（R87）：選了或下載過才列
         if AppSettings.diarizationModel == .nemotron || model.models.nemotronState != .missing {
@@ -131,7 +135,8 @@ struct ModelRow: View {
     let delete: (() -> Void)?
     /// 正在轉錄時不能刪：用到一半的模型被刪掉，那場轉錄會失敗
     var deleteDisabled = false
-    @State private var confirmDelete = false
+    /// 下载速度（R159）：下载中每秒读一次；nil 是这个模型没有字节的进度（说话者识别）
+    var speed: (() -> Double?)? = nil
 
     var body: some View {
         HStack(spacing: 12) {
@@ -141,8 +146,14 @@ struct ModelRow: View {
                 case .downloading(let received, let total):
                     if total > 0 {
                         ProgressView(value: Double(received), total: Double(total))
-                        Text("\(ByteCountFormatter.string(fromByteCount: received, countStyle: .file))／\(ByteCountFormatter.string(fromByteCount: total, countStyle: .file))")
+                        // 速度每秒更新（卡住时要降下来，不能等下一次进度回报，design §134.3）
+                        TimelineView(.periodic(from: .now, by: 1)) { _ in
+                            let size = "\(ByteCountFormatter.string(fromByteCount: received, countStyle: .file))／\(ByteCountFormatter.string(fromByteCount: total, countStyle: .file))"  // l10n-skip
+                            Group {
+                                if let rate = speed?() { Text("\(size)・\(DownloadRate.text(rate))") } else { Text(verbatim: size) }
+                            }
                             .font(.caption).monospacedDigit().foregroundStyle(.secondary)
+                        }
                     } else {
                         ProgressView().controlSize(.small)
                     }
@@ -161,14 +172,14 @@ struct ModelRow: View {
             case .verifying: EmptyView()
             case .installed:
                 if let delete {
-                    Button("刪除", role: .destructive) { confirmDelete = true }
-                        .disabled(deleteDisabled)
-                        .help(deleteDisabled ? "正在轉錄，完成後才能刪除模型" : "")
-                        .confirmationDialog("刪除「\(title)」？", isPresented: $confirmDelete) {
-                            Button("刪除", role: .destructive, action: delete)
-                        } message: {
-                            Text("之後要用的時候需要重新下載。")
-                        }
+                    // 拾音样式的确认（R160.1、R160.8：会开确认的加「…」）
+                    Button("删除…", role: .destructive) {
+                        AppDialog.present(ConfirmRequest(id: "deleteModel", title: String(localized: "删除「\(title)」？"),
+                                                         message: String(localized: "之后要用的时候需要重新下载。"),
+                                                         confirmTitle: String(localized: "删除"), action: delete))
+                    }
+                    .disabled(deleteDisabled)
+                    .help(deleteDisabled ? "正在转录，完成后才能删除模型" : "")
                 }
             case .paused, .failed: Button("繼續下載", action: start)
             case .missing: Button("下載", action: start).primaryActionStyle()

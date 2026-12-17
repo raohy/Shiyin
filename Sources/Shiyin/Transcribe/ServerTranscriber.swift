@@ -6,6 +6,8 @@ struct ServerNote: Equatable {
     var text: String
     /// 在等服务器（连不上、登录失效）：不显示百分比
     var waiting = false
+    /// 在服务器上排队：进度不会动，不显示百分比、剩余时间（2026-12-16：排队时显示「排队中 10%，约剩 25 分钟」，越排越久）
+    var queued = false
     /// 云端的额度用完（R136.7）：旁边多「升级方案…」
     var quota = false
 }
@@ -120,7 +122,7 @@ struct ServerTranscriber {
             guard recreations > Self.maxRecreations else { return }
             log.error("enterprise job lost \(recreations) times, giving up")
             if options.collectOnly { throw SwitchToLocal() }
-            throw Failed(message: EnterpriseServer.named(String(localized: "企业服务器一直没有留住这场的转录工作"), cloud: String(localized: "拾音云端一直没有留住这场的转录工作")))
+            throw Failed(message: EnterpriseServer.named(String(localized: "企业服务器一直没有留住这场的转录工作"), cloud: EnterpriseServer.cloudBusy))
         }
         /// 从什么时候开始连续连不上（R93）：跟服务器说上话就清掉
         var unreachableSince: Date?
@@ -146,7 +148,7 @@ struct ServerTranscriber {
                     if try await upload(id!, wav: wav, bytes: bytes) == false {
                         // 服务器说收到的文件不对，从头再传；连续两次就放弃
                         rejectedUploads += 1
-                        if rejectedUploads > 2 { throw Failed(message: EnterpriseServer.named(String(localized: "录音一直没办法完整传到企业服务器"), cloud: String(localized: "录音一直没办法完整传到拾音云端"))) }
+                        if rejectedUploads > 2 { throw Failed(message: EnterpriseServer.named(String(localized: "录音一直没办法完整传到企业服务器"), cloud: String(localized: "录音上传没有完成，请稍后再试"))) }
                     }
                 case "queued", "running":
                     recreations = 0
@@ -162,7 +164,7 @@ struct ServerTranscriber {
                     onRemoteId(nil)
                     if state.errorKind == "empty" { throw WhisperError.empty }
                     if options.collectOnly { throw SwitchToLocal() }
-                    throw Failed(message: state.errorMessage ?? EnterpriseServer.named(String(localized: "企业服务器转录失败"), cloud: String(localized: "拾音云端转录失败")))
+                    throw Failed(message: state.errorMessage ?? EnterpriseServer.named(String(localized: "企业服务器转录失败"), cloud: EnterpriseServer.cloudBusy))
                 default:
                     // 取消、过期（服务器清掉了）、不认得的状态
                     try lost()
@@ -224,19 +226,24 @@ struct ServerTranscriber {
         if let limit { seconds = max(1, min(seconds, Int(limit.rounded(.up)))) }
         let text: String
         if setup || failure.isQuota { text = failure.errorDescription ?? "" }
-        else if case .server(let kind, _) = failure {
-            text = kind == "busy" ? EnterpriseServer.named(String(localized: "等企业服务器：服务器忙，\(seconds) 秒后再试"), cloud: String(localized: "等拾音云端：服务器忙，\(seconds) 秒后再试"))
-                                  : EnterpriseServer.named(String(localized: "等企业服务器：服务器出错，\(seconds) 秒后再试"), cloud: String(localized: "等拾音云端：服务器出错，\(seconds) 秒后再试"))
-        } else { text = EnterpriseServer.named(String(localized: "等企业服务器：连不上，\(seconds) 秒后再试"), cloud: String(localized: "等拾音云端：连不上，\(seconds) 秒后再试")) }
+        // 拾音云端：忙、出错、连不上都是中性的说法；没有网络时照实说（R164、design §109.8）
+        else if EnterpriseServer.isCloud {
+            text = NetworkStatus.isOffline ? String(localized: "目前没有网络，连上后会自动再试") : String(localized: "拾音云端忙碌中，\(seconds) 秒后自动再试")
+        } else if case .server(let kind, _) = failure {
+            text = kind == "busy" ? String(localized: "等企业服务器：服务器忙，\(seconds) 秒后再试") : String(localized: "等企业服务器：服务器出错，\(seconds) 秒后再试")
+        } else { text = String(localized: "等企业服务器：连不上，\(seconds) 秒后再试") }
         onServer(ServerNote(text: text, waiting: true, quota: failure.isQuota))
         stage(Self.waitingStage)
         log.info("waiting for enterprise server: \(failure.isSetupProblem ? "login" : "unreachable", privacy: .public)")
+        let startedOffline = NetworkStatus.isOffline
         for _ in 0..<seconds {
             try await Task.sleep(for: .seconds(1))
             guard shouldContinue() else { return }
             if switchToLocal() || server.isSignedOut { return }
             // 重新登录了就马上再试
             if setup && server.isSignedIn { return }
+            // 开始等时没有网络、现在连上了：马上再试（间隔一路加到 5 分钟，不然网络回来后「目前没有网络」还挂好几分钟）
+            if startedOffline && !NetworkStatus.isOffline { return }
         }
     }
 
@@ -249,13 +256,15 @@ struct ServerTranscriber {
         }
     }
 
-    /// 阶段的文字会接「中 N%」（「企业服务器转录中 42%」），排队第几放在后面的说明
+    /// 阶段的文字会接「中 N%」（「企业服务器转录中 42%」），排队第几放在后面的说明；排队时只接「中」（ServerNote.queued）
     private func report(_ state: JobState) {
         if state.status == "queued" {
             stage(EnterpriseServer.named(String(localized: "企业服务器排队"), cloud: String(localized: "拾音云端排队")))
-            if state.stage == "waiting_models" { onServer(ServerNote(text: String(localized: "服务器正在准备模型"))) }
-            else if let ahead = state.queueAhead, ahead > 0 { onServer(ServerNote(text: String(localized: "前面还有 \(ahead) 场"))) }
-            else { onServer(ServerNote(text: "")) }
+            if state.stage == "waiting_models" { onServer(ServerNote(text: String(localized: "服务器正在准备模型"), queued: true)) }
+            // 现在没有转录主机能接（主机断线、外接的识别服务暂时不能用，design §36.2）：中性的说法，比排第几优先
+            else if state.stage == "busy" { onServer(ServerNote(text: String(localized: "服务器忙碌中，请稍候"), queued: true)) }
+            else if let ahead = state.queueAhead, ahead > 0 { onServer(ServerNote(text: String(localized: "前面还有 \(ahead) 场"), queued: true)) }
+            else { onServer(ServerNote(text: "", queued: true)) }
             progress(0.1)
         } else {
             stage(EnterpriseServer.named(String(localized: "企业服务器转录"), cloud: String(localized: "拾音云端转录")))
@@ -324,13 +333,13 @@ struct ServerTranscriber {
             sent += 1
             if stalled >= 3 || sent > chunks * 2 + 3 {
                 log.error("enterprise upload offset not advancing")
-                throw Failed(message: EnterpriseServer.named(String(localized: "录音一直没办法完整传到企业服务器"), cloud: String(localized: "录音一直没办法完整传到拾音云端")))
+                throw Failed(message: EnterpriseServer.named(String(localized: "录音一直没办法完整传到企业服务器"), cloud: String(localized: "录音上传没有完成，请稍后再试")))
             }
             try file.seek(toOffset: UInt64(offset))
             let chunk = try file.read(upToCount: Self.chunkSize) ?? Data()
             if chunk.isEmpty { break }
             let (data, response) = try await server.call("PATCH", "api/v1/transcriptions/\(id)/audio", body: chunk, headers: [
-                "Upload-Offset": String(offset), "Content-Type": "application/offset+octet-stream",
+                "Upload-Offset": String(offset), "Content-Type": EnterpriseServer.chunkType,
             ], timeout: 300)
             let before = offset
             switch response.statusCode {

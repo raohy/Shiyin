@@ -541,6 +541,10 @@ final class Recorder {
             let url = Paths.recordingDir.appendingPathComponent("\(meetingId)-\(UUID().uuidString).wav")
             let channels = source == "both" ? 2 : 1
             let writer = try RecordingWriter(url: url, channels: channels)
+            // 一开始先暂停麦克风（R116.8）：音源开始送资料前就把麦克风那一声道设成 0。等下面 setMicPaused 才设的话，
+            // 开电脑声音那段时间麦克风已经在送，开头会录进一小段。只有一个音源启动成功时再打开
+            let micPausedAtStart = AppSettings.micPausedAtStart && channels == 2
+            if micPausedAtStart { writer.setMicMuted(true) }
             var started: [Int: AudioSource] = [:]
             var warnings: [String] = []
             for (channel, audioSource) in makeSources() {
@@ -560,6 +564,7 @@ final class Recorder {
                 throw CaptureError.coreAudio(warnings.first ?? String(localized: "开始录音"), -1)
             }
             if !warnings.isEmpty { failureMessage = String(localized: "有一个音源没办法启动，只录到另一个：\(warnings.joined(separator: String(localized: "；")))") }
+            if micPausedAtStart, started.count != 2 { writer.setMicMuted(false) }
             writer.onMix = tap.handler
             writer.start()
             self.writer = writer
@@ -593,7 +598,7 @@ final class Recorder {
             micPauses = []
             isRecording = true
             // 一开始先暂停麦克风（R116.8、design §90.3）：两个音源都启动了才暂停，只剩麦克风时暂停就什么都没录到
-            if AppSettings.micPausedAtStart, sources.count == 2 { setMicPaused(true) }
+            if micPausedAtStart, sources.count == 2 { setMicPaused(true) }
             activity = ProcessInfo.processInfo.beginActivity(options: [.idleSystemSleepDisabled, .userInitiated],
                                                              reason: String(localized: "拾音正在录音"))
             let timer = Timer(timeInterval: 0.05, repeats: true) { [weak self] _ in

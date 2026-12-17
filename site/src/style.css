@@ -48,6 +48,23 @@ h2 { font-size: 26px; line-height: 1.4; font-weight: 600; }
 .site-head.scrolled { border-bottom-color: var(--line); background: color-mix(in srgb, var(--bg) 90%, transparent); }
 .head-download { flex: none; padding: 6px 16px; border-radius: 980px; background: var(--accent); color: var(--on-accent); font-size: 14px; font-weight: 600; }
 .head-download:hover { text-decoration: none; filter: brightness(1.08); }
+/* 頁首的登入狀態（§25.3）：沒登入是框線的「登入」（跟旁邊實心的「下載」一主一副）；登入了換成頭像（名字的第一個字）和名字，點了到「我的訂閱」；窄的時候只剩頭像 */
+.head-signin { flex: none; padding: 5px 14px; border: 1px solid var(--line); border-radius: 980px; color: var(--text); font-size: 14px; font-weight: 600; white-space: nowrap; }
+.head-signin:hover { background: var(--hover); text-decoration: none; }
+.head-signin svg { display: none; }
+/* 放不下時先縮名字（「…」），不要擠到連結換行：flex-shrink 比別人大很多；min-width: 0 才縮得到比名字短 */
+.head-account { display: flex; flex: 0 100 auto; min-width: 0; align-items: center; gap: 8px; max-width: 190px; padding: 3px 12px 3px 3px; border: 1px solid var(--line); border-radius: 999px; color: var(--text); font-size: 14px; line-height: 1.3; }
+.head-account:hover { background: var(--hover); text-decoration: none; }
+.head-account[hidden], .menu-account[hidden], .head-signin[hidden], .menu-signin[hidden] { display: none; }
+.head-account .who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.avatar { display: grid; flex: none; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--accent); color: var(--on-accent); font-size: 13px; font-weight: 700; line-height: 1; }
+.menu-account, .menu-signin { display: flex; align-items: center; gap: 12px; max-width: 640px; margin: 0 auto 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; color: var(--text); }
+.menu-account:hover, .menu-signin:hover { background: var(--hover); text-decoration: none; }
+.menu-account .avatar, .menu-signin .avatar { width: 36px; height: 36px; font-size: 15px; }
+.avatar.guest { background: var(--soft); color: var(--muted); }
+.menu-account-text { display: grid; min-width: 0; line-height: 1.4; }
+.menu-account-text b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.menu-account-text span { color: var(--muted); font-size: 14px; }
 /* 頂部公告列（§4.12） */
 .announce { position: relative; padding: 8px 48px; background: var(--soft); font-size: 14px; text-align: center; }
 .announce a { color: var(--text); }
@@ -56,6 +73,8 @@ h2 { font-size: 26px; line-height: 1.4; font-weight: 600; }
 .announce-close:hover { background: var(--hover); color: var(--text); }
 .top .home { display: flex; align-items: center; gap: 8px; color: var(--text); font-weight: 600; }
 .top .home:hover { text-decoration: none; }
+/* 頁首的字不換行（日文可以逐字斷，被壓一點就變兩行）：放不下時由帳號的名字縮 */
+.top .home, .top > nav a, .top .lang summary { white-space: nowrap; }
 .top .home img { width: 26px; height: 26px; }
 .top > nav { margin-left: auto; display: flex; align-items: center; gap: 22px; }
 .top > nav a { color: var(--muted); }
@@ -87,6 +106,21 @@ h2 { font-size: 26px; line-height: 1.4; font-weight: 600; }
   .top { gap: 14px; }
   .top .lang { margin-left: auto; }
   .menu { display: block; }
+}
+/* 英文、日文的「Sign in」「ログイン」放不下：「登入」只剩人像圖示。520 以下跟「Download」並排；861～920 連結都還在頁首 */
+@media (max-width: 520px), (min-width: 861px) and (max-width: 920px) {
+  .head-signin { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border-radius: 50%; }
+  .head-signin svg { display: block; }
+  .head-signin span { display: none; }
+}
+/* 920 以下名字也放不下：只剩頭像 */
+@media (max-width: 920px) {
+  .head-account { padding: 0; border: 0; }
+  .head-account .who { display: none; }
+}
+/* 放不下（日文的「日本語」「ダウンロード」最寬）：頭像、「登入」收進 ☰ 的面板（最上面一列） */
+@media (max-width: 420px) {
+  .head-account, .head-signin { display: none; }
 }
 /* 很窄的手機（360 寬）上英文的「English」「Download」放得下 */
 @media (max-width: 400px) {
@@ -554,3 +588,47 @@ footer a:hover { color: var(--text); text-decoration: none; }
 .legal-toc li + li { margin-top: 2px; }
 /* cookie 的名稱這種很長、沒有空白的字，手機上要能斷行，不然整頁可以左右捲 */
 .legal code { overflow-wrap: anywhere; }
+
+
+/* 企業版頁：個人版和企業版的對照、部署與授權（website.md §18） */
+.ent-wide { max-width: 1000px; margin: 0 auto; padding-left: 20px; padding-right: 20px; }
+.ent-compare h2 { text-align: center; }
+.ent-compare .lead { max-width: 40em; margin: 12px auto 0; color: var(--muted); font-size: 17px; text-align: center; text-wrap: balance; }
+.ent-cards { display: grid; gap: 16px; margin-top: 32px; }
+.ent-card { padding: 24px 24px 18px; border: 1px solid var(--line); border-radius: 16px; background: var(--bg); }
+.ent-card-company { background: var(--soft); }
+.ent-card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.ent-card h3 { font-size: 21px; font-weight: 700; }
+.ent-price { color: var(--muted); font-size: 15px; font-weight: 600; white-space: nowrap; }
+.ent-who { margin-top: 4px; color: var(--muted); font-size: 15px; }
+.ent-card dl { margin: 16px 0 0; }
+.ent-card dl div { display: grid; grid-template-columns: 7.5em minmax(0, 1fr); gap: 12px; padding: 11px 0; border-top: 1px solid var(--line); font-size: 15px; }
+.ent-card dt { color: var(--muted); }
+.ent-card dd { margin: 0; }
+.ent-table { position: relative; margin-top: 32px; overflow-x: auto; }
+.ent-table table { width: 100%; min-width: 520px; border-collapse: collapse; font-size: 15px; }
+.ent-table th, .ent-table td { padding: 12px 10px; border-bottom: 1px solid var(--line); text-align: center; vertical-align: middle; }
+.ent-table thead th { color: var(--muted); font-size: 14px; font-weight: 600; }
+.ent-table th[scope="row"], .ent-table thead th:first-child { padding-left: 0; text-align: left; font-weight: 400; }
+.ent-table td { width: 24%; color: var(--muted); font-size: 14px; }
+.ent-table td.yes svg { color: var(--accent); vertical-align: middle; }
+.ent-table .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.ent-deploy-grid { display: grid; gap: 22px; margin-top: 24px; }
+.ent-deploy-grid h3 { font-size: 17px; font-weight: 600; }
+.ent-deploy-grid p { margin-top: 6px; color: var(--muted); font-size: 16px; }
+@media (min-width: 760px) {
+  .ent-cards { grid-template-columns: 1fr 1fr; }
+  .ent-deploy-grid { grid-template-columns: 1fr 1fr; gap: 30px 44px; }
+}
+:lang(en) .ent-card dl div { grid-template-columns: 9em minmax(0, 1fr); }
+/* 手機上三欄直接放得下，不用左右滑才看到企業版那一欄 */
+@media (max-width: 560px) {
+  .ent-table table { min-width: 0; font-size: 14px; }
+  .ent-table th, .ent-table td { padding: 11px 6px; }
+  .ent-table td { width: 27%; font-size: 13px; }
+}
+/* 桌機：部署與授權跟「怎麼導入」同寬，四格一列 */
+@media (min-width: 960px) {
+  .ent-deploy { max-width: 1280px; }
+  .ent-deploy-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 32px; }
+}

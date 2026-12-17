@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Shiyin.LLM;
+using Shiyin.Localization;
 using Shiyin.Notes;
 using Shiyin.Text;
 using Xunit;
@@ -317,6 +318,26 @@ public sealed class LLMTests : IDisposable
 
     static (int, string) Busy(int status, int n) => (status, new JsonObject { ["error"] = new JsonObject { ["message"] = $"busy {n}" } }.ToJsonString());
 
+    /// <summary>串流的請求伺服器忙時同 Fetch：預設重試 3 次；公司的伺服器、拾音雲端（maxBusyRetries: 1）只重試一次（2026-12-15 code review）</summary>
+    [Fact]
+    public async Task StreamBusyRetriesFollowTheLimit()
+    {
+        ApiRequest.RetryDelays = [TimeSpan.Zero, TimeSpan.Zero, TimeSpan.Zero];
+        try
+        {
+            foreach (var (limit, expected) in new[] { ((int?)null, 4), (1, 2) })
+            {
+                var handler = new ScriptedHandler(Busy(503, 1));
+                using var client = new HttpClient(handler);
+                var response = await ApiRequest.Stream(client, () => new HttpRequestMessage(HttpMethod.Post, "http://api.test/v1/chat/completions"), "Test", _ => { },
+                    CancellationToken.None, allowErrors: true, maxBusyRetries: limit);
+                Assert.Equal(503, response!.Status);
+                Assert.Equal(expected, handler.Requests);
+            }
+        }
+        finally { ApiRequest.RetryDelays = DefaultRetryDelays; }
+    }
+
     [Fact]
     public async Task BusyServerRetriesThreeTimes()
     {
@@ -389,6 +410,55 @@ public sealed class LLMTests : IDisposable
             Assert.StartsWith("連不到 OpenAI：", e.Message);
         }
         finally { ApiRequest.NetworkRetryDelay = TimeSpan.FromSeconds(5); }
+    }
+
+    /// <summary>
+    /// 拾音雲端的整理（R164、M§109.8）：沒有 kind 的錯誤、連不上一律「拾音雲端忙碌中」，種類照舊（統計的分類不變）；
+    /// 伺服器帶 kind 的訊息照用；公司的伺服器照原本的寫法
+    /// </summary>
+    [Fact]
+    public async Task CloudSummarizeErrorsAreNeutral()
+    {
+        ApiRequest.RetryDelays = [TimeSpan.Zero, TimeSpan.Zero, TimeSpan.Zero];
+        ApiRequest.NetworkRetryDelay = TimeSpan.FromMilliseconds(10);
+        var probe = NetworkStatus.Probe;
+        NetworkStatus.Probe = () => false;
+        try
+        {
+            async Task<LLMException> Fail(bool cloud, string baseUrl, params (int, string)[] replies)
+            {
+                using var http = new HttpClient(new ScriptedHandler(replies));
+                var api = new OpenAICompatibleApi(Client(), "", baseUrl)
+                {
+                    RequiresModel = false, Name = cloud ? "拾音雲端" : "公司的伺服器", PlainServerErrors = true, CloudNeutral = cloud,
+                    Http = baseUrl.StartsWith("http://127.0.0.1:1") ? null : http, Key = _ => Task.FromResult<string?>("token"),
+                };
+                return await Assert.ThrowsAsync<LLMException>(() => api.GenerateJson("S", "P", OutputFormat.MeetingNotes, CancellationToken.None));
+            }
+            var busy = await Fail(true, "http://cloud.test/v1", (502, "<html>Bad gateway</html>"));
+            Assert.Equal((LLMErrorKind.Failed, "拾音雲端忙碌中，請稍後再試"), (busy.Kind, busy.Message));
+            var refused = await Fail(true, "http://cloud.test/v1", (502, """{"error":{"kind":"upstream_error","message":"這場會議沒辦法用拾音雲端整理，可以改用其他整理工具"}}"""));
+            Assert.Equal("這場會議沒辦法用拾音雲端整理，可以改用其他整理工具", refused.Message);
+            // 沒有 kind 的 403（代理擋下的）不是帳號的問題、不露出 HTTP 代碼；401 是登入失效
+            var blocked = await Fail(true, "http://cloud.test/v1", (403, "<html>Blocked</html>"));
+            Assert.Equal((LLMErrorKind.Failed, "拾音雲端忙碌中，請稍後再試"), (blocked.Kind, blocked.Message));
+            var expired = await Fail(true, "http://cloud.test/v1", (401, "<html>Unauthorized</html>"));
+            Assert.Equal((LLMErrorKind.Rejected, "拾音雲端的登入已失效，請重新登入"), (expired.Kind, expired.Message));
+            var limited = await Fail(true, "http://cloud.test/v1", (429, "<html>Too many</html>"));
+            Assert.Equal((LLMErrorKind.Limited, "拾音雲端忙碌中，請稍後再試"), (limited.Kind, limited.Message));
+            var tooLarge = await Fail(true, "http://cloud.test/v1", (413, """{"error":{"kind":"too_large","message":"這場會議太長了"}}"""));
+            Assert.Equal("這場會議太長了", tooLarge.Message);
+            var unreachable = await Fail(true, "http://127.0.0.1:1/v1");
+            Assert.Equal((LLMErrorKind.Unreachable, "拾音雲端忙碌中，請稍後再試"), (unreachable.Kind, unreachable.Message));
+            var company = await Fail(false, "http://company.test/v1", (502, "<html>Bad gateway</html>"));
+            Assert.StartsWith("公司的伺服器 回傳 HTTP 502", company.Message);
+        }
+        finally
+        {
+            NetworkStatus.Probe = probe;
+            ApiRequest.RetryDelays = DefaultRetryDelays;
+            ApiRequest.NetworkRetryDelay = TimeSpan.FromSeconds(5);
+        }
     }
 
     /// <summary>取消在 1 秒內停下（R20.5）</summary>
@@ -538,6 +608,41 @@ public sealed class LLMTests : IDisposable
             Assert.Equal("Codex 的用量額度用完了，等恢復後再試，或到設定 → 整理工具先換成 Claude Code 或 API。\n"
                 + "Codex 的訊息：ERROR: You've hit your usage limit. Upgrade to Pro (https://chatgpt.com/explore/pro) or try again in 4 days 2 hours.", e.Message);
             Assert.False(LLMException.IsLoginMessage(e.Message));
+        }
+        finally { TempDirectory.Delete(dir); }
+    }
+
+    /// <summary>codex 失敗（GitHub #60）：stderr 前面照抄的提示詞不顯示，只給「ERROR:」那幾行（一樣的只留一行）；
+    /// 預設的模型不能用 ChatGPT 帳號時是設定問題，說要去填模型（同 Mac 的 CodexCLI.unsupportedModelAdvice）</summary>
+    [Fact]
+    public async Task CodexErrorsShowOnlyTheErrorLines()
+    {
+        if (OperatingSystem.IsWindows()) Assert.Skip("假的 CLI 是 sh 腳本，只在有 /bin/sh 的機器跑");
+        var dir = TempDirectory.Create();
+        try
+        {
+            var codex = Path.Combine(dir, "codex");
+            async Task Fake(string error)
+            {
+                await File.WriteAllTextAsync(codex, "#!/bin/sh\ncat > /dev/null\n"
+                    + "echo 'user' >&2\necho '這是連線測試。逐字稿：' >&2\necho '[00:00] 說話者 1：大家好' >&2\n"
+                    + $"echo \"{error}\" >&2\necho \"{error}\" >&2\nexit 1\n");
+                File.SetUnixFileMode(codex, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            }
+            Task<LLMException> Run(string model) => Assert.ThrowsAsync<LLMException>(() =>
+                new LLMClient(new MemoryKeys([]), new FixedTool(codex), new ProcessRunner(), http).Generate(LLMProvider.Codex, model, "S", "P", Deadline));
+
+            await Fake("ERROR: The 'gpt-6.3-astra' model is not supported when using Codex with a ChatGPT account.");
+            var e = await Run("");
+            Assert.Equal(LLMErrorKind.NotConfigured, e.Kind);
+            Assert.Equal("Codex 預設的模型 gpt-6.3-astra 不能用 ChatGPT 帳號登入使用。請到設定 → 整理工具的「模型」填一個帳號能用的模型（在終端機執行 codex、輸入「/model」可以看到）。", e.Message);
+            e = await Run("gpt-6.3-astra");
+            Assert.Equal("模型 gpt-6.3-astra 不能用 ChatGPT 帳號登入的 Codex 使用。請到設定 → 整理工具換一個模型（在終端機執行 codex、輸入「/model」可以看到能用的），或留空用預設。", e.Message);
+
+            await Fake("ERROR: stream disconnected before completion");
+            e = await Run("");
+            Assert.Equal(LLMErrorKind.Failed, e.Kind);
+            Assert.Equal("ERROR: stream disconnected before completion", e.Message);
         }
         finally { TempDirectory.Delete(dir); }
     }

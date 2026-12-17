@@ -32,7 +32,7 @@ public static partial class ControlPipe
                 main.RenamePersonUi(renameId);
                 return Ok;
             // 照 Sheet 樣子的對話框（R106、design-windows §11.39；同 Mac 的 exportui、preview editinfo|replace|rediarize）：
-            // dialogui <export|rediarize|editinfo|replace|split|trash|purge> <會議 id[,…]> [段落 id（split）或錯誤寫法（replace）]，
+            // dialogui <export|rediarize|editinfo|replace|split|purge> <會議 id[,…]> [段落 id（split）或錯誤寫法（replace）]（移到垃圾桶不確認了，R160.3：用 trashmany），
             // 開著的是哪一個看 state 的 sheet（標題）
             case "dialogui" when args.Length > 2 && main is not null:
             {
@@ -50,10 +50,16 @@ public static partial class ControlPipe
                         if (main.State.Detail?.Segments.FirstOrDefault(s => s.Id == segmentId) is not { } segment) return new JsonObject { ["error"] = "no such segment" };
                         _ = Dialogs.SplitSegment(main, main.State.Detail, segment);
                         break;
-                    case "trash": _ = main.ConfirmTrash(ids); break;
                     case "purge": _ = main.ConfirmPurge(ids); break;
                     default: return new JsonObject { ["error"] = "unknown dialog" };
                 }
+                return Ok;
+            }
+            // 重新命名說話者的對話框（R160.2，同 Mac 的 renameui speaker）：renameui speaker <說話者編號>（目前選的會議）
+            case "renameui" when args.Length > 2 && args[1] == "speaker" && main is not null:
+            {
+                if (main.State.Detail is not { } speakerDetail || !int.TryParse(args[2], out var speakerIdx)) return new JsonObject { ["error"] = "speaker" };
+                _ = Dialogs.RenameSpeaker(main, speakerDetail, speakerIdx);
                 return Ok;
             }
             // 重新命名的對話框（R102、design-windows §11.35，同 Mac）：renameui <meeting|folder|person|bookmark|newfolder> <id、名稱或會議 id,…>
@@ -78,7 +84,7 @@ public static partial class ControlPipe
             // 回傳新的 id（建不了是 null，原因看提示）
             case "foldernew" when args.Length > 1:
                 return new JsonObject { ["folderId"] = host.Controller.CreateFolder(args[1], Id(2)) };
-            // foldermove <id> <上層 id|top>：等於「移到…」選那一層（R153.4，同 Mac）；不行時 error 是原因（FolderProblem）
+            // foldermove <id> <上層 id|top>：等於「移到」選那一層（R153.4，同 Mac）；不行時 error 是原因（FolderProblem）
             case "foldermove" when args.Length > 2 && Id(1) is long moveFolder:
             {
                 long? parent = args[2] == "top" ? null : Id(2);
@@ -136,6 +142,15 @@ public static partial class ControlPipe
             // folder <會議 id> <資料夾|->：移到資料夾（- 是移出，同 Mac；準備示範資料用；沒有這個資料夾就建一個）
             case "folder" when args.Length > 2 && Id(1) is long folderMeeting:
                 host.Controller.MoveToFolder(folderMeeting, args[2] == "-" ? null : Ensure(args[2]));
+                return Ok;
+            // 在紀錄、標題改字後建議一起改逐字稿（M§137，名稱同 Mac）：termfix（目前的建議）；termfixopen（＝按「一起改…」）
+            case "termfix":
+                return host.Controller.TermFix is { } fix
+                    ? new JsonObject { ["meetingId"] = fix.MeetingId, ["from"] = fix.Offer.From, ["to"] = fix.Offer.To, ["segments"] = fix.Offer.Segments }
+                    : new JsonObject { ["meetingId"] = -1, ["from"] = "", ["to"] = "", ["segments"] = 0 };
+            case "termfixopen" when main is not null && host.Controller.TermFix is { } openFix:
+                host.Controller.ClearTermFix();
+                _ = Dialogs.Replace(main, openFix.MeetingId, openFix.Offer.From, openFix.Offer.To);
                 return Ok;
             // noteitem <editui|edit|delete|cancel> <summary|decisions|actionItems|openQuestions|topic|custom|person> <位置> [第二個位置] [文字]：
             // 選取中的會議的一條紀錄（editui 打開就地改的輸入框、edit 直接存、delete 刪掉）

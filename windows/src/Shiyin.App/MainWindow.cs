@@ -90,6 +90,7 @@ public sealed partial class MainWindow : Window
     /// <summary>錄音中的畫面、錄音中提問（M§129；DEBUG 的控制通道）</summary>
     public RecordingPanel Recording => detailView.Recording;
     public Views.LiveAsk LiveAsk => detailView.LiveAsk;
+    public Views.AskTab AskTab => detailView.AskTab;
     /// <summary>主視窗目前是前景（Activated 事件）</summary>
     public bool IsForeground { get; private set; }
     bool updatingSelection;
@@ -226,6 +227,38 @@ public sealed partial class MainWindow : Window
         host.Controller.Reveal += id => host.Post(() => Reveal(id));
         // 再找不確定的地方找到了（M§88）：選取中的那場展開待確認（紀錄存檔後畫面會跟著重畫）
         host.Controller.MoreReviewFound += (id, count) => host.Post(() => { if (count > 0 && State.Selection == id) State.ReviewExpanded = true; });
+        // 檢查可能聽錯的字做完、失敗（GitHub #60，同 Mac）：輔助工作不發通知，正在看這場時才說
+        host.Controller.Corrected += (id, count, error) => host.Post(() =>
+        {
+            var manual = State.ManualChecks.Remove(id);
+            if (State.Selection != id) return;
+            if (State.HelperResult?.MeetingId == id) State.HelperResult = null;
+            // 找到的話逐字稿上方有一直在的那一條，提示一下就好；手動檢查沒找到要留著（GitHub #67），自動的照舊用提示
+            if (count is 0 && manual) State.HelperResult = new(id, L.T("沒有找到可能聽錯的字"));
+            else if (count is 0) ShowNotice(L.T("沒有找到可能聽錯的字"));
+            else if (count is int n) ShowNotice(L.F("找到 %lld 個可能聽錯的地方，標在逐字稿上", n));
+            else if (error is not null) ShowError(L.F("檢查可能聽錯的字失敗：%@", error.Message));
+            detailView.UpdateStatus();
+        });
+        // 重新辨識說話者做完（M§23.3）：正在看這場時留在狀態列（GitHub #67），看別場時用提示
+        host.Controller.Rediarized += (id, count) => host.Post(() =>
+        {
+            // 失敗、取消（錯誤另外說）：收起上次的結果，不跟錯誤訊息矛盾
+            if (count is not int n)
+            {
+                if (State.HelperResult?.MeetingId == id) { State.HelperResult = null; detailView.UpdateStatus(); }
+                return;
+            }
+            var text = L.F("已重新辨識說話者：分出 %lld 位。名字請再確認一下；會議紀錄要更新的話，請重新整理會議紀錄。", n);
+            if (State.Selection != id) { ShowNotice(text); return; }
+            State.HelperResult = new(id, text);
+            detailView.UpdateStatus();
+        });
+        // 重新轉錄完：上次檢查、重新辨識的結果已經不是這份逐字稿的了
+        host.Runner.Finished += (job, _) => host.Post(() =>
+        {
+            if (job.Kind == JobKind.Transcribe && State.HelperResult?.MeetingId == job.MeetingId) { State.HelperResult = null; detailView.UpdateStatus(); }
+        });
         // 一次還原好幾場（R88）：回到會議列表、選取那幾場
         host.Controller.RevealMany += ids => host.Post(() => State.RevealMany(ids));
         host.Recorder.Changed += () => host.Post(ShowRecorderAlerts);
@@ -448,10 +481,10 @@ public sealed partial class MainWindow : Window
             var i = (int)tab;
             Accelerator(VirtualKey.Number1 + i, VirtualKeyModifiers.Control, () => { if (State.Detail is not null) State.SetTab(tab); });
         }
-        // Ctrl+Delete：選取的會議（多選時是全部，R88.1）移到垃圾桶
+        // Ctrl+Delete：選取的會議（多選時是全部，R88.1）移到垃圾桶，不確認（R160.3）
         Accelerator(VirtualKey.Delete, VirtualKeyModifiers.Control, () =>
         {
-            if (!State.ShowTrash && !State.ShowsPeople && !State.ShowsGlossary && SelectedMeetings() is { Count: > 0 } ids) _ = ConfirmTrash(ids);
+            if (!State.ShowTrash && !State.ShowsPeople && !State.ShowsGlossary && SelectedMeetings() is { Count: > 0 } ids) Trash(ids);
         });
         // 會議內容的文字大小（R59.1）：Ctrl+=（加號那顆，按不按 Shift 都算）、數字鍵盤的 +；Ctrl+-；Ctrl+0。
         // 不用 KeyboardAccelerator：游標在輸入框（搜尋框、筆記）時，TextBox 會把 Ctrl+- 當成「插入選擇性連字號」吃掉，
@@ -600,7 +633,7 @@ public sealed partial class MainWindow : Window
 
     /// <summary>
     /// 選了兩場以上的會議（R88、M§62、design-windows §11.23）：置中的圖示、「已選取 N 場會議」、說明、能一起做的事
-    /// （移到資料夾、移到垃圾桶…；垃圾桶裡是還原、永久刪除…）。排法同沒選會議時的畫面
+    /// （移到資料夾、移到垃圾桶；垃圾桶裡是還原、永久刪除…）。排法同沒選會議時的畫面
     /// </summary>
     FrameworkElement MultiSelectionPane(List<long> ids)
     {
@@ -626,7 +659,8 @@ public sealed partial class MainWindow : Window
             // 打開時才重建：資料夾可能改了
             menu.Opening += (_, _) => Ui.Guard(Fill);
             folder.Flyout = menu;
-            buttons = Ui.Row(8, folder, Ui.Button(L.T("移到垃圾桶…"), () => _ = ConfirmTrash(ids)));
+            // 可以還原的不確認、不加「…」（R160.3、D252），做完提示
+            buttons = Ui.Row(8, folder, Ui.Button(L.T("移到垃圾桶"), () => Trash(ids)));
             // 先轉錄這幾場（R122.3、M§96.3）：同選單的第一項
             if (PrioritizeTitle(ids) is { } prioritize)
                 buttons.Children.Insert(0, Ui.Button(prioritize, () => host.Controller.PrioritizeTranscription(ids, announce: true)));
@@ -652,6 +686,8 @@ public sealed partial class MainWindow : Window
             var clock = Ui.Text(TimeFormat.String(recorder.ElapsedSeconds), 14, wrap: false);
             var open = new Button { Content = Ui.Row(6, dot, clock) };
             ToolTipService.SetToolTip(open, recorder.IsPaused ? L.T("已暫停，點一下打開錄音中的會議") : L.T("錄音中，點一下打開這場會議"));
+            // 按鈕上只有紅點和時間：螢幕閱讀器唸提示的字（R160.14）
+            AutomationProperties.SetName(open, recorder.IsPaused ? L.T("已暫停，點一下打開錄音中的會議") : L.T("錄音中，點一下打開這場會議"));
             open.Click += (_, _) => { if (recorder.MeetingId is long id) Reveal(id); };
             toolbar.Children.Add(open);
             toolbar.Children.Add(Ui.Button(L.T("停止"), recorder.Stop, tooltip: L.T("停止錄音並開始轉錄（Ctrl+R）")));

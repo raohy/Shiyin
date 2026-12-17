@@ -375,6 +375,23 @@
         }
       }
     },
+    "Codex 預設的模型 %@ 不能用 ChatGPT 帳號登入使用。請到設定 → 整理工具的「模型」填一個帳號能用的模型（在終端機執行 codex、輸入「/model」可以看到）。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codex's default model %@ isn't available when signed in with a ChatGPT account. Go to Settings → Summarizer and enter a model your account can use in “Model” (run codex in Terminal and type “/model” to see them)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codex 默认的模型 %@ 不能用 ChatGPT 账号登录使用。请到设置 → 整理工具的“模型”填一个账号能用的模型（在终端运行 codex、输入“/model”可以看到）。"
+          }
+        }
+      }
+    },
     "Codex（這台電腦已經裝了 codex CLI）": {
       "extractionState": "manual",
       "localizations": {
@@ -1293,6 +1310,23 @@
         }
       }
     },
+    "伺服器忙碌中，請稍候": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the server is busy, please wait"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "服务器忙碌中，请稍候"
+          }
+        }
+      }
+    },
     "你放的會議留在這台電腦的同名資料夾": {
       "extractionState": "manual",
       "localizations": {
@@ -1459,6 +1493,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "传给同事、建立链接，或存成 .shiyin 文件传给别人"
+          }
+        }
+      }
+    },
+    "內容太大，拾音雲端沒辦法處理": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This is too large for Shiyin Cloud to handle."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "内容太大，拾音云端没办法处理"
           }
         }
       }
@@ -1718,6 +1769,23 @@
         }
       }
     },
+    "前半句是": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "First part by"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "前半句是"
+          }
+        }
+      }
+    },
     "加好之後在 AI 工具裡直接問，例如「列出我這週的會議」「上週所有會議的待辦有哪些」「找出提到預算的會議，整理成一段給主管」，也可以跟其他工具一起用（把待辦開成工單、寫週報）。回答裡的會議連結點了會打開拾音、跳到那個時間點。": {
       "extractionState": "manual",
       "localizations": {
@@ -1922,6 +1990,23 @@
         }
       }
     },
+    "取消重點": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove Bookmark"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取消重点"
+          }
+        }
+      }
+    },
     "另存一份": {
       "extractionState": "manual",
       "localizations": {
@@ -2071,6 +2156,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "在打开的网页登录，登录完会回到拾音"
+          }
+        }
+      }
+    },
+    "在逐字稿點「說話者 1」改成名字，拾音就會記住他的聲音。先錄一段自己的聲音，第一場會議就認得你。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Click \"Speaker 1\" in a transcript and give them a name, and Shiyin remembers their voice. Record your own voice first, and Shiyin knows you from the first meeting."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在文字稿点“说话人 1”改成名字，拾音就会记住他的声音。先录一段自己的声音，第一场会议就认得你。"
           }
         }
       }
@@ -2631,6 +2733,35 @@
         }
       }
     },
+    "找到 %lld 個可能聽錯的地方，標在逐字稿上": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Found %lld possible misheard word, marked in the transcript"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Found %lld possible misheard words, marked in the transcript"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "找到 %lld 个可能听错的地方，标在文字稿上"
+          }
+        }
+      }
+    },
     "找詞，或打新的詞按 Enter 加入": {
       "extractionState": "manual",
       "localizations": {
@@ -2644,6 +2775,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "找词，或打新的词按 Enter 加入"
+          }
+        }
+      }
+    },
+    "把一句拆成兩句（前半句是「%@」、後半句是「%@」說的）": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Split a line (first part by “%@”, second part by “%@”)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "把一句拆成两句（前半句是“%@”、后半句是“%@”说的）"
           }
         }
       }
@@ -2869,6 +3017,57 @@
         }
       }
     },
+    "拾音雲端忙碌中，%lld 秒後自動再試": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shiyin Cloud is busy. Retrying automatically in %lld seconds"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拾音云端忙碌中，%lld 秒后自动再试"
+          }
+        }
+      }
+    },
+    "拾音雲端忙碌中，已改在這台電腦轉錄": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shiyin Cloud is busy. Transcribing on this computer instead"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拾音云端忙碌中，已改在这台电脑转写"
+          }
+        }
+      }
+    },
+    "拾音雲端忙碌中，請稍後再試": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shiyin Cloud is busy right now. Please try again later."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拾音云端忙碌中，请稍后再试"
+          }
+        }
+      }
+    },
     "拾音雲端的憑證不受這台電腦信任：所在的網路可能攔截了連線，換一個網路再試": {
       "extractionState": "manual",
       "localizations": {
@@ -2882,6 +3081,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "拾音云端的证书不受这台电脑信任：所在的网络可能拦截了连接，换一个网络再试"
+          }
+        }
+      }
+    },
+    "拾音雲端的連線被轉到別的網址：所在的網路可能攔截了連線，換一個網路再試。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The connection to Shiyin Cloud was redirected. Your network may be intercepting it; try a different network."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拾音云端的连接被转到别的网址：所在的网络可能拦截了连接，换一个网络再试。"
           }
         }
       }
@@ -3668,6 +3884,23 @@
         }
       }
     },
+    "會議上傳沒有完成，請稍後再試": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The meeting didn't finish uploading. Please try again later."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "会议上传没有完成，请稍后再试"
+          }
+        }
+      }
+    },
     "會議內容的文字回到實際大小": {
       "extractionState": "manual",
       "localizations": {
@@ -3855,6 +4088,23 @@
         }
       }
     },
+    "模型 %@ 不能用 ChatGPT 帳號登入的 Codex 使用。請到設定 → 整理工具換一個模型（在終端機執行 codex、輸入「/model」可以看到能用的），或留空用預設。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The model %@ isn't available in Codex when signed in with a ChatGPT account. Go to Settings → Summarizer and choose another model (run codex in Terminal and type “/model” to see the ones you can use), or leave it blank to use the default."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模型 %@ 不能用 ChatGPT 账号登录的 Codex 使用。请到设置 → 整理工具换一个模型（在终端运行 codex、输入“/model”可以看到能用的），或留空用默认。"
+          }
+        }
+      }
+    },
     "模型只需要下載一次，之後轉錄都不需要網路。可以先按「下一步」，在背景繼續下載；快速辨識的模型下載好就能錄音，正式轉錄的模型下載好之前先用快速辨識。": {
       "extractionState": "manual",
       "localizations": {
@@ -3868,6 +4118,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "模型只需要下载一次，之后转写都不需要网络。可以先按“下一步”，在背景继续下载；快速识别的模型下载好就能录音，正式转写的模型下载好之前先用快速识别。"
+          }
+        }
+      }
+    },
+    "檢查可能聽錯的字失敗：%@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't check for misheard words: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "检查可能听错的字失败：%@"
           }
         }
       }
@@ -4110,6 +4377,23 @@
         }
       }
     },
+    "沒有找到可能聽錯的字": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No possible misheard words found"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有找到可能听错的字"
+          }
+        }
+      }
+    },
     "沒辦法刪除認證管理員裡的 key（錯誤代碼 %lld）": {
       "extractionState": "manual",
       "localizations": {
@@ -4344,6 +4628,57 @@
           "stringUnit": {
             "state": "translated",
             "value": "目前不整理：录音、转写、文字稿全部留在这台电脑。"
+          }
+        }
+      }
+    },
+    "目前沒有網路，已改在這台電腦轉錄": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No internet connection. Transcribing on this computer instead"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前没有网络，已改在这台电脑转写"
+          }
+        }
+      }
+    },
+    "目前沒有網路，請連上網路後再試": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No internet connection. Please connect and try again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前没有网络，请连上网络后再试"
+          }
+        }
+      }
+    },
+    "目前沒有網路，連上後會自動再試": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No internet connection. Retrying automatically once you're connected"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前没有网络，连上后会自动再试"
           }
         }
       }
@@ -5099,6 +5434,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "转写完会自动整理。“记录”标签页由上而下是摘要、决议、待办、未决问题和依议题分段的讨论；每一条后面的时间点点一下，就从录音那里开始播放。模板菜单可以换成一对一、访谈、课堂／演讲、脑力激荡等格式，换完从“更多 → 重新处理”选“重新整理会议记录”。想找某件事，可以在“提问”标签页直接问，回答会附上时间点；侧边栏上方的提问按钮可以一次问所有会议。"
+          }
+        }
+      }
+    },
+    "轉錄模型下載中 %lld%%（%@），下載好之前先用快速辨識轉錄。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcription model %lld%% downloaded (%@); fast recognition is used until it finishes."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "转写模型下载中 %lld%%（%@），下载好之前先用快速识别转写。"
           }
         }
       }
@@ -5919,6 +6271,23 @@
         }
       }
     },
+    "錄音上傳沒有完成，請稍後再試": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The recording didn't finish uploading. Please try again later."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "录音上传没有完成，请稍后再试"
+          }
+        }
+      }
+    },
     "錄音中在螢幕上方正中間顯示錄音的時間和提醒，全螢幕開會、分享畫面時也看得到，分享畫面拍不到它。偵測到線上會議時的「要開始錄音嗎？」也在這裡。": {
       "extractionState": "manual",
       "localizations": {
@@ -6102,6 +6471,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "录音会送到 %@（公司的服务器）转写，转完就删；说话人识别也在服务器上做，声纹只存在这台电脑。会参考词汇表。连不上时会等，也可以改在这台电脑转写。"
+          }
+        }
+      }
+    },
+    "錄音會送到拾音雲端轉錄，轉完就刪，扣方案的雲端轉錄分鐘；說話者辨識也在伺服器上做，聲紋只存在這台電腦。會參考詞彙表。忙碌時會等，也可以改在這台電腦轉錄。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recordings are sent to Shiyin Cloud for transcription and deleted afterward, using your plan's cloud transcription minutes. Speakers are also recognized on the server, and voiceprints stay on this computer. Uses the glossary. If it's busy it waits, or you can transcribe on this computer instead."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "录音会送到拾音云端转写，转完就删，扣方案的云端转写分钟；说话人识别也在服务器上做，声纹只存在这台电脑。会参考词汇表。忙碌时会等，也可以改在这台电脑转写。"
           }
         }
       }

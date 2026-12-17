@@ -3,10 +3,12 @@ import SwiftUI
 /// 菜单列图标：闲置、录音中、工作中三种状态（R13.1）
 struct MenuBarLabel: View {
     @Environment(AppModel.self) private var model
+    /// 录音岛的设置（R81.8）：录音中关掉时要马上显示时间，所以观察这个值（RecordingIsland.isEnabled 是直接读 UserDefaults，画面不会跟着变）
+    @AppStorage(AppSettings.recordingIslandKey) private var recordingIsland = true
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        Image(systemName: model.menuBarSymbol)
+        label
             .onAppear {
                 // 菜单列图标一直存在，用它提供「重新打开主窗口」的方法
                 let open = openWindow
@@ -17,6 +19,21 @@ struct MenuBarLabel: View {
                     }
                 }
             }
+    }
+}
+
+extension MenuBarLabel {
+    /// 录音中而且录音岛没在显示（关掉了、系统的动态岛，R81.11）时，图标旁边加经过的时间：在别的 app 里也看得到录了多久
+    @ViewBuilder
+    private var label: some View {
+        if model.recorder.isRecording, !recordingIsland {
+            HStack(spacing: 4) {
+                Image(systemName: model.menuBarSymbol)
+                Text(TimeFormat.string(Double(model.recorder.elapsedSeconds))).monospacedDigit()
+            }
+        } else {
+            Image(systemName: model.menuBarSymbol)
+        }
     }
 }
 

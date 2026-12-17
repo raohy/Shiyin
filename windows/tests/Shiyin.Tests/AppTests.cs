@@ -328,6 +328,20 @@ public sealed class AppTests : IDisposable
         Assert.Null(db.Meeting(id));
     }
 
+    /// <summary>標記重點對到的句子（R8.5、M§74）：後半句的開頭離前半句不到 0.05 秒時，前半句的標記不算到後半句；播放跟隨照舊多算 0.05 秒</summary>
+    [Fact]
+    public void BookmarkMapsToItsOwnSentence()
+    {
+        var id = db.InsertMeeting(new Meeting { SourceFilename = "a" }, null).Id!.Value;
+        db.SaveTranscript(id, [
+            new Segment { MeetingId = id, Seq = 0, Start = 4.20, End = 4.24, Text = "大家" },
+            new Segment { MeetingId = id, Seq = 1, Start = 4.24, End = 5.0, Text = "好，今天的週會" }], 5, 0);
+        var detail = MeetingDetail.Load(db, id)!;
+        var (first, second) = (detail.Segments[0].Id, detail.Segments[1].Id);
+        Assert.Equal((first, second, (long?)null), (detail.BookmarkSegmentId(4.20), detail.BookmarkSegmentId(4.24), detail.BookmarkSegmentId(4.0)));
+        Assert.Equal(second, detail.SegmentId(4.20));
+    }
+
     /// <summary>
     /// 「產生精簡版」（R96.2、M§70）：沒設整理工具、整理工具還沒準備好時不排、說原因；排的是輔助線的 clean（不改會議的狀態），
     /// 已經在排時不重複排；失敗的原因帶到 MeetingDetail.CleanFailure
@@ -1141,8 +1155,146 @@ public sealed class AppTests : IDisposable
         // 不在這幾場會議裡的出處拿掉
         Assert.DoesNotContain(answer.Citations, c => c.MeetingId == 99);
         Assert.Equal("recent", all.Scope);
+        Assert.Null(answer.Folder);
+        // 範圍是「目前的資料夾」：回答記下是哪個資料夾（重新回答用原本的，2026-12-15 code review）
+        var folder = db.CreateFolder("專案 A");
+        db.SetFolder([id], folder);
+        var inFolder = await ask.AskAll("預算怎麼決定", AskScope.Folder, folder, default);
+        Assert.Equal("folder", inFolder.Scope);
+        Assert.Equal(folder, AskPrompt.Answer.Decode(inFolder.Answer)!.Folder);
+        Assert.Equal([id], AskPrompt.Answer.Decode(inFolder.Answer)!.MeetingIds!);
         Assert.Null(ask.UnavailableReason);
         Assert.NotNull(new AskService(db, AppSettings.InMemory(new Dictionary<string, string> { ["llmProvider"] = "none" }), Llm()).UnavailableReason);
+    }
+
+    /// <summary>在紀錄、標題改字之後建議一起改逐字稿（R163、M§137）：就地改一條紀錄、改標題（重新命名也走 UpdateInfo）都會出建議；
+    /// 逐字稿找不到、整句改寫時不出；ClearTermFix 收起來</summary>
+    [Fact]
+    public void EditingNotesOrTitleOffersTranscriptFix()
+    {
+        var controller = Controller(AppSettings.InMemory(), out _);
+        var id = db.InsertMeeting(new Meeting { SourceFilename = "週會", Title = "Lumio 進度週會", MeetingDate = "2026-12-15", Source = "import" }, null).Id!.Value;
+        db.SaveTranscript(id, [new Segment { MeetingId = id, End = 2, Text = "李佳欣你可以嗎", Speaker = 1 },
+                               new Segment { MeetingId = id, Start = 2, End = 4, Text = "我們看一下 Lumio 的進度", Speaker = 1 }], 4, 1);
+        // 存紀錄時會議標題換成紀錄給的標題（使用者沒鎖住時），所以兩邊一樣
+        db.SaveNotes(id, new MeetingNotes { Title = "Lumio 進度週會", Summary = [new("請李佳欣寫還原步驟")] }, "claude", "整理", NotesSource.Generated);
+
+        controller.EditNoteItem(id, NoteItemRef.Summary(0), "請李嘉欣寫還原步驟");
+        Assert.Equal(new TermFixOffer(id, new TermFix.Offer("李佳欣", "李嘉欣", 1)), controller.TermFix);
+
+        controller.UpdateInfo(id, "Lumeo 進度週會", "2026-12-15", "");
+        Assert.Equal(new TermFixOffer(id, new TermFix.Offer("Lumio", "Lumeo", 1)), controller.TermFix);
+        controller.ClearTermFix();
+        Assert.Null(controller.TermFix);
+
+        // 改回逐字稿沒有的寫法（「李嘉欣」不在逐字稿）：不出建議
+        controller.EditNoteItem(id, NoteItemRef.Summary(0), "請李佳欣寫還原步驟");
+        Assert.Null(controller.TermFix);
+        // 再出一次建議，然後整句改寫：不出建議，上一個也清掉
+        controller.EditNoteItem(id, NoteItemRef.Summary(0), "請李嘉欣寫還原步驟");
+        Assert.NotNull(controller.TermFix);
+        controller.EditNoteItem(id, NoteItemRef.Summary(0), "下週再說");
+        Assert.Null(controller.TermFix);
+
+        // 還沒有標題（畫面上是檔名）：第一次取名不是換掉一個詞，不提示
+        var untitled = db.InsertMeeting(new Meeting { SourceFilename = "Zoom 0115.m4a", MeetingDate = "2026-12-15", Source = "import" }, null).Id!.Value;
+        db.SaveTranscript(untitled, [new Segment { MeetingId = untitled, End = 2, Text = "0115 那天的會", Speaker = 1 }], 2, 1);
+        controller.UpdateInfo(untitled, "Zoom 週會", "2026-12-15", "");
+        Assert.Null(controller.TermFix);
+    }
+
+    /// <summary>
+    /// 提問邊產生邊顯示（R161、M§136.4、design-windows §11.83）：Anthropic 的 event-stream 一小段一小段交給 AskRun.Partial、最後存成一題（含 AI 的建議）；
+    /// 停止時存到目前為止的、標 stopped；重新回答換掉同一題（同一個 id，位置不變），追問只帶那一題前面的
+    /// </summary>
+    [Fact]
+    public async Task AskStreamsStopsAndReplaces()
+    {
+        const string full = """{"answer":"小王負責寄信，下週三前寄出。","points":[{"text":"小王寫範本","sources":[1]}],"suggestions":["可以先問小王語氣"],"found":true,"citations":[{"time":"00:03","quote":"我來寫"}]}""";
+        var delay = 20;
+        var bodies = new List<JsonNode>();
+        server.Handle = async c =>
+        {
+            using (var reader = new StreamReader(c.Request.InputStream)) lock (bodies) bodies.Add(JsonNode.Parse(reader.ReadToEnd())!);
+            c.Response.ContentType = "text/event-stream";
+            c.Response.SendChunked = true;
+            async Task Send(string data)
+            {
+                var bytes = Encoding.UTF8.GetBytes("data: " + data + "\n\n");
+                await c.Response.OutputStream.WriteAsync(bytes);
+                await c.Response.OutputStream.FlushAsync();
+                await Task.Delay(delay);
+            }
+            try
+            {
+                await Send("""{"type":"content_block_start","index":0,"content_block":{"type":"tool_use","name":"save_answer","input":{}}}""");
+                for (var i = 0; i < full.Length; i += 6)
+                    await Send(new JsonObject { ["type"] = "content_block_delta", ["index"] = 0,
+                        ["delta"] = new JsonObject { ["type"] = "input_json_delta", ["partial_json"] = full[i..Math.Min(full.Length, i + 6)] } }.ToJsonString());
+                await Send("""{"type":"message_delta","delta":{"stop_reason":"tool_use"}}""");
+            }
+            catch (Exception e) when (e is IOException or System.Net.HttpListenerException or ObjectDisposedException) { }   // 停止時 app 先斷線
+            try { c.Response.Close(); } catch (Exception e) when (e is System.Net.HttpListenerException or ObjectDisposedException) { }
+        };
+        var settings = AppSettings.InMemory(new Dictionary<string, string> { ["llmProvider"] = "anthropic" });
+        var id = db.InsertMeeting(new Meeting { SourceFilename = "週會", MeetingDate = "2026-12-15", Source = "import" }, null).Id!.Value;
+        var ask = new AskService(db, settings, Llm());
+
+        // 1. 出字、存成一題
+        var drafts = new List<AskPrompt.Answer>();
+        var first = await ask.AskMeeting(id, "誰寄信？", default, new AskRun { Question = "誰寄信？", Partial = a => { lock (drafts) drafts.Add(a); } });
+        Assert.True((bool)bodies[^1]["stream"]!);
+        lock (drafts) Assert.NotEmpty(drafts);
+        var saved = AskPrompt.Answer.Decode(first.Answer)!;
+        Assert.Equal(["可以先問小王語氣"], saved.Suggestions!);
+        Assert.Equal(["00:03"], saved.Citations.Select(c => c.Time));
+        Assert.False(saved.Stopped);
+
+        // 2. 停止：存到目前為止的、標 stopped
+        delay = 120;
+        var source = new CancellationTokenSource();
+        var run = new AskRun { Question = "第二題", Partial = _ => { } };
+        var task = ask.AskMeeting(id, "第二題", source.Token, run);
+        for (var i = 0; i < 60 && run.Draft is not { Text.Length: > 0 }; i++) await Task.Delay(100);
+        Assert.NotNull(run.Draft);
+        source.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => task);
+        var stopped = ask.SaveStopped(run)!;
+        Assert.True(AskPrompt.Answer.Decode(stopped.Answer)!.Stopped);
+        Assert.Equal(["誰寄信？", "第二題"], db.Questions(id).Select(q => q.Question));
+
+        // 3. 重新回答第一題：換掉同一題，追問只帶那一題前面的（第一題前面沒有）
+        delay = 1;
+        var again = await ask.AskMeeting(id, "誰寄信？", default, new AskRun { Question = "誰寄信？", Replacing = first.Id, Partial = _ => { } });
+        Assert.Equal(first.Id, again.Id);
+        Assert.Equal([first.Id, stopped.Id], db.Questions(id).Select(q => q.Id));
+        Assert.DoesNotContain("第二題", bodies[^1]["messages"]![0]!["content"]!.GetValue<string>());
+        Assert.False(AskPrompt.Answer.Decode(db.Question(first.Id!.Value)!.Answer)!.Stopped);
+
+        // 3b. 重新回答到一半停止：原本的回答留著，寫到一半的不存（R161.5）
+        var original = db.Question(first.Id!.Value)!.Answer;
+        delay = 120;
+        var reSource = new CancellationTokenSource();
+        var reRun = new AskRun { Question = "誰寄信？", Replacing = first.Id, Partial = _ => { } };
+        var reTask = ask.AskMeeting(id, "誰寄信？", reSource.Token, reRun);
+        for (var i = 0; i < 60 && reRun.Draft is not { Text.Length: > 0 }; i++) await Task.Delay(100);
+        Assert.NotNull(reRun.Draft);
+        reSource.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => reTask);
+        Assert.Null(ask.SaveStopped(reRun));
+        Assert.Equal(original, db.Question(first.Id!.Value)!.Answer);
+        Assert.Equal([first.Id, stopped.Id], db.Questions(id).Select(q => q.Id));
+        delay = 1;
+
+        // 4. 刪除一題
+        db.DeleteQuestion(stopped.Id!.Value);
+        Assert.Equal([first.Id], db.Questions(id).Select(q => q.Id));
+
+        // 5. 重新回答中那一題被刪掉（清除問答紀錄）：新加一題，回答不會不見
+        db.DeleteQuestion(first.Id!.Value);
+        var revived = await ask.AskMeeting(id, "誰寄信？", default, new AskRun { Question = "誰寄信？", Replacing = first.Id, Partial = _ => { } });
+        Assert.Equal([revived.Id], db.Questions(id).Select(q => q.Id));
+        Assert.NotEqual(first.Id, revived.Id);
     }
 
     /// <summary>

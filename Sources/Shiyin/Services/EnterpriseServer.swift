@@ -86,6 +86,8 @@ final class EnterpriseServer {
         var maxAudioSeconds: Int?
         var transcription: Transcription
         var llm: Bool
+        /// 提问可以边产生边显示（R161.9、design §36.2）：旧的服务器没有
+        var llmStream: Bool?
         /// 公司让不让 AI 工具读取会议（本地 MCP，R69.6）；没有 = 允许
         var mcp: Bool?
         /// 分享会议（R125、design §99.2）：关着、旧的服务器没有这段
@@ -109,7 +111,9 @@ final class EnterpriseServer {
         var serverName: String
         var engine: String
         var llm: Bool
-        /// 服务器的版本（反馈问题用，R52.3）；4.2 以前存的账号没有
+        /// 服务器支持提问边产生边显示（R161.9）：不支持是 nil
+        var llmStream: Bool?
+        /// 服务器的版本（回报问题用，R52.3）；4.2 以前存的账号没有
         var serverVersion: String?
         /// 公司关掉本地 MCP 时是 false（R69.6）；没有 = 允许
         var mcp: Bool?
@@ -151,6 +155,11 @@ final class EnterpriseServer {
         }
     }
     private nonisolated static let isCloudCache = OSAllocatedUnfairLock<(data: Data, cloud: Bool)?>(initialState: nil)
+
+    /// 拾音云端的问题给用户看的中性说法（R164、design §109.8）：没有网络时照实说，其他一律忙碌中；企业服务器不用这句
+    nonisolated static var cloudBusy: String {
+        NetworkStatus.isOffline ? String(localized: "目前没有网络，请连上网络后再试") : String(localized: "拾音云端忙碌中，请稍后再试")
+    }
 
     /// 界面上的字照登录的是哪一种写（R136.9）：公司的字一字不改，云端另一句
     nonisolated static func named(_ company: @autoclosure () -> String, cloud: @autoclosure () -> String) -> String {
@@ -271,6 +280,8 @@ final class EnterpriseServer {
     }
     /// 有登录过（失效了也算）：设置页显示账号、正式转录的选项照样出现
     var hasAccount: Bool { account != nil }
+    /// 服务器支持提问边产生边显示（R161.9、design §36.3）：有账号而且 info 说支持
+    var streamsLLM: Bool { account?.llmStream == true }
     /// 退出登录了（不是登录失效）：等服务器的转录改回这台电脑（R49.5）
     var isSignedOut: Bool {
         #if DEBUG
@@ -323,7 +334,7 @@ final class EnterpriseServer {
     enum Failure: LocalizedError, Equatable {
         /// 服务器回的东西解不开（分享的 API 共用）
         static var badResponse: Failure {
-            .server(kind: "bad_response", message: EnterpriseServer.named(String(localized: "企业服务器的回应不对"), cloud: String(localized: "拾音云端的回应不对")))
+            .server(kind: "bad_response", message: EnterpriseServer.named(String(localized: "企业服务器的回应不对"), cloud: EnterpriseServer.cloudBusy))
         }
 
         case invalidURL
@@ -348,13 +359,13 @@ final class EnterpriseServer {
             switch self {
             case .invalidURL: return String(localized: "网址不对：要以 https:// 开头，例如 https://shiyin.example.com")
             case .notShiyin: return String(localized: "这个网址不是拾音的企业服务器")
-            case .serverTooOld: return named(String(localized: "企业服务器的版本太旧，请通知公司的管理者更新"), cloud: String(localized: "拾音云端暂时不能用，请稍后再试"))
+            case .serverTooOld: return named(String(localized: "企业服务器的版本太旧，请通知公司的管理者更新"), cloud: EnterpriseServer.cloudBusy)
             case .appTooOld: return String(localized: "拾音的版本太旧，请先更新拾音")
             case .unreachable(let raw):
                 // 系统的错误说明自己有句号（「无法连接服务器。」），放进括号会变成「（无法连接服务器。）。」
                 let detail = raw.trimmingCharacters(in: CharacterSet(charactersIn: "。.").union(.whitespaces))  // l10n-skip
-                return named(String(localized: "连不到企业服务器（\(detail)）。请确认网址，在公司外面要先连 VPN。"),
-                             cloud: String(localized: "连不到拾音云端（\(detail)）。请确认网络连接。"))
+                // 拾音云端用中性的说法，系统的错误只进 log（R164）
+                return named(String(localized: "连不到企业服务器（\(detail)）。请确认网址，在公司外面要先连 VPN。"), cloud: EnterpriseServer.cloudBusy)
             case .untrusted: return named(String(localized: "企业服务器的证书不受这台 Mac 信任，请公司的管理者协助安装证书"),
                                           cloud: String(localized: "拾音云端的证书不受这台 Mac 信任：所在的网络可能拦截了连接，换一个网络再试"))
             case .loginExpired: return named(String(localized: "企业服务器的登录已失效，请重新登录"), cloud: String(localized: "拾音云端的登录已失效，请重新登录"))
@@ -453,6 +464,7 @@ final class EnterpriseServer {
         updated.serverName = info.name
         updated.engine = info.transcription.engine
         updated.llm = info.llm
+        updated.llmStream = info.llmStream == true ? true : nil
         updated.serverVersion = info.version
         updated.mcp = info.mcp
         updated.sharing = info.sharing?.enabled == true ? info.sharing : nil
@@ -555,7 +567,8 @@ final class EnterpriseServer {
         unsavedRefresh = nil
         Self.loginDefaults.set(attempt.base.absoluteString, forKey: Self.urlKey)
         let account = Account(email: tokens.email, name: tokens.name, serverName: attempt.info.name,
-                              engine: attempt.info.transcription.engine, llm: attempt.info.llm, serverVersion: attempt.info.version,
+                              engine: attempt.info.transcription.engine, llm: attempt.info.llm,
+                              llmStream: attempt.info.llmStream == true ? true : nil, serverVersion: attempt.info.version,
                               mcp: attempt.info.mcp, sharing: attempt.info.sharing?.enabled == true ? attempt.info.sharing : nil,
                               cloud: attempt.info.cloud == true ? true : nil,
                               transcription: attempt.info.transcription.enabled == false ? false : nil,
@@ -774,10 +787,14 @@ final class EnterpriseServer {
             if let json {
                 request.setValue("application/json", forHTTPHeaderField: "Content-Type")
                 request.httpBody = try JSONSerialization.data(withJSONObject: json)
-            } else if let body {
-                request.httpBody = body
             }
-            let (data, response) = try await Self.send(request)
+            // 分块上传（录音、分享的封包、云端记录；Content-Type 是 application/offset+octet-stream）：送的时候看有没有进度（R165）
+            let (data, response): (Data, HTTPURLResponse)
+            if json == nil, let body, headers["Content-Type"] == Self.chunkType { (data, response) = try await Self.sendUpload(request, body: body) }
+            else {
+                if json == nil, let body { request.httpBody = body }
+                (data, response) = try await Self.send(request)
+            }
             if switched() { throw Failure.server(kind: "not_found", message: "") }
             // 送出去之后重新登录了：被拒的是上一次登录的 token，不能把新的登录当成失效，用新的再送一次
             if (response.statusCode == 401 || response.statusCode == 403), loginGeneration != generation, !reloggedIn {
@@ -822,10 +839,38 @@ final class EnterpriseServer {
     /// Authorization 会拿掉，但 body（refresh token、录音、逐字稿）照样送过去
     nonisolated static let session = URLSession(configuration: .default, delegate: NoRedirect(), delegateQueue: nil)
 
-    /// 送出请求；连不上、逾时、证书不受信任换成 Failure；服务器要转址（3xx）是错误
+    /// 送出请求（错误照 exchange 换成 Failure）
     nonisolated static func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        try await exchange { try await session.data(for: request) }
+    }
+
+    /// 分块上传的 Content-Type（design §36.2）：call 看到它就走 sendUpload（Windows 同一个规则）
+    nonisolated static let chunkType = "application/offset+octet-stream"
+
+    /// 分块上传的一块（R165、design §36.2）：送到一半 30 秒送不出资料、或还没开始送／整块送完 120 秒没有回应就取消，丢「连不上」
+    /// （转录照连不上等一下再试，下一轮从服务器收到的地方接着传）。用墙上的时间算：电脑睡着醒来时上一块的连接多半已经断了，醒来就重送
+    nonisolated static func sendUpload(_ request: URLRequest, body: Data, limits: UploadWatch.Limits = .standard) async throws -> (Data, HTTPURLResponse) {
+        let watch = UploadWatch(limits)
+        let work = Task { try await exchange { try await session.upload(for: request, from: body, delegate: watch) } }
+        let watchdog = Task {
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(250))
+                if watch.giveUpIfStalled() { work.cancel(); return }
+            }
+        }
+        defer { watchdog.cancel() }
         do {
-            let (data, response) = try await session.data(for: request)
+            return try await withTaskCancellationHandler { try await work.value } onCancel: { work.cancel() }
+        } catch is CancellationError where watch.gaveUp {
+            log.info("enterprise upload stalled while \(watch.sentAll ? "waiting for the response" : "sending", privacy: .public), giving up this chunk")
+            throw Failure.unreachable(URLError(.timedOut).localizedDescription)
+        }
+    }
+
+    /// 送出、收回应；连不上、逾时、证书不受信任换成 Failure；服务器要转址（3xx）是错误
+    private nonisolated static func exchange(_ work: () async throws -> (Data, URLResponse)) async throws -> (Data, HTTPURLResponse) {
+        do {
+            let (data, response) = try await work()
             guard let http = response as? HTTPURLResponse else { throw Failure.notShiyin }
             if (300..<400).contains(http.statusCode) { throw redirected(http.statusCode) }
             return (data, http)
@@ -836,7 +881,10 @@ final class EnterpriseServer {
                  .secureConnectionFailed, .clientCertificateRejected:
                 throw Failure.untrusted
             case .appTransportSecurityRequiresSecureConnection: throw Failure.invalidURL
-            default: throw Failure.unreachable(error.localizedDescription)
+            default:
+                // 拾音云端给用户的字是中性的（R164），系统的错误代码记在这里
+                log.info("enterprise request unreachable: URLError \(error.code.rawValue, privacy: .public)")
+                throw Failure.unreachable(error.localizedDescription)
             }
         }
     }
@@ -844,15 +892,16 @@ final class EnterpriseServer {
     /// 服务器要转到别的网址：不跟着转（D126），不是暂时的问题（转录的工作算失败）
     nonisolated static func redirected(_ status: Int) -> Failure {
         .server(kind: "redirect", message: named(String(localized: "企业服务器要求转到别的网址（HTTP \(status)），拾音不会跟着转。请确认网址，或请公司的管理者检查服务器的设置。"),
-                                                 cloud: String(localized: "拾音云端要求转到别的网址（HTTP \(status)），拾音不会跟着转。所在的网络可能拦截了连接，换一个网络再试。")))
+                                                 cloud: String(localized: "拾音云端的连接被转到别的网址：所在的网络可能拦截了连接，换一个网络再试。")))
     }
 
     /// 服务器的错误 {"error": {"kind", "message"}}（M§36.2）
     nonisolated static func failure(_ data: Data, _ response: HTTPURLResponse) -> Failure {
         let error = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["error"] as? [String: Any]
         let kind = error?["kind"] as? String ?? (response.statusCode >= 500 ? "server_error" : "bad_request")
-        let message = error?["message"] as? String ?? named(String(localized: "企业服务器回传错误（HTTP \(response.statusCode)）"),
-                                                            cloud: String(localized: "拾音云端回传错误（HTTP \(response.statusCode)）"))
+        // 拾音云端：服务器带 kind 的消息照用（服务器那边也是中性的说法）；没有 kind 的（经过的代理、Cloudflare 回的）用中性的说法（R164）
+        let message = isCloud ? (error?["kind"] is String ? error?["message"] as? String : nil) ?? cloudFallback(response.statusCode)
+            : error?["message"] as? String ?? String(localized: "企业服务器回传错误（HTTP \(response.statusCode)）")
         switch (response.statusCode, kind) {
         case (401, _), (_, "unauthorized"): return .loginExpired
         case (_, "quota_exceeded"): return .quotaExceeded(Quota.parse(error ?? [:]))
@@ -863,6 +912,11 @@ final class EnterpriseServer {
         case (403, _), (_, "forbidden"): return .forbidden(message)
         default: return .server(kind: kind, message: message)
         }
+    }
+
+    /// 拾音云端没有附消息的错误（R164、design §109.8）：太大的照实说（再试也一样），其他忙碌中
+    nonisolated static func cloudFallback(_ status: Int) -> String {
+        status == 413 ? String(localized: "内容太大，拾音云端没办法处理") : cloudBusy
     }
 
     /// 服务器给的消息用 app 的界面语言（M§36.2）
@@ -883,10 +937,6 @@ final class EnterpriseServer {
 
     /// 拾音云端的登录页在官网（服务器项目的 CD27）：登录网址 302 转到官网。回传官网的 origin；不转的（公司的服务器）是 nil
     private func debugSiteOrigin(_ attempt: Attempt) async throws -> String? {
-        final class NoRedirect: NSObject, URLSessionTaskDelegate {
-            func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
-                            newRequest request: URLRequest) async -> URLRequest? { nil }
-        }
         let (_, response) = try await URLSession.shared.data(for: URLRequest(url: attempt.loginURL), delegate: NoRedirect())
         guard let http = response as? HTTPURLResponse, (300..<400).contains(http.statusCode),
               let location = http.value(forHTTPHeaderField: "Location"), let site = URL(string: location, relativeTo: attempt.loginURL),
@@ -956,6 +1006,7 @@ final class EnterpriseServer {
         }
         if let account { state["email"] = account.email; state["serverName"] = account.serverName; state["engine"] = account.engine; state["transcriptionExternal"] = account.transcriptionExternal?.label }
         state["transcribes"] = transcribes
+        state["streamsLLM"] = streamsLLM
         state["transcriptionEngine"] = AppSettings.transcriptionEngine
         state["glossary"] = CompanyGlossary.terms
         // 公司服务器的模块（R142）
@@ -969,9 +1020,50 @@ final class EnterpriseServer {
 }
 
 /// 挡掉转址：回传 nil，URLSession 就把 3xx 的回应原样交回来（EnterpriseServer.send 当成错误）
-private final class NoRedirect: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+class NoRedirect: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                     newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
         completionHandler(nil)
+    }
+}
+
+/// 分块上传的一块送得怎样（R165、design §36.2）：最后一次送出资料的时间、开始送了没、整块送完了没；看门狗问卡住了没。
+/// 这个请求自己的 delegate，转址照样挡（继承 NoRedirect，D126）
+final class UploadWatch: NoRedirect, @unchecked Sendable {
+    struct Limits: Sendable {
+        /// 送到一半多久没有送出新的资料；还没开始送（排队等连接、连接中）、整块送完多久没有回应（秒）。
+        /// 送完要等久一点：最后一块服务器要算整个档的 SHA-256、组档，上行慢时「送完」的资料可能还在系统的缓冲里
+        var sending: TimeInterval
+        var waiting: TimeInterval
+        static let standard = Limits(sending: 30, waiting: 120)
+    }
+
+    private let limits: Limits
+    private let lock = NSLock()
+    private var last = Date()
+    private var started = false
+    private var done = false
+    private var stalled = false
+
+    init(_ limits: Limits) { self.limits = limits }
+
+    var sentAll: Bool { lock.withLock { done } }
+    var gaveUp: Bool { lock.withLock { stalled } }
+
+    /// 卡住了没；卡住就记下来（之后的取消算卡住，不是用户取消）
+    func giveUpIfStalled(now: Date = Date()) -> Bool {
+        lock.withLock {
+            if !stalled { stalled = now.timeIntervalSince(last) > (started && !done ? limits.sending : limits.waiting) }
+            return stalled
+        }
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didSendBodyData bytesSent: Int64, totalBytesSent: Int64,
+                    totalBytesExpectedToSend: Int64) {
+        lock.withLock {
+            last = Date()
+            started = true
+            done = totalBytesExpectedToSend > 0 && totalBytesSent >= totalBytesExpectedToSend
+        }
     }
 }

@@ -169,6 +169,23 @@
         }
       }
     },
+    "%@ 回传错误：%@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ returned an error: %2$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 回传错误：%@"
+          }
+        }
+      }
+    },
     "%@ 回傳 HTTP %lld%@：%@": {
       "extractionState": "manual",
       "localizations": {
@@ -182,6 +199,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ 返回 HTTP %lld%@：%@"
+          }
+        }
+      }
+    },
+    "%@ 回傳錯誤：%@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 返回错误：%@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ returned an error: %2$@"
           }
         }
       }
@@ -746,6 +780,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@会议改用 Whisper large-v3-turbo（574 MB）。"
+          }
+        }
+      }
+    },
+    "%@会议用，574 MB。第一次转录这些语言的会议时会自动下载。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@会议用，574 MB。第一次转录这些语言的会议时会自动下载。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Used for %@ meetings, 574 MB. Downloaded automatically the first time a meeting in one of these languages is transcribed."
           }
         }
       }
@@ -2808,23 +2859,6 @@
         }
       }
     },
-    "30 天內都可以從垃圾桶還原。": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "You can restore it from Trash within 30 days."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "30 天内都可以从回收站还原。"
-          }
-        }
-      }
-    },
     "30 天内可以从「更多」还原成编辑前的样子。": {
       "extractionState": "manual",
       "localizations": {
@@ -2838,23 +2872,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Within 30 days you can restore it from More."
-          }
-        }
-      }
-    },
-    "30 天内都可以从垃圾桶还原。": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "You can restore it from Trash within 30 days."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "30 天内都可以从垃圾桶还原。"
           }
         }
       }
@@ -3063,6 +3080,40 @@
         }
       }
     },
+    "AI 的建議": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 的建议"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI suggestions"
+          }
+        }
+      }
+    },
+    "AI 的建议": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI suggestions"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 的建议"
+          }
+        }
+      }
+    },
     "API key": {
       "extractionState": "manual"
     },
@@ -3085,6 +3136,40 @@
     },
     "Anthropic API": {
       "extractionState": "manual"
+    },
+    "Anthropic 回传错误：%@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anthropic returned an error: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anthropic 回传错误：%@"
+          }
+        }
+      }
+    },
+    "Anthropic 回傳錯誤：%@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anthropic 返回错误：%@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anthropic returned an error: %@"
+          }
+        }
+      }
     },
     "Antigravity 的消息：%@": {
       "extractionState": "manual",
@@ -3834,6 +3919,40 @@
         }
       }
     },
+    "Codex 預設的模型 %@ 不能用 ChatGPT 帳號登入使用。請到設定 → 整理工具的「模型」填一個帳號能用的模型（在終端機執行 codex、輸入「/model」可以看到）。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codex 默认的模型 %@ 不能用 ChatGPT 账号登录使用。请到设置 → 整理工具的“模型”填一个账号能用的模型（在终端运行 codex、输入“/model”可以看到）。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codex's default model %@ isn't available when signed in with a ChatGPT account. Go to Settings → Summarizer and enter a model your account can use in “Model” (run codex in Terminal and type “/model” to see them)."
+          }
+        }
+      }
+    },
+    "Codex 默认的模型 %@ 不能用 ChatGPT 账号登录使用。请到设置 → 整理工具的「模型」填一个账号能用的模型（在终端执行 codex、输入「/model」可以看到）。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codex's default model %@ isn't available when signed in with a ChatGPT account. Go to Settings → Summarizer and enter a model your account can use in “Model” (run codex in Terminal and type “/model” to see them)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codex 默认的模型 %@ 不能用 ChatGPT 账号登录使用。请到设置 → 整理工具的「模型」填一个账号能用的模型（在终端执行 codex、输入「/model」可以看到）。"
+          }
+        }
+      }
+    },
     "Codex（codex CLI）": {
       "extractionState": "manual",
       "localizations": {
@@ -4044,6 +4163,40 @@
         }
       }
     },
+    "OpenAI 回传错误：%@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenAI returned an error: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenAI 回传错误：%@"
+          }
+        }
+      }
+    },
+    "OpenAI 回傳錯誤：%@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenAI 返回错误：%@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenAI returned an error: %@"
+          }
+        }
+      }
+    },
     "OpenAI 相容 API": {
       "extractionState": "manual",
       "localizations": {
@@ -4163,19 +4316,19 @@
         }
       }
     },
-    "Qwen3-ASR 1.7B（q8_0，含音訊編碼器）": {
+    "Qwen3-ASR 1.7B（q8_0，含音频编码器）": {
       "extractionState": "manual",
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Qwen3-ASR 1.7B (q8_0, with audio encoder)"
-          }
-        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "Qwen3-ASR 1.7B（q8_0，含音频编码器）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Qwen3-ASR 1.7B (q8_0, with audio encoder)"
           }
         }
       }
@@ -6016,6 +6169,23 @@
         }
       }
     },
+    "一起改…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一起改…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fix There Too…"
+          }
+        }
+      }
+    },
     "一起開過 %lld 場會議，最近 %@": {
       "extractionState": "manual",
       "localizations": {
@@ -7660,19 +7830,19 @@
         }
       }
     },
-    "中文、英文會議用，1.66 GB。": {
+    "中文、英文会议用，1.66 GB。": {
       "extractionState": "manual",
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "For Chinese and English meetings, 1.66 GB."
-          }
-        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "中文、英文会议用，1.66 GB。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For Chinese and English meetings, 1.66 GB."
           }
         }
       }
@@ -7962,6 +8132,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "之后的录音：%@"
+          }
+        }
+      }
+    },
+    "之后要用的时候需要重新下载。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "之后要用的时候需要重新下载。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You'll need to download it again to use it."
           }
         }
       }
@@ -9836,19 +10023,19 @@
         }
       }
     },
-    "会议一直没办法完整传到拾音云端": {
+    "会议上传没有完成，请稍后再试": {
       "extractionState": "manual",
       "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "会议一直没办法完整传到拾音云端"
-          }
-        },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The meeting couldn't be uploaded to Shiyin Cloud completely"
+            "value": "The meeting didn't finish uploading. Please try again later."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "会议上传没有完成，请稍后再试"
           }
         }
       }
@@ -10630,6 +10817,23 @@
         }
       }
     },
+    "伺服器忙碌中，請稍候": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "服务器忙碌中，请稍候"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the server is busy, please wait"
+          }
+        }
+      }
+    },
     "伺服器正在準備模型": {
       "extractionState": "manual",
       "localizations": {
@@ -11351,74 +11555,6 @@
         }
       }
     },
-    "例如：「上个月跟客户谈过哪些价格？」「寄信的机制最后怎么决定的？」拾音会先找出相关的会议片段，再请整理工具回答，回答附上是哪一场会议、哪个时间点。": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "For example: “What prices did we discuss with clients last month?” or “What did we decide about sending email?” Shiyin first finds the relevant parts of your meetings, then asks the summarizer. Answers show which meeting and what time each point comes from."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "例如：「上个月跟客户谈过哪些价格？」「寄信的机制最后怎么决定的？」拾音会先找出相关的会议片段，再请整理工具回答，回答附上是哪一场会议、哪个时间点。"
-          }
-        }
-      }
-    },
-    "例如：「上個月跟客戶談過哪些價格？」「寄信的機制最後怎麼決定的？」拾音會先找出相關的會議片段，再請整理工具回答，回答附上是哪一場會議、哪個時間點。": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "For example: “What prices did we discuss with clients last month?” or “What did we decide about sending email?” Shiyin first finds the relevant parts of your meetings, then asks the summarizer. Answers show which meeting and what time each point comes from."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "例如：“上个月跟客户谈过哪些价格？”“发邮件的机制最后怎么决定的？”拾音会先找出相关的会议片段，再请整理工具回答，回答附上是哪一场会议、哪个时间点。"
-          }
-        }
-      }
-    },
-    "例如：「誰負責寄信的部分？」「最後決定的上線日期是哪一天？」回答只根據這場會議的會議紀錄和逐字稿，每一點都附上時間，點了就能聽原話。": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "For example: “Who's handling the email part?” or “What launch date did we settle on?” Answers use only this meeting's notes and transcript, and every point has a time you can click to hear what was said."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "例如：“谁负责发邮件的部分？”“最后决定的上线日期是哪一天？”回答只根据这场会议的会议记录和文字稿，每一点都附上时间，点了就能听原话。"
-          }
-        }
-      }
-    },
-    "例如：「谁负责寄信的部分？」「最后决定的上线日期是哪一天？」回答只根据这场会议的会议记录和逐字稿，每一点都附上时间，点了就能听原话。": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "For example: “Who's handling the email part?” or “What launch date did we settle on?” Answers use only this meeting's notes and transcript, and every point has a time you can click to hear what was said."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "例如：「谁负责寄信的部分？」「最后决定的上线日期是哪一天？」回答只根据这场会议的会议记录和逐字稿，每一点都附上时间，点了就能听原话。"
-          }
-        }
-      }
-    },
     "例如：列出討論中提到的風險、負責人和期限。可以分行，用 - 條列。": {
       "extractionState": "manual",
       "localizations": {
@@ -12021,6 +12157,40 @@
         }
       }
     },
+    "做了哪些决定？为什么？": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What was decided, and why?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "做了哪些决定？为什么？"
+          }
+        }
+      }
+    },
+    "做了哪些決定？為什麼？": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "做了哪些决定？为什么？"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What was decided, and why?"
+          }
+        }
+      }
+    },
     "停止": {
       "extractionState": "manual",
       "localizations": {
@@ -12170,6 +12340,57 @@
           "stringUnit": {
             "state": "translated",
             "value": "Stop sharing this meeting?"
+          }
+        }
+      }
+    },
+    "停止回答": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "停止回答"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop answering"
+          }
+        }
+      }
+    },
+    "停止回答，已經出現的內容會留下來": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "停止回答，已经出现的内容会留下来"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop answering; what has appeared so far is kept"
+          }
+        }
+      }
+    },
+    "停止回答，已经出现的内容会留下来": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop answering; what has appeared so far is kept"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "停止回答，已经出现的内容会留下来"
           }
         }
       }
@@ -12531,6 +12752,108 @@
         }
       }
     },
+    "先到「設定 → 說話者」打開「記住說話者的聲音」": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "先到“设置 → 说话人”打开“记住说话人的声音”"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn on \"Remember speakers' voices\" in Settings → Speakers first"
+          }
+        }
+      }
+    },
+    "先到「设置 → 说话者」打开「记住说话者的声音」": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn on \"Remember speakers' voices\" in Settings → Speakers first"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "先到「设置 → 说话者」打开「记住说话者的声音」"
+          }
+        }
+      }
+    },
+    "先回答至少一題": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "先回答至少一题"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Answer at least one question first"
+          }
+        }
+      }
+    },
+    "先回答至少一题": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Answer at least one question first"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "先回答至少一题"
+          }
+        }
+      }
+    },
+    "先填錯誤寫法": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "先填错误写法"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter the wrong spelling first"
+          }
+        }
+      }
+    },
+    "先填错误写法": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter the wrong spelling first"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "先填错误写法"
+          }
+        }
+      }
+    },
     "先安装": {
       "extractionState": "manual",
       "localizations": {
@@ -12783,6 +13106,23 @@
         }
       }
     },
+    "內容太大，拾音雲端沒辦法處理": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "内容太大，拾音云端没办法处理"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This is too large for Shiyin Cloud to handle."
+          }
+        }
+      }
+    },
     "內容：%@": {
       "extractionState": "manual",
       "localizations": {
@@ -12966,6 +13306,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "全部删除…"
+          }
+        }
+      }
+    },
+    "全部加入": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全部加入"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add All"
           }
         }
       }
@@ -14235,19 +14592,19 @@
         }
       }
     },
-    "其他人…（到逐字稿改名）": {
+    "其他人…": {
       "extractionState": "manual",
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Someone Else… (Rename in Transcript)"
-          }
-        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "其他人…（到逐字稿改名）"
+            "value": "其他人…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Someone Else…"
           }
         }
       }
@@ -14371,6 +14728,23 @@
         }
       }
     },
+    "内容太大，拾音云端没办法处理": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This is too large for Shiyin Cloud to handle."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "内容太大，拾音云端没办法处理"
+          }
+        }
+      }
+    },
     "内容：%@": {
       "extractionState": "manual",
       "localizations": {
@@ -14435,6 +14809,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Import Again"
+          }
+        }
+      }
+    },
+    "再問一次": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再问一次"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask again"
           }
         }
       }
@@ -14524,6 +14915,40 @@
         }
       }
     },
+    "再看 %lld 条": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show %lld More"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再看 %lld 条"
+          }
+        }
+      }
+    },
+    "再看 %lld 條": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再看 %lld 条"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show %lld More"
+          }
+        }
+      }
+    },
     "再試一次": {
       "extractionState": "manual",
       "localizations": {
@@ -14558,6 +14983,23 @@
         }
       }
     },
+    "再问一次": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask again"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再问一次"
+          }
+        }
+      }
+    },
     "写 email…": {
       "extractionState": "manual",
       "localizations": {
@@ -14588,6 +15030,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "写笔记"
+          }
+        }
+      }
+    },
+    "决定了什么": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What was decided"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "决定了什么"
           }
         }
       }
@@ -15510,6 +15969,23 @@
         }
       }
     },
+    "刚刚在讲什么": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What was just said"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "刚刚在讲什么"
+          }
+        }
+      }
+    },
     "删掉": {
       "extractionState": "manual",
       "localizations": {
@@ -15869,6 +16345,23 @@
         }
       }
     },
+    "删除「%@」？": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除「%@」？"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete “%@”?"
+          }
+        }
+      }
+    },
     "删除一句「%@」": {
       "extractionState": "manual",
       "localizations": {
@@ -15937,6 +16430,23 @@
         }
       }
     },
+    "删除我的声音？": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete My Voice?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除我的声音？"
+          }
+        }
+      }
+    },
     "删除所有认识的人的声音特征？": {
       "extractionState": "manual",
       "localizations": {
@@ -16001,6 +16511,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Delete the folder “%@”?"
+          }
+        }
+      }
+    },
+    "删除模板「%@」？": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete Template \"%@\"?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除模板「%@」？"
           }
         }
       }
@@ -16517,6 +17044,23 @@
         }
       }
     },
+    "刪除我的聲音？": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除我的声音？"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete My Voice?"
+          }
+        }
+      }
+    },
     "刪除所有認識的人的聲音特徵？": {
       "extractionState": "manual",
       "localizations": {
@@ -16547,6 +17091,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "删除的会议会先放进侧边栏最下面的“回收站”，30 天内都可以还原。"
+          }
+        }
+      }
+    },
+    "刪除範本「%@」？": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除模板“%@”？"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete Template \"%@\"?"
           }
         }
       }
@@ -16891,6 +17452,40 @@
         }
       }
     },
+    "到目前为止决定了什么？还有什么还没定案？": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What has been decided so far? What is still open?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "到目前为止决定了什么？还有什么还没定案？"
+          }
+        }
+      }
+    },
+    "到目前為止決定了什麼？還有什麼還沒定案？": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "到目前为止决定了什么？还有什么还没定案？"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What has been decided so far? What is still open?"
+          }
+        }
+      }
+    },
     "到设置的「模型与空间」下载": {
       "extractionState": "manual",
       "localizations": {
@@ -17023,6 +17618,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "刷新会议记录"
+          }
+        }
+      }
+    },
+    "前半句是": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "前半句是"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "First part by"
           }
         }
       }
@@ -17200,6 +17812,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "just now"
+          }
+        }
+      }
+    },
+    "剛剛在講什麼": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "刚刚在讲什么"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What was just said"
           }
         }
       }
@@ -18746,6 +19375,40 @@
         }
       }
     },
+    "取消重点": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove Bookmark"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取消重点"
+          }
+        }
+      }
+    },
+    "取消重點": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取消重点"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove Bookmark"
+          }
+        }
+      }
+    },
     "另存一份": {
       "extractionState": "manual",
       "localizations": {
@@ -18797,6 +19460,40 @@
         }
       }
     },
+    "只删这份声音特征，会议里的名字照旧": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只删这份声音特征，会议里的名字照旧"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deletes only this voice profile. Names in your meetings stay as they are."
+          }
+        }
+      }
+    },
+    "只删这份声音特征，会议里的名字照旧；之后要重录，拾音才能在第一场会议就认得你。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only this voice profile is deleted; names in meetings stay. Record your voice again so Shiyin recognizes you from the first meeting."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只删这份声音特征，会议里的名字照旧；之后要重录，拾音才能在第一场会议就认得你。"
+          }
+        }
+      }
+    },
     "只刪這份聲音特徵，會議裡的名字照舊": {
       "extractionState": "manual",
       "localizations": {
@@ -18810,6 +19507,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Deletes only this voice profile. Names in your meetings stay as they are."
+          }
+        }
+      }
+    },
+    "只刪這份聲音特徵，會議裡的名字照舊；之後要重錄，拾音才能在第一場會議就認得你。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只删这份声音特征，会议里的名字照旧；之后要重录，拾音才能在第一场会议就认得你。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only this voice profile is deleted; names in meetings stay. Record your voice again so Shiyin recognizes you from the first meeting."
           }
         }
       }
@@ -19630,23 +20344,6 @@
         }
       }
     },
-    "合併到…": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Merge Into…"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "合并到…"
-          }
-        }
-      }
-    },
     "合併另一場…": {
       "extractionState": "manual",
       "localizations": {
@@ -19796,23 +20493,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Merge Into"
-          }
-        }
-      }
-    },
-    "合并到…": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Merge Into…"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "合并到…"
           }
         }
       }
@@ -20191,6 +20871,23 @@
         }
       }
     },
+    "名字不能是空的。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "名字不能是空的。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The name can't be empty."
+          }
+        }
+      }
+    },
     "名称": {
       "extractionState": "manual",
       "localizations": {
@@ -20276,6 +20973,40 @@
         }
       }
     },
+    "哪些問題一直沒有結論？": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "哪些问题一直没有结论？"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Which questions are still unresolved?"
+          }
+        }
+      }
+    },
+    "哪些问题一直没有结论？": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Which questions are still unresolved?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "哪些问题一直没有结论？"
+          }
+        }
+      }
+    },
     "問到目前為止的內容": {
       "extractionState": "manual",
       "localizations": {
@@ -20344,6 +21075,23 @@
         }
       }
     },
+    "問這一題": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "问这一题"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask this question"
+          }
+        }
+      }
+    },
     "問這場會議": {
       "extractionState": "manual",
       "localizations": {
@@ -20361,19 +21109,19 @@
         }
       }
     },
-    "問這場會議到目前為止說過的內容，例如「剛剛決定了什麼？」「上線日期講到哪一天？」回答根據即時逐字稿，點時間點就捲到那一句。": {
+    "問這場會議到目前為止說過的內容。回答根據即時逐字稿，點時間點就捲到那一句。": {
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "问这场会议到目前为止说过的内容，例如“刚刚决定了什么？”“上线日期讲到哪一天？”回答根据实时文字稿，点时间点就卷到那一句。"
+            "value": "问这场会议到目前为止说过的内容。回答根据实时文字稿，点时间点就卷到那一句。"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ask about what has been said in this meeting so far, for example “What did we just decide?” or “Which launch date was mentioned?” Answers are based on the live transcript; click a time to scroll to that line."
+            "value": "Ask about what has been said in this meeting so far. Answers are based on the live transcript; click a time to jump to that line."
           }
         }
       }
@@ -20493,6 +21241,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "回到所有会议"
+          }
+        }
+      }
+    },
+    "回到播放位置": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回到播放位置"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jump to Playback"
           }
         }
       }
@@ -20748,6 +21513,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "回答"
+          }
+        }
+      }
+    },
+    "回答只根据这场会议的会议记录和逐字稿，每一点都附上时间，点了就能听原话。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Answers come only from this meeting's notes and transcript. Each point has a time you can click to hear what was said."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回答只根据这场会议的会议记录和逐字稿，每一点都附上时间，点了就能听原话。"
+          }
+        }
+      }
+    },
+    "回答只根據這場會議的會議紀錄和逐字稿，每一點都附上時間，點了就能聽原話。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回答只根据这场会议的会议记录和文字稿，每一点都附上时间，点了就能听原话。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Answers come only from this meeting's notes and transcript. Each point has a time you can click to hear what was said."
           }
         }
       }
@@ -21279,36 +22078,19 @@
         }
       }
     },
-    "在逐字稿点「说话者 1」改成名字，或到设置录一段你自己的声音，拾音就会记住这个人。": {
+    "在逐字稿点「说话者 1」改成名字，\n拾音就会记住他的声音。\n先录一段自己的声音，\n第一场会议就认得你。": {
       "extractionState": "manual",
       "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "在逐字稿点「说话者 1」改成名字，或到设置录一段你自己的声音，拾音就会记住这个人。"
-          }
-        },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Click “Speaker 1” in a transcript to give them a name, or record your own voice in Settings, and Shiyin will remember them."
+            "value": "Click \"Speaker 1\" in a transcript and give them a name,\nand Shiyin remembers their voice.\nRecord your own voice first,\nand Shiyin knows you from the first meeting."
           }
-        }
-      }
-    },
-    "在逐字稿點「說話者 1」改成名字，或到設定錄一段你自己的聲音，拾音就會記住這個人。": {
-      "extractionState": "manual",
-      "localizations": {
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "在文字稿点“说话人 1”改成名字，或到设置录一段你自己的声音，拾音就会记住这个人。"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Click “Speaker 1” in a transcript to give them a name, or record your own voice in Settings, and Shiyin will remember them."
+            "value": "在逐字稿点「说话者 1」改成名字，\n拾音就会记住他的声音。\n先录一段自己的声音，\n第一场会议就认得你。"
           }
         }
       }
@@ -21398,6 +22180,23 @@
         }
       }
     },
+    "垃圾桶裡的會議不能編輯，先還原": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回收站里的会议不能编辑，先还原"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Meetings in the Trash can't be edited. Restore it first"
+          }
+        }
+      }
+    },
     "垃圾桶裡的會議要先還原才能操作": {
       "extractionState": "manual",
       "localizations": {
@@ -21445,6 +22244,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Meetings in the Trash or still being recorded aren't available. What AI tools read is handled by that tool and leaves this Mac, just like summarizing; turn the switch off and they can't read anything."
+          }
+        }
+      }
+    },
+    "垃圾桶里的会议不能编辑，先还原": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Meetings in the Trash can't be edited. Restore it first"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "垃圾桶里的会议不能编辑，先还原"
           }
         }
       }
@@ -22012,6 +22828,23 @@
         }
       }
     },
+    "大約幾個人…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "大约几个人…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Roughly how many people…"
+          }
+        }
+      }
+    },
     "大约几个人": {
       "extractionState": "manual",
       "localizations": {
@@ -22025,6 +22858,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "大约几个人"
+          }
+        }
+      }
+    },
+    "大约几个人…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Roughly how many people…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "大约几个人…"
           }
         }
       }
@@ -22352,6 +23202,40 @@
         }
       }
     },
+    "字幕格式一定有时间点": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Subtitle formats always include times"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "字幕格式一定有时间点"
+          }
+        }
+      }
+    },
+    "字幕格式一定有時間點": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "字幕格式一定有时间点"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Subtitle formats always include times"
+          }
+        }
+      }
+    },
     "字幕窗口（%@）": {
       "extractionState": "manual",
       "localizations": {
@@ -22654,23 +23538,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "完成"
-          }
-        }
-      }
-    },
-    "完成后会在这里显示完整回答和出处。": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "完成后会在这里显示完整回答和出处。"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The complete answer and sources will appear here when ready."
           }
         }
       }
@@ -23822,6 +24689,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "已保存在钥匙串（输入新的会取代）"
+          }
+        }
+      }
+    },
+    "已停止": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已停止"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stopped"
           }
         }
       }
@@ -26944,6 +27828,23 @@
         }
       }
     },
+    "已經整理好的會議紀錄不會變。刪掉的範本不能復原。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已经整理好的会议记录不会变。删掉的模板不能撤销。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notes already written won't change. A deleted template can't be restored."
+          }
+        }
+      }
+    },
     "已經有「%@」": {
       "extractionState": "manual",
       "localizations": {
@@ -27144,6 +28045,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "已经带入的名字会留着，之后的会议不会再自动带入。"
+          }
+        }
+      }
+    },
+    "已经整理好的会议记录不会变。删掉的模板不能复原。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notes already written won't change. A deleted template can't be restored."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已经整理好的会议记录不会变。删掉的模板不能复原。"
           }
         }
       }
@@ -27774,6 +28692,23 @@
         }
       }
     },
+    "帮我想一句回复": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suggest a reply"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "帮我想一句回复"
+          }
+        }
+      }
+    },
     "帮说话者取名时，「用这段声音认得他」默认是勾的，之后的会议会自动认出他；这位说话者其实混了别人、或收音很差时取消勾选，名字照改、但不记这段声音。人物页的「会议」里，拿来认他的那几场后面有声音图标，按右键（或「⋯」）可以「不要用这场的声音认他」或改回来。": {
       "extractionState": "manual",
       "localizations": {
@@ -27821,6 +28756,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "常用"
+          }
+        }
+      }
+    },
+    "幫我想一句回覆": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "帮我想一句回复"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suggest a reply"
           }
         }
       }
@@ -28454,6 +29406,23 @@
         }
       }
     },
+    "录一段我的声音…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "录一段我的声音…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Record My Voice…"
+          }
+        }
+      }
+    },
     "录下来：现场会议或在线会议，录音时就有实时逐字稿。": {
       "extractionState": "manual",
       "localizations": {
@@ -28658,19 +29627,19 @@
         }
       }
     },
-    "录音一直没办法完整传到拾音云端": {
+    "录音上传没有完成，请稍后再试": {
       "extractionState": "manual",
       "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "录音一直没办法完整传到拾音云端"
-          }
-        },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The recording couldn't be uploaded to Shiyin Cloud completely"
+            "value": "The recording didn't finish uploading. Please try again later."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "录音上传没有完成，请稍后再试"
           }
         }
       }
@@ -28722,6 +29691,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "录音中 15 分钟没人说话时提醒你；再 15 分钟还是没人说话就自动停止，只转录到最后有人说话的地方，录音档完整保留。"
+          }
+        }
+      }
+    },
+    "录音中不能录（麦克风在用）": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "录音中不能录（麦克风在用）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not available while recording (the microphone is in use)"
+          }
+        }
+      }
+    },
+    "录音中不能编辑": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can't edit while recording"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "录音中不能编辑"
           }
         }
       }
@@ -29083,19 +30086,19 @@
         }
       }
     },
-    "录音会送到拾音云端转录，转完就删，扣方案的云端转录分钟；说话者识别和声纹在这台 Mac 上做，声纹不会送出。会参考词汇表。连不上时会等，也可以改在这台 Mac 转录。": {
+    "录音会送到拾音云端转录，转完就删，扣方案的云端转录分钟；说话者识别和声纹在这台 Mac 上做，声纹不会送出。会参考词汇表。忙碌时会等，也可以改在这台 Mac 转录。": {
       "extractionState": "manual",
       "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "录音会送到拾音云端转录，转完就删，扣方案的云端转录分钟；说话者识别和声纹在这台 Mac 上做，声纹不会送出。会参考词汇表。连不上时会等，也可以改在这台 Mac 转录。"
-          }
-        },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Recordings are sent to Shiyin Cloud for transcription and deleted afterward, using your plan's cloud transcription minutes. Speaker recognition and voiceprints stay on this Mac, and voiceprints are never sent. Uses the glossary. If it can't connect it waits, or you can transcribe on this Mac instead."
+            "value": "Recordings are sent to Shiyin Cloud for transcription and deleted afterward, using your plan's cloud transcription minutes. Speaker recognition and voiceprints stay on this Mac, and voiceprints are never sent. Uses the glossary. If it's busy it waits, or you can transcribe on this Mac instead."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "录音会送到拾音云端转录，转完就删，扣方案的云端转录分钟；说话者识别和声纹在这台 Mac 上做，声纹不会送出。会参考词汇表。忙碌时会等，也可以改在这台 Mac 转录。"
           }
         }
       }
@@ -30729,6 +31732,40 @@
         }
       }
     },
+    "我可以問什麼": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "我可以问什么"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What could I ask"
+          }
+        }
+      }
+    },
+    "我可以问什么": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What could I ask"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "我可以问什么"
+          }
+        }
+      }
+    },
     "我的声音": {
       "extractionState": "manual",
       "localizations": {
@@ -31178,6 +32215,23 @@
         }
       }
     },
+    "打开用词修正，把「%@」换成「%@」": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Fix Wording to change “%1$@” to “%2$@”"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开用词修正，把「%@」换成「%@」"
+          }
+        }
+      }
+    },
     "打开系统设置": {
       "extractionState": "manual",
       "localizations": {
@@ -31378,6 +32432,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "打开拾音"
+          }
+        }
+      }
+    },
+    "打開用詞修正，把「%@」換成「%@」": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开用词修正，把“%@”换成“%@”"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Fix Wording to change “%1$@” to “%2$@”"
           }
         }
       }
@@ -32040,6 +33111,64 @@
         }
       }
     },
+    "找到 %lld 个可能听错的地方，标在逐字稿上": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Found %lld possible misheard word, marked in the transcript"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Found %lld possible misheard words, marked in the transcript"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "找到 %lld 个可能听错的地方，标在逐字稿上"
+          }
+        }
+      }
+    },
+    "找到 %lld 個可能聽錯的地方，標在逐字稿上": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "找到 %lld 个可能听错的地方，标在文字稿上"
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Found %lld possible misheard word, marked in the transcript"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Found %lld possible misheard words, marked in the transcript"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "找到上次沒有正常結束的錄音，已經復原並開始轉錄。": {
       "extractionState": "manual",
       "localizations": {
@@ -32070,6 +33199,91 @@
           "stringUnit": {
             "state": "translated",
             "value": "找到上次没有正常结束的录音，已经复原并开始转录。"
+          }
+        }
+      }
+    },
+    "找到：只有会议记录里有。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Found in the notes only."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "找到：只有会议记录里有。"
+          }
+        }
+      }
+    },
+    "找到：只有會議紀錄裡有。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "找到：只有会议记录里有。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Found in the notes only."
+          }
+        }
+      }
+    },
+    "找到：逐字稿 %lld 段。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "找到：逐字稿 %lld 段。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Found in %lld transcript segments."
+          }
+        }
+      }
+    },
+    "找到：逐字稿 %lld 段，会议记录也有。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Found in %lld transcript segments and in the notes."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "找到：逐字稿 %lld 段，会议记录也有。"
+          }
+        }
+      }
+    },
+    "找到：逐字稿 %lld 段，會議紀錄也有。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "找到：文字稿 %lld 段，会议记录也有。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Found in %lld transcript segments and in the notes."
           }
         }
       }
@@ -32200,118 +33414,36 @@
         }
       }
     },
-    "把 %lld 场会议移到垃圾桶…": {
+    "把 %lld 场会议移到垃圾桶": {
       "extractionState": "manual",
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move %lld Meetings to Trash"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "把 %lld 场会议移到垃圾桶…"
-          }
-        },
-        "en": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Move %lld Meeting to Trash…"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Move %lld Meetings to Trash…"
-                }
-              }
-            }
+            "value": "把 %lld 场会议移到垃圾桶"
           }
         }
       }
     },
-    "把 %lld 场会议移到垃圾桶？": {
+    "把 %lld 場會議移到垃圾桶": {
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "把 %lld 场会议移到垃圾桶？"
+            "value": "把 %lld 场会议移到回收站"
           }
         },
         "en": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Move %lld meeting to Trash?"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Move %lld meetings to Trash?"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "把 %lld 場會議移到垃圾桶…": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "把 %lld 场会议移到回收站…"
-          }
-        },
-        "en": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Move %lld Meeting to Trash…"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Move %lld Meetings to Trash…"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "把 %lld 場會議移到垃圾桶？": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "把 %lld 场会议移到回收站？"
-          }
-        },
-        "en": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Move %lld meeting to Trash?"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Move %lld meetings to Trash?"
-                }
-              }
-            }
+            "value": "Move %lld Meetings to Trash"
           }
         }
       }
@@ -32350,6 +33482,23 @@
         }
       }
     },
+    "把一句拆成两句（前半句是「%@」、后半句是「%@」说的）": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Split a line (first part by “%@”, second part by “%@”)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "把一句拆成两句（前半句是「%@」、后半句是「%@」说的）"
+          }
+        }
+      }
+    },
     "把一句拆成两句（后半句是「%@」说的）": {
       "extractionState": "manual",
       "localizations": {
@@ -32363,6 +33512,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "把一句拆成两句（后半句是「%@」说的）"
+          }
+        }
+      }
+    },
+    "把一句拆成兩句（前半句是「%@」、後半句是「%@」說的）": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "把一句拆成两句（前半句是“%@”、后半句是“%@”说的）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Split a line (first part by “%@”, second part by “%@”)"
           }
         }
       }
@@ -32724,6 +33890,23 @@
         }
       }
     },
+    "把这 %lld 个词都加进词汇表": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add these %lld terms to the glossary"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "把这 %lld 个词都加进词汇表"
+          }
+        }
+      }
+    },
     "把这些待办加到「提醒事项」app 的「%@」列表，加过的不会重复加": {
       "extractionState": "manual",
       "localizations": {
@@ -32754,23 +33937,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Add this meeting's to-dos to the “%@” list in the Reminders app. To-dos already added aren't added again."
-          }
-        }
-      }
-    },
-    "把这场会议移到垃圾桶？": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Move this meeting to Trash?"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "把这场会议移到垃圾桶？"
           }
         }
       }
@@ -32843,19 +34009,19 @@
         }
       }
     },
-    "把這場會議移到垃圾桶？": {
+    "把這 %lld 個詞都加進詞彙表": {
       "extractionState": "manual",
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Move this meeting to Trash?"
-          }
-        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "把这场会议移到回收站？"
+            "value": "把这 %lld 个词都加进词汇表"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add these %lld terms to the glossary"
           }
         }
       }
@@ -32962,6 +34128,57 @@
         }
       }
     },
+    "拷貝問題": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "复制问题"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy Question"
+          }
+        }
+      }
+    },
+    "拷貝回答": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "复制回答"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy Answer"
+          }
+        }
+      }
+    },
+    "拷貝這一條建議": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "复制这一条建议"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy this suggestion"
+          }
+        }
+      }
+    },
     "拷貝這一段": {
       "extractionState": "manual",
       "localizations": {
@@ -32996,6 +34213,40 @@
         }
       }
     },
+    "拷贝回答": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy Answer"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拷贝回答"
+          }
+        }
+      }
+    },
+    "拷贝这一条建议": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy this suggestion"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拷贝这一条建议"
+          }
+        }
+      }
+    },
     "拷贝这一段": {
       "extractionState": "manual",
       "localizations": {
@@ -33009,6 +34260,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Copy This Section"
+          }
+        }
+      }
+    },
+    "拷贝问题": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy Question"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拷贝问题"
           }
         }
       }
@@ -33115,23 +34383,6 @@
         }
       }
     },
-    "拾音云端一直没有留住这场的转录工作": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "拾音云端一直没有留住这场的转录工作"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Shiyin Cloud keeps losing this meeting's transcription job"
-          }
-        }
-      }
-    },
     "拾音云端会删掉这场，名单上的人和链接都打不开；别人已经导入的那份不受影响。": {
       "extractionState": "manual",
       "localizations": {
@@ -33149,19 +34400,53 @@
         }
       }
     },
-    "拾音云端回传错误（HTTP %lld）": {
+    "拾音云端忙碌中，%lld 秒后自动再试": {
       "extractionState": "manual",
       "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "拾音云端回传错误（HTTP %lld）"
-          }
-        },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Shiyin Cloud returned an error (HTTP %lld)"
+            "value": "Shiyin Cloud is busy. Retrying automatically in %lld seconds"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拾音云端忙碌中，%lld 秒后自动再试"
+          }
+        }
+      }
+    },
+    "拾音云端忙碌中，已改在这台电脑转录": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shiyin Cloud is busy. Transcribing on this computer instead"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拾音云端忙碌中，已改在这台电脑转录"
+          }
+        }
+      }
+    },
+    "拾音云端忙碌中，请稍后再试": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shiyin Cloud is busy right now. Please try again later."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拾音云端忙碌中，请稍后再试"
           }
         }
       }
@@ -33200,40 +34485,6 @@
         }
       }
     },
-    "拾音云端暂时不能用，请稍后再试": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "拾音云端暂时不能用，请稍后再试"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Shiyin Cloud is temporarily unavailable. Try again later."
-          }
-        }
-      }
-    },
-    "拾音云端的回应不对": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "拾音云端的回应不对"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Shiyin Cloud sent an unexpected response"
-          }
-        }
-      }
-    },
     "拾音云端的登录已失效，请重新登录": {
       "extractionState": "manual",
       "localizations": {
@@ -33268,6 +34519,23 @@
         }
       }
     },
+    "拾音云端的连接被转到别的网址：所在的网络可能拦截了连接，换一个网络再试。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The connection to Shiyin Cloud was redirected. Your network may be intercepting it; try a different network."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拾音云端的连接被转到别的网址：所在的网络可能拦截了连接，换一个网络再试。"
+          }
+        }
+      }
+    },
     "拾音云端的额度用完了。可以升级方案。": {
       "extractionState": "manual",
       "localizations": {
@@ -33285,40 +34553,6 @@
         }
       }
     },
-    "拾音云端目前不能整理会议记录": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "拾音云端目前不能整理会议记录"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Shiyin Cloud can't write meeting notes right now"
-          }
-        }
-      }
-    },
-    "拾音云端要求转到别的网址（HTTP %lld），拾音不会跟着转。所在的网络可能拦截了连接，换一个网络再试。": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "拾音云端要求转到别的网址（HTTP %lld），拾音不会跟着转。所在的网络可能拦截了连接，换一个网络再试。"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Shiyin Cloud asked to redirect to another address (HTTP %lld), and Shiyin won't follow it. Your network may be intercepting the connection; try another network."
-          }
-        }
-      }
-    },
     "拾音云端转录": {
       "extractionState": "manual",
       "localizations": {
@@ -33332,23 +34566,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Transcribing on Shiyin Cloud"
-          }
-        }
-      }
-    },
-    "拾音云端转录失败": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "拾音云端转录失败"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Shiyin Cloud transcription failed"
           }
         }
       }
@@ -33404,19 +34621,19 @@
         }
       }
     },
-    "拾音云端连不上，已改在这台电脑转录": {
+    "拾音会先找出相关的会议片段，再请整理工具回答，回答附上是哪一场会议、哪个时间点。": {
       "extractionState": "manual",
       "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "拾音云端连不上，已改在这台电脑转录"
-          }
-        },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Couldn't reach Shiyin Cloud, so this meeting was transcribed on this computer"
+            "value": "Shiyin finds the relevant parts of your meetings first, then asks your AI to answer, citing the meeting and time."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拾音会先找出相关的会议片段，再请整理工具回答，回答附上是哪一场会议、哪个时间点。"
           }
         }
       }
@@ -33604,6 +34821,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Shiyin is now signed with an Apple-notarized signature, so macOS will ask again for the microphone, system audio recording and other permissions. Just click Allow."
+          }
+        }
+      }
+    },
+    "拾音會先找出相關的會議片段，再請整理工具回答，回答附上是哪一場會議、哪個時間點。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拾音会先找出相关的会议片段，再请整理工具回答，回答附上是哪一场会议、哪个时间点。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shiyin finds the relevant parts of your meetings first, then asks your AI to answer, citing the meeting and time."
           }
         }
       }
@@ -33914,6 +35148,23 @@
         }
       }
     },
+    "拾音認錯人了：拿掉自動帶入的名字，這段聲音也不會再拿來認他": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拾音认错人了：拿掉自动带入的名字，这段声音也不会再拿来认他"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shiyin got the wrong person: remove the name it filled in, and don't use this voice to recognize them again"
+          }
+        }
+      }
+    },
     "拾音讀不了 .%@ 檔。請先匯出成 PDF 再加入。": {
       "extractionState": "manual",
       "localizations": {
@@ -34029,6 +35280,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "拾音认出这个人的声音，自动带入名字。不对的话点名字"
+          }
+        }
+      }
+    },
+    "拾音认错人了：拿掉自动带入的名字，这段声音也不会再拿来认他": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shiyin got the wrong person: remove the name it filled in, and don't use this voice to recognize them again"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拾音认错人了：拿掉自动带入的名字，这段声音也不会再拿来认他"
           }
         }
       }
@@ -34186,36 +35454,53 @@
         }
       }
     },
-    "拾音雲端一直沒有留住這場的轉錄工作": {
+    "拾音雲端忙碌中，%lld 秒後自動再試": {
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "拾音云端一直没有留住这场的转写工作"
+            "value": "拾音云端忙碌中，%lld 秒后自动再试"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Shiyin Cloud keeps losing this meeting's transcription job"
+            "value": "Shiyin Cloud is busy. Retrying automatically in %lld seconds"
           }
         }
       }
     },
-    "拾音雲端回傳錯誤（HTTP %lld）": {
+    "拾音雲端忙碌中，已改在這台電腦轉錄": {
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "拾音云端返回错误（HTTP %lld）"
+            "value": "拾音云端忙碌中，已改在这台电脑转写"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Shiyin Cloud returned an error (HTTP %lld)"
+            "value": "Shiyin Cloud is busy. Transcribing on this computer instead"
+          }
+        }
+      }
+    },
+    "拾音雲端忙碌中，請稍後再試": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拾音云端忙碌中，请稍后再试"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shiyin Cloud is busy right now. Please try again later."
           }
         }
       }
@@ -34254,23 +35539,6 @@
         }
       }
     },
-    "拾音雲端暫時不能用，請稍後再試": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "拾音云端暂时不能用，请稍后再试"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Shiyin Cloud is temporarily unavailable. Try again later."
-          }
-        }
-      }
-    },
     "拾音雲端會刪掉這場，名單上的人和連結都打不開；別人已經匯入的那份不受影響。": {
       "extractionState": "manual",
       "localizations": {
@@ -34284,23 +35552,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Shiyin Cloud will delete this meeting, and neither the people on the list nor the link can open it. Copies others already imported aren't affected."
-          }
-        }
-      }
-    },
-    "拾音雲端的回應不對": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "拾音云端的回应不对"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Shiyin Cloud sent an unexpected response"
           }
         }
       }
@@ -34322,6 +35573,23 @@
         }
       }
     },
+    "拾音雲端的連線被轉到別的網址：所在的網路可能攔截了連線，換一個網路再試。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拾音云端的连接被转到别的网址：所在的网络可能拦截了连接，换一个网络再试。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The connection to Shiyin Cloud was redirected. Your network may be intercepting it; try a different network."
+          }
+        }
+      }
+    },
     "拾音雲端的額度用完了。可以升級方案。": {
       "extractionState": "manual",
       "localizations": {
@@ -34339,40 +35607,6 @@
         }
       }
     },
-    "拾音雲端目前不能整理會議紀錄": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "拾音云端目前不能整理会议记录"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Shiyin Cloud can't write meeting notes right now"
-          }
-        }
-      }
-    },
-    "拾音雲端要求轉到別的網址（HTTP %lld），拾音不會跟著轉。所在的網路可能攔截了連線，換一個網路再試。": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "拾音云端要求转到别的网址（HTTP %lld），拾音不会跟着转。所在的网络可能拦截了连接，换一个网络再试。"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Shiyin Cloud asked to redirect to another address (HTTP %lld), and Shiyin won't follow it. Your network may be intercepting the connection; try another network."
-          }
-        }
-      }
-    },
     "拾音雲端轉錄": {
       "extractionState": "manual",
       "localizations": {
@@ -34386,40 +35620,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Transcribing on Shiyin Cloud"
-          }
-        }
-      }
-    },
-    "拾音雲端轉錄失敗": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "拾音云端转写失败"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Shiyin Cloud transcription failed"
-          }
-        }
-      }
-    },
-    "拾音雲端連不上，已改在這台電腦轉錄": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "拾音云端连不上，已改在这台电脑转写"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Couldn't reach Shiyin Cloud, so this meeting was transcribed on this computer"
           }
         }
       }
@@ -35725,6 +36925,23 @@
         }
       }
     },
+    "播放": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "播放"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Play"
+          }
+        }
+      }
+    },
     "播放位置": {
       "extractionState": "manual",
       "localizations": {
@@ -36333,6 +37550,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "放大文字"
+          }
+        }
+      }
+    },
+    "放大时间轴": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zoom in timeline"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "放大时间轴"
           }
         }
       }
@@ -39732,6 +40966,91 @@
         }
       }
     },
+    "最近一个月做了哪些决定？": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What was decided in the last month?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近一个月做了哪些决定？"
+          }
+        }
+      }
+    },
+    "最近一個月做了哪些決定？": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近一个月做了哪些决定？"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What was decided in the last month?"
+          }
+        }
+      }
+    },
+    "最近一周有哪些待办？": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What are the action items from the last week?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近一周有哪些待办？"
+          }
+        }
+      }
+    },
+    "最近一週有哪些待辦？": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近一周有哪些待办？"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What are the action items from the last week?"
+          }
+        }
+      }
+    },
+    "最近几分钟在讨论什么？重点是什么？": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What has been discussed in the last few minutes? What are the key points?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近几分钟在讨论什么？重点是什么？"
+          }
+        }
+      }
+    },
     "最近加入": {
       "extractionState": "manual",
       "localizations": {
@@ -39745,6 +41064,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Recently Added"
+          }
+        }
+      }
+    },
+    "最近幾分鐘在討論什麼？重點是什麼？": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近几分钟在讨论什么？重点是什么？"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What has been discussed in the last few minutes? What are the key points?"
           }
         }
       }
@@ -39936,19 +41272,19 @@
         }
       }
     },
-    "會議一直沒辦法完整傳到拾音雲端": {
+    "會議上傳沒有完成，請稍後再試": {
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "会议一直没办法完整传到拾音云端"
+            "value": "会议上传没有完成，请稍后再试"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The meeting couldn't be uploaded to Shiyin Cloud completely"
+            "value": "The meeting didn't finish uploading. Please try again later."
           }
         }
       }
@@ -40720,6 +42056,40 @@
         }
       }
     },
+    "有哪些地方还没讲清楚、我可以提出来问？": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What hasn't been made clear yet that I could ask about?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有哪些地方还没讲清楚、我可以提出来问？"
+          }
+        }
+      }
+    },
+    "有哪些地方還沒講清楚、我可以提出來問？": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有哪些地方还没讲清楚、我可以提出来问？"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What hasn't been made clear yet that I could ask about?"
+          }
+        }
+      }
+    },
     "有回答的題目會交給整理工具（%@）依答案修正會議紀錄；略過的題目直接移除。改錯了可以按「編輯」旁的「復原上一版」。": {
       "extractionState": "manual",
       "localizations": {
@@ -41022,6 +42392,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "服务器"
+          }
+        }
+      }
+    },
+    "服务器忙碌中，请稍候": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the server is busy, please wait"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "服务器忙碌中，请稍候"
           }
         }
       }
@@ -41519,6 +42906,23 @@
         }
       }
     },
+    "标题空白时，整理会议记录时会自动取名。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If the title is empty, a title is chosen when the notes are written."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "标题空白时，整理会议记录时会自动取名。"
+          }
+        }
+      }
+    },
     "校正过的字": {
       "extractionState": "manual",
       "localizations": {
@@ -41668,6 +43072,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "检查可能听错的字"
+          }
+        }
+      }
+    },
+    "检查可能听错的字失败：%@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't check for misheard words: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "检查可能听错的字失败：%@"
           }
         }
       }
@@ -41859,6 +43280,23 @@
         }
       }
     },
+    "標題空白時，整理會議紀錄時會自動取名。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "标题空白时，整理会议记录时会自动取名。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If the title is empty, a title is chosen when the notes are written."
+          }
+        }
+      }
+    },
     "模型": {
       "extractionState": "manual",
       "localizations": {
@@ -41872,6 +43310,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "模型"
+          }
+        }
+      }
+    },
+    "模型 %@ 不能用 ChatGPT 帳號登入的 Codex 使用。請到設定 → 整理工具換一個模型（在終端機執行 codex、輸入「/model」可以看到能用的），或留空用預設。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模型 %@ 不能用 ChatGPT 账号登录的 Codex 使用。请到设置 → 整理工具换一个模型（在终端运行 codex、输入“/model”可以看到能用的），或留空用默认。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The model %@ isn't available in Codex when signed in with a ChatGPT account. Go to Settings → Summarizer and choose another model (run codex in Terminal and type “/model” to see the ones you can use), or leave it blank to use the default."
+          }
+        }
+      }
+    },
+    "模型 %@ 不能用 ChatGPT 账号登录的 Codex 使用。请到设置 → 整理工具换一个模型（在终端执行 codex、输入「/model」可以看到能用的），或留空用默认。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The model %@ isn't available in Codex when signed in with a ChatGPT account. Go to Settings → Summarizer and choose another model (run codex in Terminal and type “/model” to see the ones you can use), or leave it blank to use the default."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模型 %@ 不能用 ChatGPT 账号登录的 Codex 使用。请到设置 → 整理工具换一个模型（在终端执行 codex、输入「/model」可以看到能用的），或留空用默认。"
           }
         }
       }
@@ -42144,6 +43616,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "检查可能听错的字"
+          }
+        }
+      }
+    },
+    "檢查可能聽錯的字失敗：%@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "检查可能听错的字失败：%@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't check for misheard words: %@"
           }
         }
       }
@@ -42670,6 +44159,91 @@
         }
       }
     },
+    "正在回答…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在回答…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Answering…"
+          }
+        }
+      }
+    },
+    "正在回答上一个问题": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Still answering the previous question"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在回答上一个问题"
+          }
+        }
+      }
+    },
+    "正在回答上一個問題": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在回答上一个问题"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Still answering the previous question"
+          }
+        }
+      }
+    },
+    "正在处理这场会议，完成后才能产生": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This meeting is being processed. You can create them when that's done"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在处理这场会议，完成后才能产生"
+          }
+        }
+      }
+    },
+    "正在处理这场会议，完成后才能产生精简版": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This meeting is being processed. You can create the clean version when that's done"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在处理这场会议，完成后才能产生精简版"
+          }
+        }
+      }
+    },
     "正在处理这场会议，完成后才能修改逐字稿": {
       "extractionState": "manual",
       "localizations": {
@@ -42683,6 +44257,57 @@
           "stringUnit": {
             "state": "translated",
             "value": "This meeting is being processed. You can edit the transcript when it’s done"
+          }
+        }
+      }
+    },
+    "正在处理这场会议，完成后才能修正用词": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This meeting is being processed. You can fix wording when that's done"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在处理这场会议，完成后才能修正用词"
+          }
+        }
+      }
+    },
+    "正在处理这场会议，完成后才能复原": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This meeting is being processed. You can undo when that's done"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在处理这场会议，完成后才能复原"
+          }
+        }
+      }
+    },
+    "正在处理这场会议，完成后才能改用这一版": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This meeting is being processed. You can use this version when that's done"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在处理这场会议，完成后才能改用这一版"
           }
         }
       }
@@ -42734,6 +44359,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在处理这场会议，完成后才能编辑逐字稿"
+          }
+        }
+      }
+    },
+    "正在处理这场会议，完成后才能送出": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This meeting is being processed. You can submit when that's done"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在处理这场会议，完成后才能送出"
           }
         }
       }
@@ -43345,6 +44987,57 @@
         }
       }
     },
+    "正在處理這場會議，完成後才能修正用詞": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在处理这场会议，完成后才能修正用词"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This meeting is being processed. You can fix wording when that's done"
+          }
+        }
+      }
+    },
+    "正在處理這場會議，完成後才能復原": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在处理这场会议，完成后才能撤销"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This meeting is being processed. You can undo when that's done"
+          }
+        }
+      }
+    },
+    "正在處理這場會議，完成後才能改用這一版": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在处理这场会议，完成后才能改用这一版"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This meeting is being processed. You can use this version when that's done"
+          }
+        }
+      }
+    },
     "正在處理這場會議，完成後才能改說話者": {
       "extractionState": "manual",
       "localizations": {
@@ -43358,6 +45051,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在处理这场会议，完成后才能改说话人"
+          }
+        }
+      }
+    },
+    "正在處理這場會議，完成後才能產生": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在处理这场会议，完成后才能产生"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This meeting is being processed. You can create them when that's done"
+          }
+        }
+      }
+    },
+    "正在處理這場會議，完成後才能產生精簡版": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在处理这场会议，完成后才能产生精简版"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This meeting is being processed. You can create the clean version when that's done"
           }
         }
       }
@@ -43392,6 +45119,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在处理这场会议，完成后才能编辑文字稿"
+          }
+        }
+      }
+    },
+    "正在處理這場會議，完成後才能送出": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在处理这场会议，完成后才能送出"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This meeting is being processed. You can submit when that's done"
           }
         }
       }
@@ -43600,6 +45344,23 @@
         }
       }
     },
+    "正在转录，完成后才能删除模型": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在转录，完成后才能删除模型"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A transcription is running. You can delete the model when it's done"
+          }
+        }
+      }
+    },
     "正在重新识别说话者…": {
       "extractionState": "manual",
       "localizations": {
@@ -43736,40 +45497,6 @@
         }
       }
     },
-    "正式轉錄選「Qwen3-ASR」時用，2.5 GB。": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Used when final transcription is set to Qwen3-ASR, 2.5 GB."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正式转写选“Qwen3-ASR”时用，2.5 GB。"
-          }
-        }
-      }
-    },
-    "正式轉錄選「Qwen3-ASR」時用；%@會議一律用。2.5 GB。": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Used when final transcription is set to Qwen3-ASR; %@ meetings always use it. 2.5 GB."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正式转写选“Qwen3-ASR”时用；%@会议一律用。2.5 GB。"
-          }
-        }
-      }
-    },
     "正式转录": {
       "extractionState": "manual",
       "localizations": {
@@ -43834,6 +45561,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "Transcription uses Shiyin Cloud, so this Mac doesn't need to download a transcription model."
+          }
+        }
+      }
+    },
+    "正式转录选「Qwen3-ASR」时用，2.5 GB。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正式转录选「Qwen3-ASR」时用，2.5 GB。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Used when final transcription is set to Qwen3-ASR, 2.5 GB."
+          }
+        }
+      }
+    },
+    "正式转录选「Qwen3-ASR」时用；%@会议一律用。2.5 GB。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正式转录选「Qwen3-ASR」时用；%@会议一律用。2.5 GB。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Used when final transcription is set to Qwen3-ASR; %@ meetings always use it. 2.5 GB."
           }
         }
       }
@@ -44362,6 +46123,23 @@
         }
       }
     },
+    "決定了什麼": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "决定了什么"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What was decided"
+          }
+        }
+      }
+    },
     "決定轉錄和會議紀錄用的語言": {
       "extractionState": "manual",
       "localizations": {
@@ -44545,6 +46323,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Found nothing else to confirm"
+          }
+        }
+      }
+    },
+    "沒有找到可能聽錯的字": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有找到可能听错的字"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No possible misheard words found"
           }
         }
       }
@@ -45212,6 +47007,23 @@
         }
       }
     },
+    "没有找到可能听错的字": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No possible misheard words found"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有找到可能听错的字"
+          }
+        }
+      }
+    },
     "没有改名：%@": {
       "extractionState": "manual",
       "localizations": {
@@ -45671,6 +47483,23 @@
         }
       }
     },
+    "清除搜索": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear search"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清除搜索"
+          }
+        }
+      }
+    },
     "清除筛选": {
       "extractionState": "manual",
       "localizations": {
@@ -45824,7 +47653,7 @@
         }
       }
     },
-    "点一下帮这位说话者改名": {
+    "点一下重命名这位说话者": {
       "extractionState": "manual",
       "localizations": {
         "en": {
@@ -45836,7 +47665,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "点一下帮这位说话者改名"
+            "value": "点一下重命名这位说话者"
           }
         }
       }
@@ -45871,6 +47700,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "点任何时间点或窗口底部的时间轴就从那里播放，空白键播放或暂停；播放列右边可以选 0.75×～2× 的速度。"
+          }
+        }
+      }
+    },
+    "点逐字稿里的说话者来认人": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Click a speaker in a transcript to name them"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点逐字稿里的说话者来认人"
           }
         }
       }
@@ -46433,19 +48279,19 @@
         }
       }
     },
-    "用%@找到 %lld 场会议": {
+    "用%@找到 %lld 场会议，正在用 %@ 整理回答…": {
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "用%@找到 %lld 场会议"
+            "value": "用%@找到 %lld 场会议，正在用 %@ 整理回答…"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Searched for %@ and found %lld meetings"
+            "value": "Searched for %1$@ and found %2$lld meetings. Writing the answer with %3$@…"
           }
         }
       }
@@ -48055,6 +49901,57 @@
         }
       }
     },
+    "目前沒有網路，已改在這台電腦轉錄": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前没有网络，已改在这台电脑转写"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No internet connection. Transcribing on this computer instead"
+          }
+        }
+      }
+    },
+    "目前沒有網路，請連上網路後再試": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前没有网络，请连上网络后再试"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No internet connection. Please connect and try again."
+          }
+        }
+      }
+    },
+    "目前沒有網路，連上後會自動再試": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前没有网络，连上后会自动再试"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No internet connection. Retrying automatically once you're connected"
+          }
+        }
+      }
+    },
     "目前沒有進行中的工作": {
       "extractionState": "manual",
       "localizations": {
@@ -48068,6 +49965,57 @@
           "stringUnit": {
             "state": "translated",
             "value": "目前没有进行中的工作"
+          }
+        }
+      }
+    },
+    "目前没有网络，已改在这台电脑转录": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No internet connection. Transcribing on this computer instead"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前没有网络，已改在这台电脑转录"
+          }
+        }
+      }
+    },
+    "目前没有网络，请连上网络后再试": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No internet connection. Please connect and try again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前没有网络，请连上网络后再试"
+          }
+        }
+      }
+    },
+    "目前没有网络，连上后会自动再试": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No internet connection. Retrying automatically once you're connected"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前没有网络，连上后会自动再试"
           }
         }
       }
@@ -48425,6 +50373,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "Live streams and videos that haven't started yet can't be imported"
+          }
+        }
+      }
+    },
+    "看一起开过的会议和负责的待办。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "See the meetings you had together and their action items."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "看一起开过的会议和负责的待办。"
+          }
+        }
+      }
+    },
+    "看一起開過的會議和負責的待辦。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "看一起开过的会议和负责的待办。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "See the meetings you had together and their action items."
           }
         }
       }
@@ -48929,19 +50911,19 @@
         }
       }
     },
-    "移到…": {
+    "移到": {
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "移到…"
+            "value": "移到"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Move To…"
+            "value": "Move To"
           }
         }
       }
@@ -48993,23 +50975,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "移到垃圾桶"
-          }
-        }
-      }
-    },
-    "移到垃圾桶…": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Move to Trash…"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "移到垃圾桶…"
           }
         }
       }
@@ -49078,6 +51043,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Remove %@"
+          }
+        }
+      }
+    },
+    "移除「%@」": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除「%@」"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove \"%@\""
           }
         }
       }
@@ -49813,57 +51795,6 @@
         }
       }
     },
-    "等拾音云端：服务器出错，%lld 秒后再试": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "等拾音云端：服务器出错，%lld 秒后再试"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Waiting for Shiyin Cloud: server error, retrying in %lld s"
-          }
-        }
-      }
-    },
-    "等拾音云端：服务器忙，%lld 秒后再试": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "等拾音云端：服务器忙，%lld 秒后再试"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Waiting for Shiyin Cloud: server busy, retrying in %lld s"
-          }
-        }
-      }
-    },
-    "等拾音云端：连不上，%lld 秒后再试": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "等拾音云端：连不上，%lld 秒后再试"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Waiting for Shiyin Cloud: can't connect, retrying in %lld s"
-          }
-        }
-      }
-    },
     "等拾音雲端": {
       "extractionState": "manual",
       "localizations": {
@@ -49877,57 +51808,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Waiting for Shiyin Cloud"
-          }
-        }
-      }
-    },
-    "等拾音雲端：伺服器出錯，%lld 秒後再試": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "等拾音云端：服务器出错，%lld 秒后再试"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Waiting for Shiyin Cloud: server error, retrying in %lld s"
-          }
-        }
-      }
-    },
-    "等拾音雲端：伺服器忙，%lld 秒後再試": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "等拾音云端：服务器忙，%lld 秒后再试"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Waiting for Shiyin Cloud: server busy, retrying in %lld s"
-          }
-        }
-      }
-    },
-    "等拾音雲端：連不上，%lld 秒後再試": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "等拾音云端：连不上，%lld 秒后再试"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Waiting for Shiyin Cloud: can't connect, retrying in %lld s"
           }
         }
       }
@@ -51054,6 +52934,23 @@
         }
       }
     },
+    "編輯這一句": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "编辑这一句"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit This Segment"
+          }
+        }
+      }
+    },
     "編輯這一條": {
       "extractionState": "manual",
       "localizations": {
@@ -51067,23 +52964,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Edit This Item"
-          }
-        }
-      }
-    },
-    "編輯這一段": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Edit This Segment"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "编辑这一段"
           }
         }
       }
@@ -51700,6 +53580,23 @@
         }
       }
     },
+    "编辑这一句": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit This Segment"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "编辑这一句"
+          }
+        }
+      }
+    },
     "编辑这一条": {
       "extractionState": "manual",
       "localizations": {
@@ -51713,23 +53610,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Edit This Item"
-          }
-        }
-      }
-    },
-    "编辑这一段": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Edit This Segment"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "编辑这一段"
           }
         }
       }
@@ -52223,6 +54103,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "自动检测会议语言"
+          }
+        }
+      }
+    },
+    "自动检测会议语言用，60 MB。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自动检测会议语言用，60 MB。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Used to detect the meeting language, 60 MB."
           }
         }
       }
@@ -53912,23 +55809,6 @@
         }
       }
     },
-    "說話者辨識模型（FluidAudio）": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Speaker recognition model (FluidAudio)"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "说话人识别模型（FluidAudio）"
-          }
-        }
-      }
-    },
     "說話者：%@": {
       "extractionState": "manual",
       "localizations": {
@@ -53959,6 +55839,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Who can open"
+          }
+        }
+      }
+    },
+    "誰負責什麼？期限是哪一天？": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "谁负责什么？期限是哪一天？"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Who owns what, and when is it due?"
           }
         }
       }
@@ -54774,6 +56671,23 @@
         }
       }
     },
+    "说话者识别模型（FluidAudio）": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "说话者识别模型（FluidAudio）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Speaker recognition model (FluidAudio)"
+          }
+        }
+      }
+    },
     "说话者识别的模型": {
       "extractionState": "manual",
       "localizations": {
@@ -55229,6 +57143,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Who can open"
+          }
+        }
+      }
+    },
+    "谁负责什么？期限是哪一天？": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Who owns what, and when is it due?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "谁负责什么？期限是哪一天？"
           }
         }
       }
@@ -56236,6 +58167,23 @@
         }
       }
     },
+    "转录模型下载中 %lld%%（%@），下载好之前先用 macOS 内置识别转录。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcription model downloading, %lld%% (%@). Until it is ready, the macOS built-in recognizer is used."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "转录模型下载中 %lld%%（%@），下载好之前先用 macOS 内置识别转录。"
+          }
+        }
+      }
+    },
     "转录模型下载中 %lld%%，下载好之前先用 macOS 内置识别转录。": {
       "extractionState": "manual",
       "localizations": {
@@ -56668,6 +58616,23 @@
         }
       }
     },
+    "还有哪些问题没有结论？": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Which questions are still open?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还有哪些问题没有结论？"
+          }
+        }
+      }
+    },
     "还有工作在进行，要结束拾音吗？": {
       "extractionState": "manual",
       "localizations": {
@@ -56902,6 +58867,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Not sent to anyone yet"
+          }
+        }
+      }
+    },
+    "还没有修改": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing changed yet"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还没有修改"
           }
         }
       }
@@ -57178,6 +59160,23 @@
         }
       }
     },
+    "还没有逐字稿": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No transcript yet"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还没有逐字稿"
+          }
+        }
+      }
+    },
     "还没有逐字稿。": {
       "extractionState": "manual",
       "localizations": {
@@ -57365,6 +59364,23 @@
         }
       }
     },
+    "这 %lld 个建议都不加，之后也不再建议": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skip these %lld suggestions and don't suggest them again"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这 %lld 个建议都不加，之后也不再建议"
+          }
+        }
+      }
+    },
     "这 %lld 个都已经有了，按 Return 选到它们": {
       "extractionState": "manual",
       "localizations": {
@@ -57530,19 +59546,19 @@
         }
       }
     },
-    "这个名字是拾音认出声音后自动带入的。不对的话直接改名，或按「不是他」。": {
+    "这个名字是拾音认出声音后自动带入的，不对的话直接改，或按「不是他」。": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Shiyin filled in this name after recognizing the voice. If it's wrong, rename the speaker or click “Not this person”."
+            "value": "Shiyin filled in this name after recognizing the voice. If it's wrong, change it or click \"Not this person\". "
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "这个名字是拾音认出声音后自动带入的。不对的话直接改名，或按「不是他」。"
+            "value": "这个名字是拾音认出声音后自动带入的，不对的话直接改，或按「不是他」。"
           }
         }
       }
@@ -57849,6 +59865,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "These to-dos are already in Reminders"
+          }
+        }
+      }
+    },
+    "这些是 AI 依会议内容提出的想法，不是会议里说过或决定的事": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These are ideas from the AI based on the meeting, not things said or decided in the meeting"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这些是 AI 依会议内容提出的想法，不是会议里说过或决定的事"
           }
         }
       }
@@ -58550,6 +60583,23 @@
         }
       }
     },
+    "这场会议的重点是什么？": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What are the key points of this meeting?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这场会议的重点是什么？"
+          }
+        }
+      }
+    },
     "这场会议超过公司的服务器一场的上限（%@），可以不带录音再试": {
       "extractionState": "manual",
       "localizations": {
@@ -58699,6 +60749,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "这场会议还没有会议记录，画不出心智图"
+          }
+        }
+      }
+    },
+    "这场会议里没有「%@」": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "\"%@\" isn't in this meeting"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这场会议里没有「%@」"
+          }
+        }
+      }
+    },
+    "这场会议里没有「%@」。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "\"%@\" isn't in this meeting."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这场会议里没有「%@」。"
           }
         }
       }
@@ -59089,23 +61173,6 @@
         }
       }
     },
-    "连不到拾音云端（%@）。请确认网络连接。": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "连不到拾音云端（%@）。请确认网络连接。"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Can't reach Shiyin Cloud (%@). Check your internet connection."
-          }
-        }
-      }
-    },
     "退出登录": {
       "extractionState": "manual",
       "localizations": {
@@ -59232,19 +61299,19 @@
         }
       }
     },
-    "选一个人，看一起开过的会议和负责的待办": {
+    "选一个人": {
       "extractionState": "manual",
       "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "选一个人，看一起开过的会议和负责的待办"
-          }
-        },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Choose a person to see the meetings you shared and their action items"
+            "value": "Select a Person"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选一个人"
           }
         }
       }
@@ -59567,6 +61634,40 @@
         }
       }
     },
+    "逐字稿还有 %lld 段写成「%@」，要一起改成「%@」吗？": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%2$@” still appears in %1$lld transcript line(s). Change it to “%3$@” too?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "逐字稿还有 %lld 段写成「%@」，要一起改成「%@」吗？"
+          }
+        }
+      }
+    },
+    "逐字稿還有 %lld 段寫成「%@」，要一起改成「%@」嗎？": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文字稿还有 %lld 段写成“%@”，要一起改成“%@”吗？"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%2$@” still appears in %1$lld transcript line(s). Change it to “%3$@” too?"
+          }
+        }
+      }
+    },
     "逐字稿里改过的文字会换成新的逐字稿，说话者的名字会留着": {
       "extractionState": "manual",
       "localizations": {
@@ -59597,6 +61698,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "逐字稿里琥珀色的段落识别信心比较低，值得回头听；时间轴上的三角形是待确认题目、圆点是你标的重点；时间轴上面的色块是议题，点了从那个议题开始听。"
+          }
+        }
+      }
+    },
+    "這 %lld 個建議都不加，之後也不再建議": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这 %lld 个建议都不加，之后也不再建议"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skip these %lld suggestions and don't suggest them again"
           }
         }
       }
@@ -59732,6 +61850,23 @@
         }
       }
     },
+    "這些是 AI 依會議內容提出的想法，不是會議裡說過或決定的事": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这些是 AI 依会议内容提出的想法，不是会议里说过或决定的事"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These are ideas from the AI based on the meeting, not things said or decided in the meeting"
+          }
+        }
+      }
+    },
     "這些會議都已經在「%@」": {
       "extractionState": "manual",
       "localizations": {
@@ -59800,19 +61935,19 @@
         }
       }
     },
-    "這個名字是拾音認出聲音後自動帶入的。不對的話直接改名，或按「不是他」。": {
+    "這個名字是拾音認出聲音後自動帶入的，不對的話直接改，或按「不是他」。": {
       "extractionState": "manual",
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Shiyin filled in this name after recognizing the voice. If it's wrong, rename the speaker or click “Not this person”."
-          }
-        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "这个名字是拾音认出声音后自动带入的。不对的话直接改名，或按“不是他”。"
+            "value": "这个名字是拾音认出声音后自动带入的，不对的话直接改，或按“不是他”。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shiyin filled in this name after recognizing the voice. If it's wrong, change it or click \"Not this person\". "
           }
         }
       }
@@ -60429,6 +62564,57 @@
         }
       }
     },
+    "這場會議的重點是什麼？": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这场会议的重点是什么？"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What are the key points of this meeting?"
+          }
+        }
+      }
+    },
+    "這場會議裡沒有「%@」": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这场会议里没有“%@”"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "\"%@\" isn't in this meeting"
+          }
+        }
+      }
+    },
+    "這場會議裡沒有「%@」。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这场会议里没有“%@”。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "\"%@\" isn't in this meeting."
+          }
+        }
+      }
+    },
     "這場會議超過公司的伺服器一場的上限（%@），可以不帶錄音再試": {
       "extractionState": "manual",
       "localizations": {
@@ -60934,23 +63120,6 @@
         }
       }
     },
-    "連不到拾音雲端（%@）。請確認網路連線。": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "连不到拾音云端（%@）。请确认网络连接。"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Can't reach Shiyin Cloud (%@). Check your internet connection."
-          }
-        }
-      }
-    },
     "連結": {
       "extractionState": "manual",
       "localizations": {
@@ -61019,19 +63188,19 @@
         }
       }
     },
-    "選一個人，看一起開過的會議和負責的待辦": {
+    "選一個人": {
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "选一个人，看一起开过的会议和负责的待办"
+            "value": "选一个人"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Choose a person to see the meetings you shared and their action items"
+            "value": "Select a Person"
           }
         }
       }
@@ -61315,6 +63484,23 @@
         }
       }
     },
+    "還有哪些問題沒有結論？": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还有哪些问题没有结论？"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Which questions are still open?"
+          }
+        }
+      }
+    },
     "還有工作在進行，要結束拾音嗎？": {
       "extractionState": "manual",
       "localizations": {
@@ -61430,6 +63616,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "还没有下载转写模型，请到设置 → 模型与空间下载"
+          }
+        }
+      }
+    },
+    "還沒有修改": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还没有修改"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing changed yet"
           }
         }
       }
@@ -61736,6 +63939,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "还没有认识的人。在文字稿点“说话人 1”改成名字，拾音就会记住这个人。"
+          }
+        }
+      }
+    },
+    "還沒有逐字稿": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还没有文字稿"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No transcript yet"
           }
         }
       }
@@ -62172,6 +64392,23 @@
         }
       }
     },
+    "重命名说话者": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rename Speaker"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重命名说话者"
+          }
+        }
+      }
+    },
     "重命名这个人": {
       "extractionState": "manual",
       "localizations": {
@@ -62219,6 +64456,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "重建搜索索引"
+          }
+        }
+      }
+    },
+    "重录…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重录…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Record Again…"
           }
         }
       }
@@ -62393,6 +64647,23 @@
         }
       }
     },
+    "重新命名說話者": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新命名说话人"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rename Speaker"
+          }
+        }
+      }
+    },
     "重新命名資料夾": {
       "extractionState": "manual",
       "localizations": {
@@ -62423,6 +64694,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Rename Person"
+          }
+        }
+      }
+    },
+    "重新回答": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新回答"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Answer Again"
           }
         }
       }
@@ -62988,6 +65276,23 @@
         }
       }
     },
+    "針對剛剛的討論，幫我想一句現在可以說的回覆。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "针对刚刚的讨论，帮我想一句现在可以说的回复。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Based on what was just discussed, suggest one thing I could say now."
+          }
+        }
+      }
+    },
     "錄「麥克風＋電腦聲音」時，一開始先暫停麥克風": {
       "extractionState": "manual",
       "localizations": {
@@ -63192,19 +65497,19 @@
         }
       }
     },
-    "錄音一直沒辦法完整傳到拾音雲端": {
+    "錄音上傳沒有完成，請稍後再試": {
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "录音一直没办法完整传到拾音云端"
+            "value": "录音上传没有完成，请稍后再试"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The recording couldn't be uploaded to Shiyin Cloud completely"
+            "value": "The recording didn't finish uploading. Please try again later."
           }
         }
       }
@@ -63239,6 +65544,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "录音中 15 分钟没人说话时提醒你；再 15 分钟还是没人说话就自动停止，只转写到最后有人说话的地方，录音文件完整保留。"
+          }
+        }
+      }
+    },
+    "錄音中不能編輯": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "录音中不能编辑"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can't edit while recording"
           }
         }
       }
@@ -63702,6 +66024,40 @@
         }
       }
     },
+    "錯誤寫法和正確寫法一樣": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "错误写法和正确写法一样"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The wrong and correct spellings are the same"
+          }
+        }
+      }
+    },
+    "针对刚刚的讨论，帮我想一句现在可以说的回复。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Based on what was just discussed, suggest one thing I could say now."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "针对刚刚的讨论，帮我想一句现在可以说的回复。"
+          }
+        }
+      }
+    },
     "钥匙串里已经有旧的 key，macOS 没有让拾音取代它。请打开「钥匙串访问」，删除「拾音 API key（%@）」后再存一次。": {
       "extractionState": "manual",
       "localizations": {
@@ -63783,6 +66139,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "错误写法"
+          }
+        }
+      }
+    },
+    "错误写法和正确写法一样": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The wrong and correct spellings are the same"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "错误写法和正确写法一样"
           }
         }
       }
@@ -64161,6 +66534,23 @@
         }
       }
     },
+    "问这一题": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask this question"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "问这一题"
+          }
+        }
+      }
+    },
     "问这场会议": {
       "extractionState": "manual",
       "localizations": {
@@ -64178,19 +66568,19 @@
         }
       }
     },
-    "问这场会议到目前为止说过的内容，例如「刚刚决定了什么？」「上线日期讲到哪一天？」回答根据实时逐字稿，点时间点就卷到那一句。": {
+    "问这场会议到目前为止说过的内容。回答根据实时逐字稿，点时间点就卷到那一句。": {
       "extractionState": "manual",
       "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "问这场会议到目前为止说过的内容，例如「刚刚决定了什么？」「上线日期讲到哪一天？」回答根据实时逐字稿，点时间点就卷到那一句。"
-          }
-        },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ask about what has been said in this meeting so far, for example “What did we just decide?” or “Which launch date was mentioned?” Answers are based on the live transcript; click a time to scroll to that line."
+            "value": "Ask about what has been said in this meeting so far. Answers are based on the live transcript; click a time to jump to that line."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "问这场会议到目前为止说过的内容。回答根据实时逐字稿，点时间点就卷到那一句。"
           }
         }
       }
@@ -65686,23 +68076,6 @@
         }
       }
     },
-    "點一下幫這位說話者改名": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Click to rename this speaker"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "点一下帮这位说话人改名"
-          }
-        }
-      }
-    },
     "點一下從這裡播放": {
       "extractionState": "manual",
       "localizations": {
@@ -65716,6 +68089,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Click to play from here"
+          }
+        }
+      }
+    },
+    "點一下重新命名這位說話者": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点一下重新命名这位说话人"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Click to rename this speaker"
           }
         }
       }
@@ -65737,6 +68127,23 @@
         }
       }
     },
+    "點逐字稿裡的說話者來認人": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点文字稿里的说话人来认人"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Click a speaker in a transcript to name them"
+          }
+        }
+      }
+    },
     "（%@ 方案）": {
       "extractionState": "manual",
       "localizations": {
@@ -65750,6 +68157,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "（%@ 方案）"
+          }
+        }
+      }
+    },
+    "（%lld 秒）": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "（%lld 秒）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": " (%lld s)"
           }
         }
       }

@@ -180,17 +180,20 @@ struct AppCommands: Commands {
             Button("复制会议记录（Markdown）") { model.copyNotes(.markdown) }
                 .disabled(model.detail == nil)
             Divider()
-            Button("移到垃圾桶…") {
+            Button("移到垃圾桶") {
                 // ⌘⌫ 在输入框里是「删到行首」，但菜单的快捷键会比输入框先收到，要交回给输入框
                 if NSApp.currentEvent?.type == .keyDown, let text = NSApp.keyWindow?.firstResponder as? NSTextView {
                     text.deleteToBeginningOfLine(nil)
                     return
                 }
+                // 移到垃圾桶不确认了（R160.3）：按键来自弹窗（编辑会议、导出…）、设置这类别的窗口时不动背后那场
+                if NSApp.currentEvent?.type == .keyDown, NSApp.keyWindow !== AppDialog.mainWindow { return }
                 model.openMainWindow?()
                 model.requestDelete()
             }
                 .keyboardShortcut(.delete)
-                .disabled(model.detail == nil || model.showTrash)
+                // 人物页、词汇页看不到会议（selection 还留着）：禁用，⌘⌫ 交给那一页（词汇清单的删除，design §103）
+                .disabled(model.detail == nil || model.showTrash || model.sidebarMode != .meetings)
         }
         // 选到文件夹时的键盘菜单（R100、design §126.2）：同文件夹的「⋯」、右键那一组（重命名、共用、条件、删除…）
         CommandMenu("文件夹") {

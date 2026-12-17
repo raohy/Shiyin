@@ -27,11 +27,7 @@ struct TemplateSettings: View {
                             Button("设为默认模板") { defaultTemplate = template.id }.disabled(defaultTemplate == template.id)
                             if !template.builtin {
                                 Divider()
-                                Button("删除", role: .destructive) {
-                                    if defaultTemplate == template.id { defaultTemplate = "general" }
-                                    model.deleteTemplate(template.id)
-                                    if selection == template.id { selection = model.templates.first?.id }
-                                }
+                                Button("删除…", role: .destructive) { confirmDelete(template) }
                             }
                         }
                     }
@@ -153,12 +149,7 @@ struct TemplateSettings: View {
                     Spacer()
                     Button("设为默认模板") { defaultTemplate = template.id }.disabled(defaultTemplate == template.id)
                     if !template.builtin {
-                        Button("删除", role: .destructive) {
-                            // 删掉的是默认模板的话，默认改回一般会议，不然新会议会指到不存在的模板
-                            if defaultTemplate == template.id { defaultTemplate = "general" }
-                            model.deleteTemplate(template.id)
-                            selection = model.templates.first?.id
-                        }
+                        Button("删除…", role: .destructive) { confirmDelete(template) }
                         Button("保存") {
                             model.saveTemplate(TemplateRecord(id: template.id, name: draftName.isEmpty ? String(localized: "未命名模板") : draftName,
                                                               builtin: false, definition: binding.wrappedValue.jsonString()))
@@ -187,6 +178,18 @@ struct TemplateSettings: View {
         let name = draftName.isEmpty ? String(localized: "未命名模板") : draftName
         guard draft != template.definition(for: .interface) || name != template.displayName else { return }
         model.saveTemplate(TemplateRecord(id: template.id, name: name, builtin: false, definition: draft.jsonString()))
+    }
+
+    /// 删除自订模板：会丢资料，先确认（R160.4、拾音样式 R160.1）
+    private func confirmDelete(_ template: TemplateRecord) {
+        AppDialog.present(ConfirmRequest(id: "deleteTemplate:\(template.id)", title: String(localized: "删除模板「\(template.displayName)」？"),
+                                         message: String(localized: "已经整理好的会议记录不会变。删掉的模板不能复原。"),
+                                         confirmTitle: String(localized: "删除")) {
+            // 删掉的是默认模板的话，默认改回一般会议，不然新会议会指到不存在的模板
+            if defaultTemplate == template.id { defaultTemplate = "general" }
+            model.deleteTemplate(template.id)
+            if selection == template.id || selection == nil { selection = model.templates.first?.id }
+        })
     }
 
     private func create(from source: TemplateRecord?, definition edited: TemplateDefinition? = nil) {

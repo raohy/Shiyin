@@ -329,7 +329,7 @@ public sealed class EnterpriseShares(EnterpriseServer server)
 
     // MARK: API（M§99.2）
 
-    EnterpriseException BadResponse() => new(EnterpriseFailure.Server, server.Named(L.T("企業伺服器的回應不對"), L.T("拾音雲端的回應不對")), "bad_response");
+    EnterpriseException BadResponse() => new(EnterpriseFailure.Server, server.Named(L.T("企業伺服器的回應不對"), ServerNames.CloudBusy), "bad_response");
 
     static JsonNode? ParseBody(byte[] body)
     {
@@ -383,12 +383,12 @@ public sealed class EnterpriseShares(EnterpriseServer server)
                 cancel.ThrowIfCancellationRequested();
                 sent++;
                 if (stalled >= 3 || sent > chunks * 2 + 3)
-                    throw new EnterpriseException(EnterpriseFailure.Server, server.Named(L.T("會議一直沒辦法完整傳到企業伺服器"), L.T("會議一直沒辦法完整傳到拾音雲端")), "upload_stalled");
+                    throw new EnterpriseException(EnterpriseFailure.Server, server.Named(L.T("會議一直沒辦法完整傳到企業伺服器"), L.T("會議上傳沒有完成，請稍後再試")), "upload_stalled");
                 stream.Seek(offset, SeekOrigin.Begin);
                 var read = await stream.ReadAsync(buffer.AsMemory(0, (int)Math.Min(ChunkSize, Math.Max(0, stream.Length - offset))), cancel);
                 if (read == 0) break;
                 var content = new ByteArrayContent(buffer, 0, read);
-                content.Headers.ContentType = new MediaTypeHeaderValue("application/offset+octet-stream");
+                content.Headers.ContentType = new MediaTypeHeaderValue(UploadContent.MediaType);
                 var response = await server.CallRaw(HttpMethod.Patch, $"api/v1/shares/{id}/package", content,
                     new Dictionary<string, string> { ["Upload-Offset"] = offset.ToString() }, TimeSpan.FromMinutes(5), cancel, expireOnForbidden: false);
                 var before = offset;

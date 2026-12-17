@@ -15,20 +15,21 @@ namespace Shiyin.Services;
 /// <summary>Mcp：公司讓不讓 AI 工具讀取會議（本地 MCP，R69.6）；沒有 = 允許。Sharing：分享會議（R125、M§99.2），關著、舊的伺服器是 null。
 /// Cloud：拾音雲端（R136、M§109.2 的 "cloud": true），公司版沒有這個欄位。TranscriptionEnabled：公司關掉伺服器轉錄時是 false（R50.9），舊的伺服器沒有 = 有提供。
 /// Branding、Retention、Watermark：公司伺服器的模組（R142、M§114.1），模組沒開是 null。External：伺服器用外部服務轉錄（R143、M§116），在伺服器自己轉是 null。
-/// Records：雲端紀錄的模組打開了（R144、M§117.1）；SharedFolders：共用資料夾（雲端紀錄和模組 archive 都打開，R151、M§126.1）</summary>
+/// Records：雲端紀錄的模組打開了（R144、M§117.1）；SharedFolders：共用資料夾（雲端紀錄和模組 archive 都打開，R151、M§126.1）。
+/// LlmStream：提問可以邊產生邊顯示（R161.9、M§36.2），舊的伺服器沒有</summary>
 public sealed record EnterpriseInfo(string Name, string Version, int ApiVersion, int MinAppApi, int? MaxAudioSeconds, string Engine, bool Llm, bool? Mcp = null,
     EnterpriseShares.Sharing? Sharing = null, bool Cloud = false, bool? TranscriptionEnabled = null,
     CompanyBranding? Branding = null, DeviceRetention? Retention = null, CompanyWatermark? Watermark = null, ExternalTranscription? External = null,
-    bool Records = false, bool SharedFolders = false);
+    bool Records = false, bool SharedFolders = false, bool LlmStream = false);
 
 /// <summary>登入的帳號（不含密鑰），存在 settings.json</summary>
 /// <summary>登入的帳號（不含密鑰）；ServerVersion 是伺服器的版本（回報問題用，R52.3），4.2 以前存的帳號沒有</summary>
 /// Mcp 是公司關掉本地 MCP 時的 false（R69.6）；Sharing 是公司開了分享會議（R125），沒開是 null；Cloud 是登入了拾音雲端（R136.1）；
-/// Transcription 是公司關掉伺服器轉錄時的 false（R50.9），有提供是 null；SharedFolders 是公司打開了共用資料夾（R151）
+/// Transcription 是公司關掉伺服器轉錄時的 false（R50.9），有提供是 null；SharedFolders 是公司打開了共用資料夾（R151）；LlmStream 是伺服器支援提問邊產生邊顯示（R161.9）
 public sealed record EnterpriseAccount(string Email, string Name, string ServerName, string Engine, bool Llm, string? ServerVersion = null, bool? Mcp = null,
     EnterpriseShares.Sharing? Sharing = null, bool Cloud = false, bool? Transcription = null,
     CompanyBranding? Branding = null, DeviceRetention? Retention = null, CompanyWatermark? Watermark = null, ExternalTranscription? External = null,
-    bool Records = false, bool SharedFolders = false)
+    bool Records = false, bool SharedFolders = false, bool LlmStream = false)
 {
     /// <summary>頁面、選項上的公司名稱：品牌打開時是公司設定的名稱（R142.1）</summary>
     public string CompanyName => Branding?.Name ?? ServerName;
@@ -44,9 +45,50 @@ public sealed record EnterpriseResponse(int Status, byte[] Body, IReadOnlyDictio
     public string? Header(string name) => Headers.TryGetValue(name, out var value) ? value : null;
 }
 
+/// <summary>
+/// 分塊上傳的一塊（R165、M§36.2）：一次寫 64 KB，記下最後一次寫出去的時間、開始送了沒、整塊送完了沒；看門狗問卡住了沒。
+/// SocketsHttpHandler 在舊的連線上重送時會再寫一次：每次開始寫都從頭算
+/// </summary>
+sealed class UploadContent(byte[] payload) : HttpContent
+{
+    public const string MediaType = "application/offset+octet-stream";
+    const int Piece = 64 * 1024;
+    readonly object gate = new();
+    DateTime last = DateTime.UtcNow;
+    bool started, done;
+
+    public bool SentAll { get { lock (gate) return done; } }
+
+    /// <summary>送到一半 Sending 沒有寫出新的資料；還沒開始送（排隊等連線、連線中）、整塊送完 Waiting 沒有回應</summary>
+    public bool Stalled((TimeSpan Sending, TimeSpan Waiting) limits)
+    {
+        lock (gate) return DateTime.UtcNow - last > (started && !done ? limits.Sending : limits.Waiting);
+    }
+
+    protected override async Task SerializeToStreamAsync(Stream stream, TransportContext? context, CancellationToken cancel)
+    {
+        lock (gate) { last = DateTime.UtcNow; started = true; done = false; }
+        for (var at = 0; at < payload.Length; at += Piece)
+        {
+            await stream.WriteAsync(payload.AsMemory(at, Math.Min(Piece, payload.Length - at)), cancel);
+            lock (gate) last = DateTime.UtcNow;
+        }
+        await stream.FlushAsync(cancel);
+        lock (gate) { last = DateTime.UtcNow; done = true; }
+    }
+
+    protected override Task SerializeToStreamAsync(Stream stream, TransportContext? context) => SerializeToStreamAsync(stream, context, default);
+
+    protected override bool TryComputeLength(out long length)
+    {
+        length = payload.Length;
+        return true;
+    }
+}
+
 /// <summary>轉錄交給企業伺服器時，畫面上進度後面的說明（排隊第幾、為什麼在等）；有值就顯示「改在這台電腦轉錄」（R50.3、R50.5）。
 /// Quota：拾音雲端的額度用完（R136.7），旁邊多「升級方案…」</summary>
-public sealed record ServerNote(string Text, bool Waiting = false, bool Quota = false);
+public sealed record ServerNote(string Text, bool Waiting = false, bool Quota = false, bool Queued = false);
 
 /// <summary>refresh token 存在哪裡：Windows 是認證管理員（design-windows §12.11），測試、DEBUG 放記憶體</summary>
 public interface ISecretStore
@@ -74,10 +116,10 @@ public sealed class EnterpriseException(EnterpriseFailure kind, string message, 
         {
             EnterpriseFailure.InvalidUrl => L.T("網址不對：要以 https:// 開頭，例如 https://shiyin.example.com"),
             EnterpriseFailure.NotShiyin => L.T("這個網址不是拾音的企業伺服器"),
-            EnterpriseFailure.ServerTooOld => isCloud ? L.T("拾音雲端暫時不能用，請稍後再試") : L.T("企業伺服器的版本太舊，請通知公司的管理者更新"),
+            EnterpriseFailure.ServerTooOld => isCloud ? ServerNames.CloudBusy : L.T("企業伺服器的版本太舊，請通知公司的管理者更新"),
             EnterpriseFailure.AppTooOld => L.T("拾音的版本太舊，請先更新拾音"),
-            // 系統的錯誤說明自己有句號，放進括號會變成「（….）。」（同 Mac）
-            EnterpriseFailure.Unreachable => isCloud ? L.F("連不到拾音雲端（%@）。請確認網路連線。", (detail ?? "").TrimEnd('。', '.', ' '))
+            // 拾音雲端用中性的說法，系統的錯誤只進 log（R164）；系統的錯誤說明自己有句號，放進括號會變成「（….）。」（同 Mac）
+            EnterpriseFailure.Unreachable => isCloud ? ServerNames.CloudBusy
                 : L.F("連不到企業伺服器（%@）。請確認網址，在公司外面要先連 VPN。", (detail ?? "").TrimEnd('。', '.', ' ')),
             EnterpriseFailure.Untrusted => isCloud ? L.T("拾音雲端的憑證不受這台電腦信任：所在的網路可能攔截了連線，換一個網路再試")
                 : L.T("企業伺服器的憑證不受這台電腦信任，請公司的管理者協助安裝憑證"),
@@ -136,6 +178,12 @@ public sealed class EnterpriseServer : IEnterpriseAccess
     /// <summary>DEBUG 可以用本機的 http（R49.2）</summary>
     public bool AllowLocalHttp { get; init; }
 
+    /// <summary>
+    /// 分塊上傳的一塊送到一半多久送不出資料、還沒開始送／整塊送完多久沒有回應就斷掉（R165、M§36.2）；測試改小。
+    /// 送完要等久一點：最後一塊伺服器要算整個檔的 SHA-256、組檔，上行慢時「送完」的資料可能還在系統的緩衝裡
+    /// </summary>
+    public (TimeSpan Sending, TimeSpan Waiting) UploadStall { get; init; } = (TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(120));
+
     /// <summary>DEBUG 的 --set cloudServerURL=&lt;網址&gt;（M§109.6，AppHost 給）：打開拾音雲端、接本機的假伺服器；測試也用它</summary>
     public Uri? CloudDebugUrl { get; init; }
     /// <summary>拾音雲端開放了（R136.8）：沒開放時介面上不出現雲端</summary>
@@ -175,7 +223,8 @@ public sealed class EnterpriseServer : IEnterpriseAccess
                     o["llm"]?.GetValue<bool>() ?? false, o["serverVersion"]?.GetValue<string>(), OptionalBool(o["mcp"]), EnterpriseShares.ParseSharing(o["sharing"]),
                     OptionalBool(o["cloud"]) == true, OptionalBool(o["transcription"]) == false ? false : null,
                     CompanyPolicy.ParseBranding(o["branding"]), CompanyPolicy.ParseRetention(o["deviceRetention"]), CompanyPolicy.ParseWatermark(o["watermark"]),
-                    CompanyPolicy.ParseExternal(o["transcriptionExternal"]), OptionalBool(o["records"]) == true, OptionalBool(o["sharedFolders"]) == true);
+                    CompanyPolicy.ParseExternal(o["transcriptionExternal"]), OptionalBool(o["records"]) == true, OptionalBool(o["sharedFolders"]) == true,
+                    OptionalBool(o["llmStream"]) == true);
             }
             catch (JsonException) { return null; }
         }
@@ -251,8 +300,13 @@ public sealed class EnterpriseServer : IEnterpriseAccess
     }
 
     /// <summary>錯誤訊息用雲端的說法：登入的是雲端，或是正在連雲端的網址（登入雲端時還沒有帳號）</summary>
-    bool CloudTarget(Uri? target) => IsCloud || (target is not null && CloudAvailable
-        && string.Equals(target.GetLeftPart(UriPartial.Authority), CloudUrl.GetLeftPart(UriPartial.Authority), StringComparison.OrdinalIgnoreCase));
+    /// <summary>
+    /// 這個網址是拾音雲端（錯誤用雲端的說法）：存著的雲端帳號那台、或內建的雲端網址；沒給網址時看存著的帳號。
+    /// 已經登入拾音雲端時加入公司的伺服器，公司那台連不到要說「先連 VPN」，不是「拾音雲端忙碌中」（原本只要存著雲端帳號就一律算雲端）
+    /// </summary>
+    bool CloudTarget(Uri? target) => target is null ? IsCloud
+        : (IsCloud && SavedUrl is { } saved && SameServer(saved, target))
+          || (CloudAvailable && string.Equals(target.GetLeftPart(UriPartial.Authority), CloudUrl.GetLeftPart(UriPartial.Authority), StringComparison.OrdinalIgnoreCase));
     public bool IsSignedIn { get { lock (gate) return DebugUnreachable || (HasAccount && expiredMessage is null); } }
     /// <summary>登入失效的說明；沒有失效是 null</summary>
     public string? ExpiredMessage { get { lock (gate) return HasAccount ? expiredMessage : null; } }
@@ -265,6 +319,8 @@ public sealed class EnterpriseServer : IEnterpriseAccess
     public string? BaseUrl => HasAccount ? SavedUrl?.ToString().TrimEnd('/') : null;
     public HttpClient Http => http;
     public bool LlmReady => IsSignedIn && Account?.Llm == true;
+    /// <summary>伺服器支援提問邊產生邊顯示（R161.9、M§36.3）</summary>
+    public bool StreamsLlm => Account?.LlmStream == true;
     /// <summary>拾音雲端：設定選的工作區（M§109.2）；公司的伺服器不帶</summary>
     public string? Workspace => IsCloud && settings.String(CloudService.WorkspaceKey) is { Length: > 0 } workspace ? workspace : null;
     public void ForgetWorkspace() => settings.Remove(CloudService.WorkspaceKey);
@@ -335,7 +391,7 @@ public sealed class EnterpriseServer : IEnterpriseAccess
                         OptionalBool(o["transcription"]?["enabled"]), CompanyPolicy.ParseBranding(o["branding"]),
                         CompanyPolicy.ParseRetention(o["deviceRetention"]), CompanyPolicy.ParseWatermark(o["watermark"]),
                         CompanyPolicy.ParseExternal(o["transcription"]?["external"]), OptionalBool(o["records"]?["enabled"]) == true,
-                        OptionalBool(o["sharedFolders"]?["enabled"]) == true);
+                        OptionalBool(o["sharedFolders"]?["enabled"]) == true, OptionalBool(o["llmStream"]) == true);
             }
             catch (Exception e) when (IsMalformed(e)) { }
         }
@@ -460,7 +516,7 @@ public sealed class EnterpriseServer : IEnterpriseAccess
         if (current.ServerName != info.Name || current.Engine != info.Engine || current.Llm != info.Llm || current.ServerVersion != info.Version
             || current.Mcp != info.Mcp || current.Sharing != info.Sharing || current.Cloud != info.Cloud || current.Transcription != transcription
             || current.Branding != info.Branding || current.Retention != info.Retention || current.Watermark != info.Watermark || current.External != info.External
-            || current.Records != info.Records || current.SharedFolders != info.SharedFolders)
+            || current.Records != info.Records || current.SharedFolders != info.SharedFolders || current.LlmStream != info.LlmStream)
         {
             SaveAccount(current.Email, current.Name, info);
             // logo 換了：下載新的（M§114.2）
@@ -518,6 +574,8 @@ public sealed class EnterpriseServer : IEnterpriseAccess
         if (info.Records) account["records"] = true;
         // 共用資料夾（R151）：公司打開了才記
         if (info.SharedFolders) account["sharedFolders"] = true;
+        // 提問邊產生邊顯示（R161.9）：伺服器支援才記
+        if (info.LlmStream) account["llmStream"] = true;
         // 分享會議（R125）：公司開了才記（同 Mac 的 Account.sharing）；連結的權限、只能看（R137）照伺服器給的原樣記
         if (info.Sharing is { Enabled: true } sharing)
         {
@@ -775,13 +833,16 @@ public sealed class EnterpriseServer : IEnterpriseAccess
             var workspace = Workspace;
             if (workspace is not null) request.Headers.TryAddWithoutValidation("X-Shiyin-Workspace", workspace);
             foreach (var (name, value) in headers ?? new Dictionary<string, string>()) request.Headers.TryAddWithoutValidation(name, value);
+            // 分塊上傳（錄音、分享的封包、雲端紀錄；Content-Type 是 application/offset+octet-stream）：送的時候看有沒有進度（R165，同 Mac）
+            UploadContent? upload = null;
             if (payload is not null)
             {
-                var body = new ByteArrayContent(payload);
+                HttpContent body = content!.Headers.ContentType?.MediaType == UploadContent.MediaType
+                    ? upload = new UploadContent(payload) : new ByteArrayContent(payload);
                 foreach (var (name, values) in contentHeaders) body.Headers.TryAddWithoutValidation(name, values);
                 request.Content = body;
             }
-            var (status, reply, responseHeaders) = await Send(request, timeout ?? TimeSpan.FromSeconds(60), cancel, read);
+            var (status, reply, responseHeaders) = await Send(request, timeout ?? TimeSpan.FromSeconds(60), cancel, read, upload);
             if (Switched()) throw new EnterpriseException(EnterpriseFailure.Server, "", "not_found");
             if (status == 401 && !refreshed) { refreshed = true; InvalidateAccess(); continue; }
             if (status == 401) { MarkExpired(null, forget: true); throw EnterpriseException.Of(EnterpriseFailure.LoginExpired, cloud: IsCloud); }
@@ -830,21 +891,38 @@ public sealed class EnterpriseServer : IEnterpriseAccess
     /// <summary>送出請求；連不上、逾時、憑證不受信任換成 EnterpriseException；伺服器要轉址（3xx）是錯誤（D126）</summary>
     Task<(int, string, HttpResponseHeaders)> Send(HttpRequestMessage request, TimeSpan timeout, CancellationToken cancel) => Send(request, timeout, cancel, ReadText);
 
+    /// <summary>
+    /// upload：分塊上傳的一塊（R165、M§36.2）。照 UploadStall 看進度，卡住就取消、丟「連不上」（轉錄照連不上等一下再試，
+    /// 下一輪從伺服器收到的地方接著傳）；不用 timeout 的總時間（網路慢、一直有在送的不能被切斷）。
+    /// 用牆上的時間算：電腦睡著醒來時上一塊的連線多半已經斷了，醒來就重送
+    /// </summary>
     async Task<(int, T, HttpResponseHeaders)> Send<T>(HttpRequestMessage request, TimeSpan timeout, CancellationToken cancel,
-        Func<HttpRequestMessage, HttpResponseMessage, CancellationToken, Task<T>> read)
+        Func<HttpRequestMessage, HttpResponseMessage, CancellationToken, Task<T>> read, UploadContent? upload = null)
     {
-        using var limit = new CancellationTokenSource(timeout);
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancel, limit.Token);
+        using var limit = new CancellationTokenSource(upload is null ? timeout : Timeout.InfiniteTimeSpan);
+        using var stalled = new CancellationTokenSource();
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancel, limit.Token, stalled.Token);
+        using var watchdog = upload is null ? null : new Timer(_ =>
+        {
+            if (!upload.Stalled(UploadStall)) return;
+            try { stalled.Cancel(); } catch (ObjectDisposedException) { }
+        }, null, 250, 250);
         var target = request.RequestUri;
         try
         {
             using var response = await http.SendAsync(request, linked.Token);
+            watchdog?.Change(Timeout.Infinite, Timeout.Infinite);   // 回應來了：之後讀內容不算卡住
             // 轉址：NoRedirectClient 會原樣交回 3xx；給錯 HttpClient、已經跟著轉了的（RequestUri 換了）也當成錯誤
             if ((int)response.StatusCode is >= 300 and < 400 || request.RequestUri != target) throw Redirected((int)response.StatusCode, CloudTarget(target));
             var body = await read(request, response, linked.Token);
             return ((int)response.StatusCode, body, response.Headers);
         }
         catch (OperationCanceledException) when (cancel.IsCancellationRequested) { throw; }
+        catch (OperationCanceledException) when (stalled.IsCancellationRequested)
+        {
+            Log.Info($"enterprise upload stalled while {(upload!.SentAll ? "waiting for the response" : "sending")}, giving up this chunk");
+            throw EnterpriseException.Of(EnterpriseFailure.Unreachable, L.T("逾時"), CloudTarget(target));
+        }
         catch (OperationCanceledException) { throw EnterpriseException.Of(EnterpriseFailure.Unreachable, L.T("逾時"), CloudTarget(target)); }
         catch (HttpRequestException e) when (e.InnerException is System.Security.Authentication.AuthenticationException)
         {
@@ -855,7 +933,7 @@ public sealed class EnterpriseServer : IEnterpriseAccess
 
     /// <summary>伺服器要轉到別的網址：不跟著轉（D126），不是暫時的問題（轉錄的工作算失敗）</summary>
     public static EnterpriseException Redirected(int status, bool? cloud = null) => new(EnterpriseFailure.Server, cloud ?? ServerNames.Cloud
-        ? L.F("拾音雲端要求轉到別的網址（HTTP %lld），拾音不會跟著轉。所在的網路可能攔截了連線，換一個網路再試。", (long)status)
+        ? L.T("拾音雲端的連線被轉到別的網址：所在的網路可能攔截了連線，換一個網路再試。")
         : L.F("企業伺服器要求轉到別的網址（HTTP %lld），拾音不會跟著轉。請確認網址，或請公司的管理者檢查伺服器的設定。", (long)status), "redirect");
 
     /// <summary>
@@ -874,8 +952,12 @@ public sealed class EnterpriseServer : IEnterpriseAccess
             message = error?["message"] is JsonValue mv && mv.TryGetValue<string>(out var m) ? m : null;
         }
         catch (Exception e) when (IsMalformed(e)) { }
+        var hasKind = kind is not null;
         kind ??= status >= 500 ? "server_error" : "bad_request";
-        message ??= cloud ?? ServerNames.Cloud ? L.F("拾音雲端回傳錯誤（HTTP %lld）", status) : L.F("企業伺服器回傳錯誤（HTTP %lld）", status);
+        // 拾音雲端：伺服器帶 kind 的訊息照用（伺服器那邊也是中性的說法）；沒有 kind 的（經過的代理、Cloudflare 回的）用中性的說法（R164）
+        var isCloud = cloud ?? ServerNames.Cloud;
+        if (isCloud && !hasKind) message = null;
+        message ??= isCloud ? ServerNames.CloudFallback(status) : L.F("企業伺服器回傳錯誤（HTTP %lld）", status);
         if (status == 401 || kind == "unauthorized") return EnterpriseException.Of(EnterpriseFailure.LoginExpired, cloud: cloud);
         if (kind == "quota_exceeded")
         {

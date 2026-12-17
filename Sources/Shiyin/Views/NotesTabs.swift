@@ -237,6 +237,8 @@ struct InlineReviewCard: View {
                     Button(draft.submitTitle(only: shown)) { model.submitReviewDraft(only: shown) }
                         .buttonStyle(SheetPillButtonStyle(.primary, compact: true))
                         .disabled(!draft.hasSomethingToSubmit(only: shown) || model.detailStatus?.isActive == true)
+                        .help(model.detailStatus?.isActive == true ? String(localized: "正在处理这场会议，完成后才能送出")
+                              : draft.hasSomethingToSubmit(only: shown) ? "" : String(localized: "先回答至少一题"))
                 }
             }
             .padding(14)
@@ -327,7 +329,8 @@ struct EditBar: View {
             }
             if let onUndo {
                 QuietIconButton(systemImage: "arrow.uturn.backward", label: String(localized: "复原上一版"),
-                                help: String(localized: "换回上一版会议记录（再按一次换回更早的）"), action: onUndo)
+                                help: disabled ? String(localized: "正在处理这场会议，完成后才能复原")
+                                    : String(localized: "换回上一版会议记录（再按一次换回更早的）"), action: onUndo)
                     .disabled(disabled)
             }
             QuietIconButton(systemImage: "pencil", label: String(localized: "编辑"),

@@ -16,12 +16,18 @@ final class JobRunner {
         var server: ServerNote?
         var provider: LLMProvider?
         @ObservationIgnored var cancelAction: (() -> Void)?
+        /// 算剩余时间的起点（时间、当时的进度）：服务器排完队、等完开始转的时候，排队、等的时间不算进去；nil 是工作开始时、0
+        var estimateFrom: (date: Date, progress: Double)?
 
-        /// 预估剩余秒数：已经过时间 ÷ 目前进度
+        /// 画面上的进度：在服务器上排队时进度不会动，不显示百分比
+        var shownProgress: Double? { server?.queued == true ? nil : progress }
+
+        /// 预估剩余秒数：从起点到现在的时间 ÷ 这段走了多少进度 × 还没走的；在服务器上排队、等服务器时没有
         var remaining: TimeInterval? {
-            guard let progress, progress > 0.03 else { return nil }
-            let elapsed = Date().timeIntervalSince(startedAt)
-            return elapsed / progress - elapsed
+            guard let progress, server?.queued != true, server?.waiting != true else { return nil }
+            let from = estimateFrom ?? (startedAt, 0)
+            guard progress - from.progress > 0.03 else { return nil }
+            return Date().timeIntervalSince(from.date) / (progress - from.progress) * (1 - progress)
         }
     }
 
@@ -45,6 +51,8 @@ final class JobRunner {
     @ObservationIgnored var onEditedDraftReplaced: ((Int64) -> Void)?
     /// 重新识别说话者做完（分出几位）或失败（design §23.3）
     @ObservationIgnored var onRediarized: ((Int64, Result<Int, Error>) -> Void)?
+    /// 检查可能听错的字做完（找到几处）或失败（GitHub #60）
+    @ObservationIgnored var onCorrected: ((Int64, Result<Int, Error>) -> Void)?
     /// 再找不确定的地方做完：会议 id、多找到几题（design §88）
     @ObservationIgnored var onMoreReview: ((Int64, Int) -> Void)?
     /// 有这个语言的会议要转录、模型还没下载：开始下载（这一场先用 macOS 内置，design §21.17）。AppModel 接到 ModelStore

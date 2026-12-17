@@ -10,26 +10,78 @@ struct ClaudeCLI: LLMBackend {
 
     static func buildArguments(system: String, schema: String, model: String, thinkingEffort: ThinkingEffort,
                                streaming: Bool = false) -> [String] {
-        // 不能加 --bare：--bare 不读 OAuth 登录信息
-        var args = ["-p"] + (streaming ? ["--input-format", "stream-json", "--output-format", "stream-json", "--verbose"] : ["--output-format", "json"])
-            + ["--tools", "", "--no-session-persistence", "--strict-mcp-config", "--system-prompt", system, "--json-schema", schema]
-        if !model.isEmpty { args += ["--model", model] }
-        if thinkingEffort != .auto { args += ["--effort", thinkingEffort.rawValue] }
-        return args
+        arguments(system: system, schema: schema, model: model, streamInput: streaming, partial: false,
+                  effort: thinkingEffort == .auto ? nil : thinkingEffort.rawValue)
     }
 
     func generateJSON(system: String, prompt: String, format: LLMClient.OutputFormat, images: [LLMImage],
                       onStart: (Subprocess) -> Void) async throws -> Data {
+        try await runWaitingAware(system: system, prompt: prompt, format: format, images: images, onStart: onStart, onPartial: nil)
+    }
+
+    func streamJSON(system: String, prompt: String, format: LLMClient.OutputFormat, images: [LLMImage],
+                    onStart: (Subprocess) -> Void, onPartial: @escaping @Sendable (String) -> Void) async throws -> Data {
+        try await runWaitingAware(system: system, prompt: prompt, format: format, images: images, onStart: onStart, onPartial: onPartial)
+    }
+
+    /// 这种整理工具怎么加快（design §136.2）：用户在等（LLMUse.userWaiting）时用 Claude Code 自己那层的 --effort low，
+    /// 跟模型无关（模型照设置，值怎么对应到模型由 Claude Code 决定；不支持的值它只会警告、照默认）。用户自己的设置可能是最高的思考强度
+    ///（2026-12-15 用户的 Opus xhigh 一题 4 分钟还没出字）。错误提到 effort（旧版不认得这个参数）时拿掉再试一次
+    nonisolated static let waitingEffort = "low"
+
+    /// 用户指定的档位优先，仅在默认档下对交互式请求加速。
+    func resolvedEffort(userWaiting: Bool) -> String? {
+        if thinkingEffort != .auto { return thinkingEffort.rawValue }
+        return userWaiting ? Self.waitingEffort : nil
+    }
+
+    private func runWaitingAware(system: String, prompt: String, format: LLMClient.OutputFormat, images: [LLMImage],
+                                 onStart: (Subprocess) -> Void, onPartial: (@Sendable (String) -> Void)?) async throws -> Data {
+        guard let effort = resolvedEffort(userWaiting: LLMUse.current?.userWaiting == true) else {
+            return try await run(system: system, prompt: prompt, format: format, images: images, onStart: onStart, onPartial: onPartial)
+        }
+        do {
+            return try await run(system: system, prompt: prompt, format: format, images: images, onStart: onStart, onPartial: onPartial,
+                                 effort: effort)
+        } catch let error as LLMError where Self.mentionsEffort(error) {
+            log.info("claude rejected --effort, retrying without it")
+            return try await run(system: system, prompt: prompt, format: format, images: images, onStart: onStart, onPartial: onPartial)
+        }
+    }
+
+    /// 旧版不认得这个参数（「error: unknown option '--effort'」这类）：拿掉再试一次的判断，跟值、模型无关。
+    /// 只看到 effort 不算：值不支持时的警告（「Unknown --effort value … using the default effort」）也会出现在错误的尾巴，
+    /// 别的原因失败时不能因为它把整题再跑一次
+    nonisolated static func mentionsEffort(_ error: LLMError) -> Bool {
+        let message = error.localizedDescription.lowercased()
+        return message.contains("effort") && (message.contains("unknown option") || message.contains("unrecognized"))
+    }
+
+    private func run(system: String, prompt: String, format: LLMClient.OutputFormat, images: [LLMImage],
+                     onStart: (Subprocess) -> Void, onPartial: (@Sendable (String) -> Void)?, effort: String? = nil) async throws -> Data {
         guard let exe = Paths.findTool("claude") else { throw LLMError.notInstalled("claude") }
         let dir = try Paths.makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: dir) }
-        let streaming = !images.isEmpty
-        let args = Self.buildArguments(system: system, schema: format.schema, model: model,
-                                       thinkingEffort: thinkingEffort, streaming: streaming)
+        // 不能加 --bare：--bare 不读 OAuth 登录信息。有画面的图片时（design §83.5）改用 stream-json：
+        // stdin 一行用户消息（提示词、每张的说明和图片），最后一行一样是 result（structured_output）。
+        // 边产生边显示（design §136.2）：输出用 stream-json 加 --include-partial-messages，一半的 JSON 在 input_json_delta 里
+        let streamInput = !images.isEmpty
+        let args = Self.arguments(system: system, schema: format.schema, model: model, streamInput: streamInput,
+                                  partial: onPartial != nil, effort: effort)
         let process = Subprocess(exe, args, directory: dir)
         onStart(process)
-        let input = streaming ? try Self.streamMessage(prompt, images: images) : Data(prompt.utf8)
-        let result = try await process.run(input: input, timeout: LLMClient.timeout)
+        let input = streamInput ? try Self.streamMessage(prompt, images: images) : Data(prompt.utf8)
+        let partial = OSAllocatedUnfairLock(initialState: "")
+        let result = try await process.run(input: input, timeout: LLMClient.timeout, onLine: onPartial.map { onPartial in
+            { line in
+                guard let delta = Self.partialDelta(line) else { return }
+                let text = partial.withLock { text -> String in
+                    if case .text(let more) = delta { text += more } else { text = "" }
+                    return text
+                }
+                if !text.isEmpty { onPartial(text) }
+            }
+        })
         let text = String(decoding: result.stdout, as: UTF8.self)
         guard let line = text.split(separator: "\n").last(where: { $0.hasPrefix("{") }),
               let object = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any] else {
@@ -46,6 +98,40 @@ struct ClaudeCLI: LLMBackend {
             throw LLMError.failed(String(message.prefix(500)), cause: .cliError)
         }
         return try JSONSerialization.data(withJSONObject: object["structured_output"]!)
+    }
+
+    /// claude -p 的参数：有图片时输入用 stream-json；边产生边显示（partial）或有图片时输出用 stream-json；effort 是用户在等时加的
+    nonisolated static func arguments(system: String, schema: String, model: String, streamInput: Bool, partial: Bool, effort: String?) -> [String] {
+        var args = ["-p"] + (streamInput ? ["--input-format", "stream-json"] : [])
+            + (streamInput || partial ? ["--output-format", "stream-json", "--verbose"] : ["--output-format", "json"])
+            + (partial ? ["--include-partial-messages"] : [])
+            + ["--tools", "", "--no-session-persistence", "--strict-mcp-config", "--system-prompt", system, "--json-schema", schema]
+        if !model.isEmpty { args += ["--model", model] }
+        if let effort { args += ["--effort", effort] }
+        return args
+    }
+
+    enum PartialDelta: Equatable {
+        /// 结构化输出（模型调用 StructuredOutput 工具）重新开始：重试时会再开一个
+        case reset
+        case text(String)
+    }
+
+    /// stream-json 的一行（--include-partial-messages，design §136.2）：工具输入的一小段 JSON；其他的行是 nil
+    nonisolated static func partialDelta(_ line: String) -> PartialDelta? {
+        guard line.contains("\"stream_event\""),
+              let object = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any],
+              object["type"] as? String == "stream_event", let event = object["event"] as? [String: Any] else { return nil }
+        switch event["type"] as? String {
+        case "content_block_start":
+            return (event["content_block"] as? [String: Any])?["type"] as? String == "tool_use" ? .reset : nil
+        case "content_block_delta":
+            guard let delta = event["delta"] as? [String: Any], delta["type"] as? String == "input_json_delta",
+                  let text = delta["partial_json"] as? String, !text.isEmpty else { return nil }
+            return .text(text)
+        default:
+            return nil
+        }
     }
 
     /// stream-json 的一行用户消息：提示词，再来每张画面的说明和图片
@@ -104,7 +190,12 @@ struct CodexCLI: LLMBackend {
             let detail = result.stderrTail(500)
             if LLMError.isLoginProblem(detail) { throw LLMError.notLoggedIn("codex") }
             if LLMError.isLimitProblem(detail) { throw LLMError.cliLimited(.codex, output: detail) }
-            let message = detail.isEmpty ? String(localized: "codex 没有回传结果（结束代码 \(result.status)）") : detail
+            // codex 把提示词（含逐字稿）照抄在 stderr 前面：有「ERROR:」开头的行就只给这些（GitHub #60）
+            let errors = Self.errorLines(result.stderrTail(8000))
+            if let unsupported = Self.unsupportedModel(errors ?? detail) {
+                throw LLMError.notConfigured(Self.unsupportedModelAdvice(unsupported, chosen: !model.isEmpty))
+            }
+            let message = errors ?? (detail.isEmpty ? String(localized: "codex 没有回传结果（结束代码 \(result.status)）") : detail)
             // 桌面版附的 codex 出错：建议另外装 CLI（R55.4）
             if let app = tool.desktopApp {
                 throw LLMError.failed(message + "\n" + String(localized: "这是 \(app) 附的 codex，也可以另外安装 Codex CLI（npm install -g @openai/codex）再试。"),
@@ -113,6 +204,26 @@ struct CodexCLI: LLMBackend {
             throw LLMError.failed(message, cause: .cli(result))
         }
         return data
+    }
+
+    /// stderr 里「ERROR:」开头的行（一样的只留一行，同 Windows）；没有就是 nil
+    nonisolated static func errorLines(_ stderr: String) -> String? {
+        var seen = Set<String>()
+        let lines = stderr.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { $0.hasPrefix("ERROR:") && seen.insert($0).inserted }
+        return lines.isEmpty ? nil : String(lines.joined(separator: "\n").prefix(500))
+    }
+
+    /// ChatGPT 账号登录的 Codex 不能用的模型：「The 'gpt-6.3-astra' model is not supported when using Codex with a ChatGPT account.」（GitHub #60）
+    nonisolated static func unsupportedModel(_ text: String) -> String? {
+        text.firstMatch(of: #/The '([^'\n]{1,80})' model is not supported when using Codex with a ChatGPT account/#).map { String($0.1) }
+    }
+
+    /// 说怎么办：没填模型时用的是 Codex 自己的默认（设置档里的 model），要填一个账号能用的
+    nonisolated static func unsupportedModelAdvice(_ model: String, chosen: Bool) -> String {
+        chosen
+            ? String(localized: "模型 \(model) 不能用 ChatGPT 账号登录的 Codex 使用。请到设置 → 整理工具换一个模型（在终端执行 codex、输入「/model」可以看到能用的），或留空用默认。")
+            : String(localized: "Codex 默认的模型 \(model) 不能用 ChatGPT 账号登录使用。请到设置 → 整理工具的「模型」填一个账号能用的模型（在终端执行 codex、输入「/model」可以看到）。")
     }
 
     func listModels() async -> [String] { [] }

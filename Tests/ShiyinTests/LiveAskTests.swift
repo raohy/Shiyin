@@ -68,12 +68,14 @@ final class LiveAskTests: ShiyinTestCase {
         XCTAssertEqual(try db.questions(meetingId: nil), [])
     }
 
-    /// 錄音中提問的 system：單場的規則 2～6 原樣、多一條規則 7；參考文件、畫面的規則接在後面
+    /// 錄音中提問的 system：單場的規則 2～6 原樣、多一條規則 7，再來 AI 的建議那三條（8～10，R162）；參考文件、畫面的規則接在後面
     func testLiveSystemRules() {
         let system = AskPrompt.liveSystem(.zh, documents: true, screens: true)
         XCTAssertTrue(system.contains("\n7. 逐字稿是会议进行中的实时识别"))
-        XCTAssertTrue(system.contains("\n8. 「会议参考资料」"))
-        XCTAssertTrue(system.contains("\n9. 「会议中的画面」"))
+        XCTAssertTrue(system.contains("\n8. 用户请你出主意"))
+        XCTAssertTrue(system.contains("\n10. 追问要求换个角度"))
+        XCTAssertTrue(system.contains("\n11. 「会议参考资料」"))
+        XCTAssertTrue(system.contains("\n12. 「会议中的画面」"))
         let single = AskPrompt.meetingSystem(.zh)
         for rule in ["2.", "3.", "4.", "5.", "6."] {
             let line = { (text: String) in text.split(separator: "\n").first { $0.hasPrefix(rule) } }

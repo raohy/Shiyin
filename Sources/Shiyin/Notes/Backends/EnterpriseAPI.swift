@@ -22,17 +22,36 @@ struct EnterpriseAPI: LLMBackend {
 
     func generateJSON(system: String, prompt: String, format: LLMClient.OutputFormat, images: [LLMImage],
                       onStart: (Subprocess) -> Void) async throws -> Data {
+        try await send { try await inner.generateJSON(system: system, prompt: prompt, format: format, images: [], onStart: onStart) }
+    }
+
+    /// 提问边产生边显示（R161.9、design §36.3）：服务器的 info 说支持才带 stream（旧的服务器可能把 stream 转给上游、回看不懂的东西，D261）
+    func streamJSON(system: String, prompt: String, format: LLMClient.OutputFormat, images: [LLMImage],
+                    onStart: (Subprocess) -> Void, onPartial: @escaping @Sendable (String) -> Void) async throws -> Data {
+        guard EnterpriseServer.shared.streamsLLM else {
+            return try await generateJSON(system: system, prompt: prompt, format: format, images: images, onStart: onStart)
+        }
+        return try await send {
+            try await inner.streamJSON(system: system, prompt: prompt, format: format, images: [], onStart: onStart, onPartial: onPartial)
+        }
+    }
+
+    /// 送出、换 token 重送、登录失效的处理（一般和串流共用）
+    private func send(_ request: () async throws -> Data) async throws -> Data {
         guard EnterpriseServer.shared.hasAccount else { throw LLMError.notConfigured(SummarizerProblem.enterpriseSignedOut.message) }
         do {
             do {
-                return try await inner.generateJSON(system: system, prompt: prompt, format: format, images: [], onStart: onStart)
+                return try await request()
             } catch LLMError.rejected {
                 // access token 被撤销或过期（401、403）：换一次 token 再送；换不到就是登录失效、账号被禁用（R49.4）。
                 // 云端的 workspace_forbidden 也走这里：serverError 已经清掉选的工作区，再送一次就算在默认的工作区
                 EnterpriseServer.shared.invalidateAccess()
                 _ = try await EnterpriseServer.shared.validAccessToken()
-                return try await inner.generateJSON(system: system, prompt: prompt, format: format, images: [], onStart: onStart)
+                return try await request()
             }
+        } catch let failure as EnterpriseServer.Failure where !failure.isSetupProblem {
+            // 换 token 时连不上、服务器忙：不是设置问题，不暂停自动整理（同 Windows 的 IEnterpriseAccess.AccessToken；2026-12-16 code review）
+            throw LLMError.unreachable(failure.errorDescription ?? EnterpriseServer.cloudBusy)
         } catch let failure as EnterpriseServer.Failure {
             // 登录失效、账号被禁用：设置问题，暂停自动整理到重新登录（R51.3）
             throw LLMError.notConfigured(failure.errorDescription ?? SummarizerProblem.enterpriseSignedOut.message)

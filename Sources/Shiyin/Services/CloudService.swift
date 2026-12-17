@@ -3,8 +3,8 @@ import Foundation
 /// 拾音云端（R136、design §109.1）：app 内置的网址。登录、转录、整理、分享都照企业服务器的做法（同一个 EnterpriseServer，D220）；
 /// 还没开放时界面上不出现云端（R136.8）
 enum CloudService {
-    /// 云端上线时改成 true
-    static let released = false
+    /// 云端开放了没：2026-12-14 起开放（6.1.0，R136.12）
+    static let released = true
     /// 服务器项目的网址还没定（Q8），先放这个
     static let defaultURL = URL(string: "https://shiyin-api.weibuilds.com")!  // l10n-skip
 

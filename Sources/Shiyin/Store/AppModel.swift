@@ -207,11 +207,17 @@ struct MeetingDetail: Equatable {
     }
 
     /// 播放到 time 时的段落：开始时间不晚于 time + 0.05 的最后一段（二分搜索）
-    func segmentId(at time: Double) -> Int64? {
+    func segmentId(at time: Double) -> Int64? { segmentId(startingBy: time + 0.05) }
+
+    /// 重点标记落在哪一句（R8.5、design §74）：开始时间不晚于标记时间的最后一段，不加播放用的 0.05 秒。
+    /// 「标记重点」存的是那一句的开始时间；在很短的句子前面拆开时，后半句的开头可能离前半句不到 0.05 秒，加了会算到后半句
+    func bookmarkSegmentId(at time: Double) -> Int64? { segmentId(startingBy: time) }
+
+    private func segmentId(startingBy limit: Double) -> Int64? {
         var low = 0, high = timelineStarts.count
         while low < high {
             let mid = (low + high) / 2
-            if timelineStarts[mid] <= time + 0.05 { low = mid + 1 } else { high = mid }
+            if timelineStarts[mid] <= limit { low = mid + 1 } else { high = mid }
         }
         return low > 0 ? timelineIds[low - 1] : nil
     }
@@ -259,7 +265,10 @@ final class AppModel {
     @ObservationIgnored private var lastAudioTouch: (id: Int64, at: Date)?
     /// 员工端的资料保留（R142.2）：启动后 10 秒、之后每 6 小时
     @ObservationIgnored private var retentionTask: Task<Void, Never>?
-    var meetings: [MeetingRow] = []
+    var meetings: [MeetingRow] = [] {
+        // 文件夹建议只用 id、文件夹、标题：工作换阶段（latestJob）、待确认的题数变了不算
+        didSet { if !FolderSuggester.sameInputs(oldValue, meetings) { folderSuggestionInputs &+= 1 } }
+    }
     var trash: [MeetingRow] = []
     var showTrash = false { didSet { if oldValue != showTrash { selectedMeetings = [] } } }
     var selection: Int64? {
@@ -269,6 +278,11 @@ final class AppModel {
             if oldValue != selection {
                 // 选了会议就不是看「与我分享」的预览（design §99.4）
                 if selection != nil { selectedShared = nil }
+                // 重命名说话者的弹窗是这一场的（R160.2）：换了会议（例如录音停止后跳到新的那场）就收起来，不会改到别场
+                renamingSpeaker = nil
+                // 「一起改逐字稿」的建议是那一场的（R163.4）
+                if termFix?.meetingId != selection { termFix = nil }
+                if helperResult?.meetingId != selection { helperResult = nil }
                 reviewExpanded = false
                 userNotesExpanded = false
                 reviewFinished = []
@@ -383,7 +397,13 @@ final class AppModel {
     var importFolderOverride: Int64?
     var pendingImportFolder: Int64?
     /// 每场会议连到哪些人物（「有谁参加」筛选），跟人物总览一起读
-    var meetingPeople: [Int64: Set<Int64>] = [:]
+    var meetingPeople: [Int64: Set<Int64>] = [:] { didSet { folderSuggestionInputs &+= 1 } }
+    /// 文件夹建议（folderSuggestion）用到的资料（会议清单的 id／文件夹／标题、谁参加、文件夹）变了几次，和记住的那一次结果。
+    /// 会议页每次重画都会问，2,000 场时重算一次要 50 毫秒（2026-12-15 量到，design §21.12）。
+    /// 版本号要让画面观察：用记住的结果时画面读的就只有它，不观察的话之后会议放进文件夹、文件夹删掉时提示条不会更新
+    /// （2026-12-15 code review）；它只在这几个属性的 didSet 改，不在画面重画时改。记住的结果在重画时写入，不让画面观察
+    var folderSuggestionInputs = 0
+    @ObservationIgnored var folderSuggestionMemo: (key: FolderSuggestionKey, value: FolderSuggestion?)?
     /// 侧栏目前只看的文件夹（id，R118）；nil 是所有会议（R9.2）
     var folderFilter: Int64? {
         didSet { if oldValue != folderFilter { selectedMeetings = [] } }
@@ -392,7 +412,7 @@ final class AppModel {
     var folderRules: [FolderRule] = []
     /// 所有文件夹（R104：空的也在；R118：其他地方都记 id，名字问 folderName）
     var folderList: [Folder] = [] {
-        didSet { if oldValue != folderList { folderTree = FolderTree(folderList) } }
+        didSet { if oldValue != folderList { folderTree = FolderTree(folderList); folderSuggestionInputs &+= 1 } }
     }
     /// 文件夹的层次（R153、design §128），跟着 folderList 换；操作在 FolderActions.swift
     private(set) var folderTree = FolderTree()
@@ -447,6 +467,10 @@ final class AppModel {
     var splitRequest: Int64?
     /// 编辑会议的画面（R107、design §81.5）打开的那场
     var editingMeeting: Int64?
+    /// 正在重命名的说话者（目前这场会议的编号，R160.2、design §135.2）：页眉、「+N」、逐字稿、右键都设这个，主窗口打开同一个弹窗
+    var renamingSpeaker: Int?
+    /// 人物页的「录一段我的声音…」（R160.10）：设置的「说话者」页看到就打开录声音的弹窗
+    var requestEnrollVoice = false
     /// 正在套用编辑、分成两场、还原的那场（录音接档要几秒）
     var applyingEdit: Int64?
     /// 正在等用户确认的事（R106、design §80、§120.1）：同时只有一件。各种确认的名字（confirmDeleteFolder、confirmPurge…）
@@ -466,13 +490,20 @@ final class AppModel {
     var rediarizeMeetingId: Int64?
     /// 导出对话框要导出的会议：打开时记下，对话框开着时选中的会议换了也不变（design §20.9、R18.9）
     var exportMeetingId: Int64?
-    /// 确认对话框要删的会议：按下 ⌘⌫ 时就决定，不然确认前选中的会议变了（例如录音停止后跳到那场）会删到别场
-    var deleteTargets: [Int64] = []
     var queuedCount = 0
     /// 排队等转录的会议 id，照转录的顺序（design §96.2）
     var transcribeQueue: [Int64] = []
     var errorMessage: String?
     var noticeMessage: String?
+    /// 背景的辅助工作做完的结果（没有找到可能听错的字、重新识别说话者分出几位）：留在会议页原本显示「正在…」的那一行，
+    /// 按「知道了」才收起（GitHub #67：3 秒的提示一下就不见，以为 AI 没反应）；换会议、再做一次时收起
+    var helperResult: HelperResult?
+    /// 手动按「检查可能听错的字」的会议：转录完自动跑的检查没找到时不留结果（每场都要按「知道了」太吵），照旧用提示
+    @ObservationIgnored var manualChecks: Set<Int64> = []
+    /// 在记录、标题改字之后，建议一起改逐字稿（R163、design §137）；这场会议的提示条读它（Store/TermFix.swift）
+    var termFix: TermFixOffer?
+    /// 「一起改…」打开的用词修正，错误写法、正确写法带好
+    var replacePrefill: ReplacePrefill?
     /// 目前这场会议的待办哪些在提醒事项里：item 键 → 完成了没（design §52.2）
     var reminderStatus: [String: Bool] = [:]
     var addingReminders = false
@@ -557,11 +588,31 @@ final class AppModel {
         }
         runner.onRediarized = { [weak self] id, result in
             guard let self, self.selection == id else { return }
+            if self.helperResult?.meetingId == id { self.helperResult = nil }
             switch result {
             case .success(let count):
-                self.noticeMessage = String(localized: "已重新识别说话者：分出 \(count) 位。名字请再确认一下；会议记录要更新的话，请刷新会议记录。")
+                self.helperResult = HelperResult(meetingId: id, text: String(localized: "已重新识别说话者：分出 \(count) 位。名字请再确认一下；会议记录要更新的话，请刷新会议记录。"))
             case .failure(let error):
                 if !(error is CancellationError) { self.errorMessage = String(localized: "重新识别说话者失败：\(error.localizedDescription)") }
+            }
+        }
+        runner.onCorrected = { [weak self] id, result in
+            guard let self else { return }
+            let manual = self.manualChecks.remove(id) != nil
+            guard self.selection == id else { return }
+            if self.helperResult?.meetingId == id { self.helperResult = nil }
+            switch result {
+            case .success(let count):
+                // 找到的话逐字稿上方有一直在的那一条（design §17.4），提示一下就好；没找到要留着（GitHub #67）
+                if count > 0 {
+                    self.noticeMessage = String(localized: "找到 \(count) 个可能听错的地方，标在逐字稿上")
+                } else if manual {
+                    self.helperResult = HelperResult(meetingId: id, text: String(localized: "没有找到可能听错的字"))
+                } else {
+                    self.noticeMessage = String(localized: "没有找到可能听错的字")
+                }
+            case .failure(let error):
+                self.errorMessage = String(localized: "检查可能听错的字失败：\(error.localizedDescription)")
             }
         }
         runner.onMoreReview = { [weak self] id, count in
@@ -634,6 +685,8 @@ final class AppModel {
             if action == "stop" { self.recorder.stop() } else if action == "continue" { self.continueAfterStopTimer() }
         }
         meetingDetector.start()
+        // 拾音云端的说法要知道这台设备有没有网络（R164.2）
+        NetworkStatus.start()
         BuiltinTemplates.seed(db)
         // 本地 MCP 的启动档指到目前这份拾音（design §44.3）：搬家、更新后 AI 工具的设置不用动
         if AppSettings.mcpEnabled { _ = try? MCPSetup.installLauncher() }
@@ -892,7 +945,7 @@ final class AppModel {
         if recorder.meetingId == meetingId { return .recording }
         if let running = runner.runningJob(for: meetingId) {
             // 从网址导入的下载同转录显示进度（「下载中 45%」，design §131.5）
-            return [.transcribe, .download].contains(running.job.kind) ? .transcribing(running.progress, running.stage) : .summarizing
+            return [.transcribe, .download].contains(running.job.kind) ? .transcribing(running.shownProgress, running.stage) : .summarizing
         }
         if let job = latestJob {
             switch job.status {
@@ -957,7 +1010,6 @@ final class AppModel {
 
     /// 正在问哪里：一场会议或所有会议
     var asking: AskTarget?
-    var askRequest: AskRequest?
     /// 问所有会议问到哪一步（R133.2、design §107）：想要找什么、找到几场正在回答
     var askPhase: AskPhase?
     /// 目前会议的问答记录、问所有会议的问答记录
@@ -965,6 +1017,18 @@ final class AppModel {
     var allQuestions: [QuestionRecord] = []
     @ObservationIgnored var askTask: Task<Void, Never>?
     @ObservationIgnored var askProcess: Subprocess?
+    /// 正在回答的那一题和一半的回答（design §136.4）：只有正在回答的那一块读它，出字时清单、录音画面不重排
+    let askStream = AskStream()
+    /// 正在进行的这一次提问（停止时怎么存）
+    @ObservationIgnored var askRun: AskRun?
+    /// 回答失败的那一题（R161.4）：留在画面上、可以重试；不存进问答记录
+    var askFailure: AskFailure?
+    /// 还没出字就停止的那一题（R161.3）：输入框看到是自己的就把问题放回去
+    var askRestore: AskRestore?
+    #if DEBUG
+    /// -debugCaptureClipboard YES 时拷贝不写进剪贴板，存在这里（design §136.7；DEBUG 的拷贝会盖掉用户的剪贴板）
+    @ObservationIgnored var debugClipboard: String?
+    #endif
     /// 录音中提问（design §129、R154）：这场录音中问过的问答（录音开始、回答回来时才变，录音画面的提问区只看这个）
     var liveQuestions: [QuestionRecord] = []
     /// 录音画面右栏目前的标签页（我的笔记｜提问）：跟着这场录音，录音开始时回到笔记
@@ -1327,6 +1391,8 @@ final class AppModel {
     }
 
     private func jobFinished(_ job: Job, error: Error?) {
+        // 重新转录完：上次检查、重新识别的结果已经不是这份逐字稿的了
+        if job.kind == .transcribe, helperResult?.meetingId == job.meetingId { helperResult = nil }
         // 用了云端的方案（转录的分钟、整理的次数）：设置页的用量跟着更新（design §109.3）
         if EnterpriseServer.shared.kind == .cloud { Task { await EnterpriseServer.shared.refreshCloudAccount(force: true) } }
         guard let meeting = try? db.meeting(job.meetingId) else { return }

@@ -16,21 +16,20 @@ struct TranscriptTab: View {
     /// 目前跳到的那一段（R111.3）：光标换了才设，每一列不用重算 matches
     @State private var currentMatch: Int64?
     @State private var editingId: Int64?
-    @State private var editText = ""
-    @State private var draftTask: Task<Void, Never>?
+    /// 编辑中那一句的文字：只有输入框（SegmentEditField）读，打字时不重算整份逐字稿（GitHub #66）
+    @State private var edit = SegmentEditBuffer()
     @State private var showReplace = false
     @State private var showCorrectionGroups = false
-    /// 播放中的段落。由 PlaybackFollower 在换段时才更新，播放时间每次变动不会让整份列表重算（design §21.12）
-    @State private var currentSegmentId: Int64?
+    /// 播放中的段落。由 PlaybackFollower 在换段时才更新，只有每一列的时间点、底色读它，换段时整份列表不重算（design §21.12、GitHub #62）
+    @State private var playing = PlayingSegment()
+    /// 看得到的段落（不让 SwiftUI 观察，滚动时一直变）；正在播的那一段被卷出画面就先不跟（GitHub #62），按「回到播放位置」或卷回来再跟
+    @State private var visibleRows = VisibleRows()
+    @State private var followPaused = false
     @State private var speakerFilter: Int?
-    /// 正在改名的说话者和点的那一段：改名窗口挂在点的那一段（逐字稿是延迟创建的，第一段可能还不存在）
-    @State private var renaming: (speaker: Int, segment: Int64)?
-    @State private var renameText = ""
-    /// 改名时要不要用这段声音认他（R130.1）
-    @State private var renameLearn = true
-    /// 拆成两句（design §46.2）：正在拆的那一句、光标的位置（UTF-16）、后半句的说话者（nil 是新的说话者）
+    /// 拆成两句（design §46.2）：正在拆的那一句、光标的位置（UTF-16）、前半句、后半句的说话者（nil 是新的说话者）
     @State private var splittingId: Int64?
     @State private var splitOffset: Int?
+    @State private var splitHead: Int?
     @State private var splitTarget: Int?
     @FocusState private var searchFocused: Bool
     /// 原文／精简（R96、design §70）
@@ -76,6 +75,36 @@ struct TranscriptTab: View {
         return segments.filter { $0.speaker == speakerFilter }
     }
 
+    /// 这一句在列表里（没有被说话者筛选、精简版藏起来；规则同 visibleSegments）
+    private func isListed(_ id: Int64) -> Bool {
+        if cleanMode, !detail.cleanLines.isEmpty, detail.cleanLines[id] == "" { return false }
+        guard let speakerFilter else { return true }
+        return detail.segmentIndex[id].map { detail.segments[$0].speaker == speakerFilter } ?? false
+    }
+
+    /// 正在播的那一句被卷出画面就马上出现「回到播放位置」、卷回来就收起（GitHub #68：原本要等播到下一句才出现，长的句子等很久）。
+    /// - 自动卷过去的动画还在跑时不算（要卷到的那一句还没进画面），动画跑完再判断一次
+    /// - 一列都不算看得到时不判断：比画面高很多的长句占满画面时，每一列都不到 30%
+    /// - 可见性的回呼在排版途中，等这一轮排版完才改状态（§25.4）
+    private func syncFollowPaused() {
+        guard model.player.isPlaying, editingId == nil, playing.id != nil, !visibleRows.ids.isEmpty else { return }
+        let wait = 0.6 - Date.now.timeIntervalSince(visibleRows.autoScrolledAt)
+        if wait > 0 {
+            guard !visibleRows.recheckPending else { return }
+            visibleRows.recheckPending = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + wait + 0.05) {
+                visibleRows.recheckPending = false
+                syncFollowPaused()
+            }
+            return
+        }
+        DispatchQueue.main.async {
+            guard model.player.isPlaying, editingId == nil, let id = playing.id else { return }
+            let paused = !visibleRows.ids.contains(id) && isListed(id)
+            if followPaused != paused { followPaused = paused }
+        }
+    }
+
     private var matches: [Int64] {
         let q = query.trimmingCharacters(in: .whitespaces)
         guard !q.isEmpty else { return [] }
@@ -84,12 +113,14 @@ struct TranscriptTab: View {
 
     private var pendingCorrections: Int { detail.corrections.filter { $0.status == "pending" }.count }
 
+    /// 有重点标记落在里面的句子（R8.5）
+    private var bookmarkedSegments: Set<Int64> { Set(detail.bookmarks.compactMap { detail.bookmarkSegmentId(at: $0.time) }) }
+
     var body: some View {
         #if DEBUG
         let _ = DebugMetrics.bump("transcriptBody")
         #endif
         VStack(spacing: 0) {
-            PlaybackFollower(detail: detail, current: $currentSegmentId)
             searchBar
                 // 翻译（design §106.6）：会议、开关、显示的内容换了就重排；语言还没下载时跳出系统的下载确认
                 .task(id: translationRequest) {
@@ -144,8 +175,9 @@ struct TranscriptTab: View {
                 cleanPlaceholder
                 Spacer()
             } else if snapshotMode {
+                let bookmarked = bookmarkedSegments
                 VStack(alignment: .leading, spacing: 2) {
-                    ForEach(visibleSegments.prefix(18)) { segment in row(segment) }
+                    ForEach(visibleSegments.prefix(18)) { segment in row(segment, bookmarked: bookmarked) }
                 }
                 .contentFont()   // 文字大小（design §38.5）
                 .frame(maxWidth: 760 * scale, alignment: .leading)
@@ -154,6 +186,7 @@ struct TranscriptTab: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             } else {
                 let segments = visibleSegments
+                let bookmarked = bookmarkedSegments
                 // 会议中的画面夹在逐字稿里（design §83.4）
                 let placement = ScreenPlacement.place(detail.screens, starts: segments.map(\.start))
                 // 麦克风暂停的时段（R116.7、design §90.2）也照时间夹进去
@@ -168,23 +201,57 @@ struct TranscriptTab: View {
                                 if let paused = pauses.before[index] {
                                     ForEach(paused, id: \.start) { MicPauseRow(pause: $0) }
                                 }
-                                row(segment)
+                                row(segment, bookmarked: bookmarked)
                                     .id(segment.id)
                             }
                             ForEach(placement.trailing) { screenRow($0) }
                             ForEach(pauses.trailing, id: \.start) { MicPauseRow(pause: $0) }
                         }
+                        .scrollTargetLayout()
                         .contentFont()   // 文字大小（design §38.5）
                         .frame(maxWidth: 760 * scale, alignment: .leading)
                         .padding(.horizontal, 20)
                         .padding(.vertical, 14)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .onChange(of: currentSegmentId) { _, id in
-                        guard let id, model.player.isPlaying, editingId == nil else { return }
-                        if reduceMotion { proxy.scrollTo(id, anchor: .center) }
-                        else { withAnimation(.easeInOut(duration: 0.25)) { proxy.scrollTo(id, anchor: .center) } }
+                    .onScrollTargetVisibilityChange(idType: Int64?.self, threshold: 0.3) { ids in
+                        visibleRows.ids = Set(ids.compactMap { $0 })
+                        syncFollowPaused()
+                        #if DEBUG
+                        DebugMetrics.bump("transcriptVisibleRows")
+                        #endif
                     }
+                    // 换段时卷到播放中的那一段（在这里算，不让整份列表看播放的段落）。用户把正在播的那一段卷出画面（往前、往后看）就先不跟，
+                    // 不然每换一段就被拉回来（GitHub #62）；在时间轴、时间点换了位置照样卷过去
+                    .background {
+                        PlaybackFollower(detail: detail, playing: playing) { id, previous, jumped in
+                            guard model.player.isPlaying, editingId == nil else { return }
+                            if !jumped, let previous, !visibleRows.ids.contains(previous), !visibleRows.ids.contains(id) {
+                                if !followPaused { followPaused = true }
+                                return
+                            }
+                            if followPaused { followPaused = false }
+                            // 跳到正在播的同一句：看得到就不用卷（拖时间轴时一直收到）
+                            if id == previous, visibleRows.ids.contains(id) { return }
+                            #if DEBUG
+                            DebugMetrics.bump("playbackFollowScroll")
+                            #endif
+                            visibleRows.autoScrolledAt = .now
+                            if reduceMotion { proxy.scrollTo(id, anchor: .center) }
+                            else { withAnimation(.easeInOut(duration: 0.25)) { proxy.scrollTo(id, anchor: .center) } }
+                        }
+                    }
+                    .overlay(alignment: .bottomTrailing) {
+                        if followPaused && model.player.isPlaying {
+                            Button("回到播放位置", systemImage: "scope") {
+                                followPaused = false
+                                visibleRows.autoScrolledAt = .now
+                                if let id = playing.id { proxy.scrollTo(id, anchor: .center) }
+                            }
+                            .padding(12)
+                        }
+                    }
+                    .onChange(of: model.player.isPlaying) { _, _ in syncFollowPaused() }
                     .onChange(of: matchJump) { _, _ in
                         if let currentMatch { proxy.scrollTo(currentMatch, anchor: .center) }
                     }
@@ -195,13 +262,12 @@ struct TranscriptTab: View {
                     }
                     // 单段编辑的草稿（design §21.15、R20.6）：换标签页、换会议、结束拾音都还在
                     .onAppear(perform: restoreEditDraft)
-                    .onChange(of: editText) { _, _ in scheduleEditDraft() }
                     .onDisappear {
-                        draftTask?.cancel()
+                        edit.draftTask?.cancel()
                         saveEditDraft()
                     }
                     .onReceive(NotificationCenter.default.publisher(for: .flushDrafts)) { _ in
-                        draftTask?.cancel()
+                        edit.draftTask?.cancel()
                         saveEditDraft()
                     }
                     #if DEBUG
@@ -278,6 +344,8 @@ struct TranscriptTab: View {
                     Button { query = "" } label: { Image(systemName: "xmark.circle.fill") }
                         .buttonStyle(.plain)
                         .foregroundStyle(.secondary)
+                        .help("清除搜索")
+                        .accessibilityLabel("清除搜索")   // R160.14
                 }
             }
             .padding(.horizontal, 8)
@@ -345,7 +413,10 @@ struct TranscriptTab: View {
             Button("用词修正…") { showReplace = true }
                 // 转录或整理中不能改：工作完成时会整份写回逐字稿或会议记录
                 .disabled(detail.segments.isEmpty || model.detailStatus?.isActive == true)
-                .help("把逐字稿和会议记录里的同一个词一起改掉")
+                // 禁用时写原因（R160.7）
+                .help(detail.segments.isEmpty ? String(localized: "还没有逐字稿")
+                      : model.detailStatus?.isActive == true ? String(localized: "正在处理这场会议，完成后才能修正用词")
+                      : String(localized: "把逐字稿和会议记录里的同一个词一起改掉"))
                 .fixedSize()
         }
     }
@@ -384,7 +455,8 @@ struct TranscriptTab: View {
                 }
                 Button(detail.cleanFailure == nil ? "产生精简版" : "再试一次", systemImage: "text.badge.minus") { model.generateCleanTranscript() }
                     .disabled(model.detailStatus?.isActive == true)
-                    .help("会用整理工具的额度；长的会议要几分钟")
+                    .help(model.detailStatus?.isActive == true ? String(localized: "正在处理这场会议，完成后才能产生精简版")
+                          : String(localized: "会用整理工具的额度；长的会议要几分钟"))
             }
         }
         .contentFont()
@@ -531,18 +603,16 @@ struct TranscriptTab: View {
     }
 
     @ViewBuilder
-    private func row(_ segment: Segment) -> some View {
-        let isCurrent = segment.id == currentSegmentId
+    private func row(_ segment: Segment, bookmarked: Set<Int64>) -> some View {
         let isHighlighted = segment.id == model.highlightSegment
         HStack(alignment: .firstTextBaseline, spacing: 14) {
             // 正在播放的那一段，时间点用强调色（design §101.2）
-            TimeButton(time: TimeFormat.string(segment.start), seek: segment.start, highlighted: isCurrent)
+            PlayingTimeButton(playing: playing, segment: segment)
                 .frame(width: 58 * scale, alignment: .trailing)
             if let idx = segment.speaker {
                 Button {
-                    renameText = detail.speakerName(idx) ?? ""
-                    renameLearn = detail.speakerVoice[idx]?.learn ?? true
-                    if let id = segment.id { renaming = (idx, id) }
+                    // 重命名说话者（R160.2）：主窗口打开同一个弹窗
+                    model.renamingSpeaker = idx
                 } label: {
                     // 头像加名字（design §58.2、R83.2）
                     HStack(spacing: 6) {
@@ -556,31 +626,13 @@ struct TranscriptTab: View {
                 .foregroundStyle(Color.speaker(idx))
                 .frame(width: 96 * scale, alignment: .leading)
                 .lineLimit(1)
-                .help("点一下帮这位说话者改名")
-                .popover(isPresented: Binding(get: { renaming?.segment == segment.id && segment.id != nil },
-                                              set: { if !$0 { renaming = nil } })) {
-                    RenameSpeakerForm(name: $renameText, automatic: detail.speakerSources[idx] == "voiceprint",
-                                      learnVoice: detail.speakerVoice[idx]?.learnable == true ? $renameLearn : nil,
-                                      onReject: { model.rejectVoiceprintMatch(idx); renaming = nil },
-                                      mergeTargets: otherSpeakers(than: idx),
-                                      onMerge: { into in
-                                          renaming = nil
-                                          model.mergeSpeaker(idx, into: into)
-                                      },
-                                      undoLabel: detail.speakerUndoLabel,
-                                      onUndo: { renaming = nil; model.undoSpeakerEdit() }) {
-                        model.renameSpeaker(idx, to: renameText, learnVoice: detail.speakerVoice[idx]?.learnable == true ? renameLearn : nil)
-                        renaming = nil
-                    }
-                }
+                .help("点一下重命名这位说话者")
             }
             if splittingId == segment.id {
                 splitEditor(segment)
             } else if editingId == segment.id {
                 VStack(alignment: .trailing, spacing: 6) {
-                    TextField("段落内容", text: $editText, axis: .vertical).meetingText()
-                        .textFieldStyle(.sheet)
-                        .onSubmit { saveEdit(segment) }
+                    SegmentEditField(buffer: edit, onChange: scheduleEditDraft) { saveEdit(segment) }
                     HStack(spacing: 8) {
                         Button("取消") { cancelEdit() }
                             .buttonStyle(SheetPillButtonStyle(.secondary, compact: true))
@@ -621,16 +673,26 @@ struct TranscriptTab: View {
         }
         .padding(.vertical, 6)
         .padding(.horizontal, 10)
-        .background(isCurrent ? Color.celadon.opacity(0.13) : isHighlighted ? Color.signal.opacity(0.18) : .clear,
-                    in: RoundedRectangle(cornerRadius: 6))
+        .background { PlayingBackground(playing: playing, segmentId: segment.id, highlighted: isHighlighted) }
         .overlay(alignment: .leading) {
             if segment.lowConfidence {
                 RoundedRectangle(cornerRadius: 1).fill(Color.signal).frame(width: 3).padding(.vertical, 6)
             }
         }
+        // 标成重点的句子（R8.5）：星号画在列左边的空白，跟第一行对齐
+        .overlay(alignment: .topLeading) {
+            if let id = segment.id, bookmarked.contains(id) {
+                Image(systemName: "star.fill")
+                    .font(.system(size: 9 * scale))
+                    .foregroundStyle(Color.celadon)
+                    .offset(x: -14, y: 6 + 5 * scale)
+                    .help("已标记")
+                    .accessibilityLabel("已标记")
+            }
+        }
         // 自己画的菜单（R105.4、design §79）：可以选中的文字上按右键原本跳出系统的文字菜单，空白处没有菜单（GitHub #19）；
-        // app 层级的事件监看比文字先收到右键，这一句的任何地方都是同一份
-        .floatingContextMenu { segmentMenu(segment) }
+        // app 层级的事件监看比文字先收到右键，这一句的任何地方都是同一份。滑过时右边多一颗「⋯」，同记录的条目（R160.16）
+        .floatingRowMenu { segmentMenu(segment) }
         .help(segment.lowConfidence ? "识别信心低，建议对照录音确认" : "")
     }
 
@@ -659,6 +721,8 @@ struct TranscriptTab: View {
         let next = detail.segments.dropFirst(index + 1).first?.speaker
         let previous = index > 0 ? detail.segments[index - 1].speaker : nil
         splitTarget = [next, previous].compactMap { $0 }.first { $0 != current }
+        // 前半句默认照旧（R70.9）
+        splitHead = current
         splitOffset = nil
         splittingId = id
     }
@@ -686,34 +750,66 @@ struct TranscriptTab: View {
                 Text("前半句：…\(String(parts.head.suffix(8)))｜后半句：\(String(parts.tail.prefix(8)))…")
                     .font(.caption).foregroundStyle(.secondary).meetingText()
             }
-            HStack {
-                // 自己画的菜单（R105.5）
-                let label = { (idx: Int?) -> String in
-                    guard let idx else { return String(localized: "新的说话者") }
-                    let name = detail.speakerName(idx) ?? ""
-                    return idx == segment.speaker ? String(localized: "\(name)（同一位）") : name
+            // 放不下一行时，按钮换到下一行
+            ViewThatFits(in: .horizontal) {
+                HStack {
+                    splitSpeakers(segment)
+                    Spacer()
+                    splitButtons(segment, enabled: parts != nil)
                 }
-                HStack(spacing: 6) {
-                    Text("后半句是").foregroundStyle(.secondary)
-                    FloatingMenuDropdown(label(splitTarget), name: String(localized: "后半句是"), bordered: true) { [speakers = detail.speakers.keys.sorted()] in
-                        MenuEntry.choices(speakers.map { (Int?.some($0), label($0)) }, selected: self.splitTarget) { self.splitTarget = $0 }
-                            + [.divider]
-                            + MenuEntry.choices([(Int?.none, label(nil))], selected: self.splitTarget) { self.splitTarget = $0 }
+                VStack(alignment: .leading, spacing: 6) {
+                    splitSpeakers(segment)
+                    HStack {
+                        Spacer()
+                        splitButtons(segment, enabled: parts != nil)
                     }
                 }
-                .font(.callout)
-                Spacer()
-                Button("取消") { splittingId = nil }
-                    .buttonStyle(SheetPillButtonStyle(.secondary, compact: true))
-                    .keyboardShortcut(.cancelAction)
-                Button("拆开") {
-                    guard let id = segment.id, let offset = splitOffset else { return }
-                    splittingId = nil
-                    model.splitSegment(id, at: offset, to: splitTarget)
-                }
-                .buttonStyle(SheetPillButtonStyle(.primary, compact: true))
-                .disabled(parts == nil)
             }
+        }
+    }
+
+    /// 前半句、后半句各是谁说的（R70.1、R70.9）：其他说话者、同一位、新的说话者；自己画的菜单（R105.5）
+    private func splitSpeakers(_ segment: Segment) -> some View {
+        let label = { (idx: Int?) -> String in
+            guard let idx else { return String(localized: "新的说话者") }
+            let name = detail.speakerName(idx) ?? ""
+            return idx == segment.speaker ? String(localized: "\(name)（同一位）") : name
+        }
+        let speakers = detail.speakers.keys.sorted()
+        let choices = { (selected: Int?, pick: @escaping (Int?) -> Void) -> [MenuEntry] in
+            MenuEntry.choices(speakers.map { (Int?.some($0), label($0)) }, selected: selected, pick)
+                + [.divider] + MenuEntry.choices([(Int?.none, label(nil))], selected: selected, pick)
+        }
+        return HStack(spacing: 14) {
+            HStack(spacing: 6) {
+                Text("前半句是").foregroundStyle(.secondary)
+                FloatingMenuDropdown(label(splitHead), name: String(localized: "前半句是"), bordered: true) {
+                    choices(self.splitHead) { self.splitHead = $0 }
+                }
+            }
+            HStack(spacing: 6) {
+                Text("后半句是").foregroundStyle(.secondary)
+                FloatingMenuDropdown(label(splitTarget), name: String(localized: "后半句是"), bordered: true) {
+                    choices(self.splitTarget) { self.splitTarget = $0 }
+                }
+            }
+        }
+        .font(.callout)
+    }
+
+    private func splitButtons(_ segment: Segment, enabled: Bool) -> some View {
+        HStack {
+            Button("取消") { splittingId = nil }
+                .buttonStyle(SheetPillButtonStyle(.secondary, compact: true))
+                .keyboardShortcut(.cancelAction)
+            Button("拆开") {
+                guard let id = segment.id, let offset = splitOffset else { return }
+                splittingId = nil
+                // 前半句没换人就照旧（不算用户指定）
+                model.splitSegment(id, at: offset, to: splitTarget, headTo: splitHead == segment.speaker ? nil : .some(splitHead))
+            }
+            .buttonStyle(SheetPillButtonStyle(.primary, compact: true))
+            .disabled(!enabled)
         }
     }
 
@@ -726,12 +822,19 @@ struct TranscriptTab: View {
     private func segmentMenu(_ segment: Segment) -> [MenuEntry] {
         var entries: [MenuEntry] = [
             .action(String(localized: "从这里播放"), icon: "play") { model.player.seek(to: segment.start) },
-            .action(String(localized: "编辑这一段"), icon: "pencil") { startEdit(segment) },
+            .action(String(localized: "编辑这一句"), icon: "pencil") { startEdit(segment) },   // 同「拆成两句」「删除这句」用「句」（R160.8）
             .action(String(localized: "拷贝"), icon: "doc.on.doc") {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(segment.text, forType: .string)
             },
         ]
+        // 标成重点（R8.5）：用重点标记；落在这一句的标记都算
+        if let id = segment.id {
+            let marks = detail.bookmarks.filter { detail.bookmarkSegmentId(at: $0.time) == id }.compactMap(\.id)
+            entries.append(marks.isEmpty
+                ? .action(String(localized: "标记重点"), icon: "star") { model.addBookmark(at: segment.start, label: Bookmark.sentenceLabel(segment.text)) }
+                : .action(String(localized: "取消重点"), icon: "star.slash") { marks.forEach(model.deleteBookmark) })
+        }
         guard let id = segment.id, segment.kind == "final" else { return entries }
         entries.append(.divider)
         // 改这句的说话者（design §24.3、R23.2）
@@ -748,11 +851,12 @@ struct TranscriptTab: View {
         if detail.segments.first(where: { $0.kind == "final" })?.id != id {
             entries.append(.action(String(localized: "从这里分成两场…"), icon: "rectangle.split.2x1") { model.splitMeetingRequest = id })
         }
-        entries.append(.action(String(localized: "删除这句"), icon: "trash", destructive: true) { model.deleteSegment(id) })   // R89
         // 复原最近一次说话者的调整、删除（R44.4、R89）：有东西可复原才出现
         if let label = detail.speakerUndoLabel {
             entries.append(.action(String(localized: "复原：\(label)"), icon: "arrow.uturn.backward") { model.undoSpeakerEdit() })
         }
+        // 删除放最后、前面分隔线（R160.8）
+        entries += [.divider, .action(String(localized: "删除这句"), icon: "trash", destructive: true) { model.deleteSegment(id) }]   // R89
         return entries
     }
 
@@ -798,12 +902,12 @@ struct TranscriptTab: View {
         }
         // 正在改别段的话，那一段的草稿不留（跟按取消一样）
         if editingId != nil && editingId != segment.id { cancelEdit() }
-        editText = segment.text
+        edit.text = segment.text
         editingId = segment.id
     }
 
     private func saveEdit(_ segment: Segment) {
-        let text = editText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let text = edit.text.trimmingCharacters(in: .whitespacesAndNewlines)
         if let id = segment.id, !text.isEmpty, text != segment.text { model.updateSegment(id, text: text) }
         clearEditDraft()
         editingId = nil
@@ -815,15 +919,15 @@ struct TranscriptTab: View {
     }
 
     private func clearEditDraft() {
-        draftTask?.cancel()
+        edit.draftTask?.cancel()
         model.deleteDrafts(detail.meeting.id!, prefix: "segment:")
     }
 
     /// 打字停 0.8 秒存一次
     private func scheduleEditDraft() {
         guard editingId != nil else { return }
-        draftTask?.cancel()
-        draftTask = Task {
+        edit.draftTask?.cancel()
+        edit.draftTask = Task {
             try? await Task.sleep(for: .milliseconds(800))
             guard !Task.isCancelled else { return }
             saveEditDraft()
@@ -834,7 +938,7 @@ struct TranscriptTab: View {
     private func saveEditDraft() {
         guard let editingId else { return }
         let original = detail.segments.first { $0.id == editingId }?.text
-        model.saveDraft(detail.meeting.id!, key: "segment:\(editingId)", text: editText == original ? "" : editText)
+        model.saveDraft(detail.meeting.id!, key: "segment:\(editingId)", text: edit.text == original ? "" : edit.text)
     }
 
     /// 上次没存的编辑：回到编辑状态，内容是草稿
@@ -842,7 +946,7 @@ struct TranscriptTab: View {
         guard editingId == nil, let draft = model.latestDraft(detail.meeting.id!, prefix: "segment:"),
               let id = Int64(draft.key.dropFirst("segment:".count)),
               detail.segments.contains(where: { $0.id == id }) else { return }
-        editText = draft.text
+        edit.text = draft.text
         editingId = id
         model.flashSegment(id)
     }
@@ -878,19 +982,77 @@ struct SmallDotLabelStyle: LabelStyle {
     }
 }
 
-/// 播放跟随（design §21.12）：只有这个 view 读播放时间（每 0.1 秒变一次），算出目前的段落，换段时才更新外面的状态
+/// 播放中的段落（design §21.12、GitHub #62）：只有每一列的时间点、底色读它，换段时只重画看得到的那几列
+@MainActor @Observable
+private final class PlayingSegment {
+    var id: Int64?
+}
+
+/// 看得到的段落：一般的 class，滚动时改它不会让画面重算
+private final class VisibleRows {
+    var ids: Set<Int64> = []
+    /// 上次自动卷到播放中的那一句的时间（syncFollowPaused 在动画跑完前不算被卷走）、动画跑完后要再判断一次
+    var autoScrolledAt = Date.distantPast
+    var recheckPending = false
+}
+
+/// 播放跟随（design §21.12）：订阅播放时间（每 0.1 秒变一次，不让 SwiftUI 观察，GitHub #62），算出目前的段落，换段时才更新
 private struct PlaybackFollower: View {
     @Environment(AppModel.self) private var model
     let detail: MeetingDetail
-    @Binding var current: Int64?
+    let playing: PlayingSegment
+    /// 换到另一段时（卷到那一段）：新的段落、上一段、是不是跳过去的（时间轴、时间点换了位置，不是播到下一段）
+    let onChange: (Int64, Int64?, Bool) -> Void
+    @State private var last = LastTime()
+
+    /// 上次收到的播放时间、跳转次数：一般的 class，改它不会让画面重算
+    final class LastTime {
+        var value: Double?
+        var seeks = 0
+    }
 
     var body: some View {
-        let time = model.player.currentTime
-        let id = model.player.isPlaying || time > 0 ? detail.segmentId(at: time) : nil
         Color.clear.frame(width: 0, height: 0)
-            .onChange(of: id, initial: true) { _, new in
-                if current != new { current = new }
-            }
+            .onReceive(model.player.time) { follow($0) }
+            .onChange(of: model.player.isPlaying) { follow(model.player.currentTime) }
+            .onChange(of: detail.segments.count) { follow(model.player.currentTime) }
+    }
+
+    private func follow(_ time: Double) {
+        // 播放时每次前进 0.1 秒左右（倍速 2 倍是 0.2 秒）；差得多就是换了位置
+        let sought = model.player.seeks != last.seeks
+        let jumped = sought || (last.value.map { abs(time - $0) > 1.5 } ?? true)
+        last.value = time
+        last.seeks = model.player.seeks
+        let id = model.player.isPlaying || time > 0 ? detail.segmentId(at: time) : nil
+        // 跳到正在播的同一句（再按一次同一个重点标记，GitHub #68）也要通知：那一句可能已经被卷出画面。
+        // 只认真的换了位置（seek），不用时间差推测：主线程卡一下时差也会超过 1.5 秒，不能把用户卷走的画面拉回来
+        guard playing.id != id || (sought && id != nil) else { return }
+        let previous = playing.id
+        if previous != id { playing.id = id }
+        if let id { onChange(id, previous, jumped) }
+    }
+}
+
+private struct PlayingTimeButton: View {
+    let playing: PlayingSegment
+    let segment: Segment
+
+    var body: some View {
+        TimeButton(time: TimeFormat.string(segment.start), seek: segment.start, highlighted: segment.id != nil && playing.id == segment.id)
+    }
+}
+
+/// 一列的底：播放中的青瓷绿，从别的地方跳过来的（搜索、记录的出处）琥珀色
+private struct PlayingBackground: View {
+    let playing: PlayingSegment
+    let segmentId: Int64?
+    let highlighted: Bool
+
+    var body: some View {
+        let isPlaying = segmentId != nil && playing.id == segmentId
+        RoundedRectangle(cornerRadius: 6)
+            .fill(isPlaying ? Color.celadon.opacity(0.13) : highlighted ? Color.signal.opacity(0.18) : .clear)
     }
 }
 
@@ -993,5 +1155,28 @@ private final class DoubleClickRegistry {
             action()
             return nil
         }
+    }
+}
+
+/// 编辑中那一句的文字（GitHub #66）：放在这个对象、只有输入框的 view 读。放在 TranscriptTab 的 @State 的话，
+/// 每打一个字整份逐字稿（2,000 句的会议）都要重算，打字跟不上
+@Observable
+final class SegmentEditBuffer {
+    var text = ""
+    /// 存草稿的计时（打字停 0.8 秒）：不让画面观察，重排计时不会重画逐字稿
+    @ObservationIgnored var draftTask: Task<Void, Never>?
+}
+
+/// 单句编辑的输入框：打字只重画自己；改了就通知存草稿（design §21.15）
+private struct SegmentEditField: View {
+    @Bindable var buffer: SegmentEditBuffer
+    let onChange: () -> Void
+    let onSubmit: () -> Void
+
+    var body: some View {
+        TextField("段落内容", text: $buffer.text, axis: .vertical).meetingText()
+            .textFieldStyle(.sheet)
+            .onSubmit(onSubmit)
+            .onChange(of: buffer.text) { _, _ in onChange() }
     }
 }

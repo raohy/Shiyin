@@ -179,7 +179,9 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     /// 企业服务器连不上太久，自动改在这台电脑转录（R93、design §67）
     func serverFallback(meeting: Meeting) {
         let content = UNMutableNotificationContent()
-        content.title = EnterpriseServer.named(String(localized: "企业服务器连不上，已改在这台电脑转录"), cloud: String(localized: "拾音云端连不上，已改在这台电脑转录"))
+        // 拾音云端用中性的说法；没有网络时照实说（R164）
+        content.title = EnterpriseServer.named(String(localized: "企业服务器连不上，已改在这台电脑转录"),
+                                               cloud: NetworkStatus.isOffline ? String(localized: "目前没有网络，已改在这台电脑转录") : String(localized: "拾音云端忙碌中，已改在这台电脑转录"))
         content.body = meeting.displayTitle
         content.sound = .default
         content.userInfo = ["meetingId": NSNumber(value: meeting.id ?? 0)]

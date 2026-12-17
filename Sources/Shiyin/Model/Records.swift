@@ -97,6 +97,44 @@ struct Meeting: SnakeCaseRecord, Identifiable, Hashable {
     }
 }
 
+extension Meeting {
+    /// 手写的读取（同 Segment）：GRDB 用 Codable 逐笔解码时每一笔都要把 30 个字段名称从 snake_case 转一次、重建对照，
+    /// 会议清单每次重读都读全部的会议，2,000 场时光解码就要 130 毫秒（2026-12-15 量到，design §21.12）。
+    /// 加字段时这里也要加；MeetingRowDecodingTests 检查测试资料的每个字段都不是默认值，再存进去读出来比对（漏了会失败）。
+    /// 用会丢错误的 `decode(forColumn:)`：缺字段、类型转不过去时跟原本的 Codable 一样丢错误，不是让整个 app 当掉
+    init(row: Row) throws {
+        id = try row.decode(forColumn: "id")
+        title = try row.decode(forColumn: "title")
+        titleLocked = try row.decode(forColumn: "title_locked")
+        meetingDate = try row.decode(forColumn: "meeting_date")
+        participants = try row.decode(forColumn: "participants")
+        sourceFilename = try row.decode(forColumn: "source_filename")
+        audioFile = try row.decode(forColumn: "audio_file")
+        durationSeconds = try row.decode(forColumn: "duration_seconds")
+        notes = try row.decode(forColumn: "notes")
+        notesBy = try row.decode(forColumn: "notes_by")
+        notesTemplate = try row.decode(forColumn: "notes_template")
+        createdAt = try row.decode(forColumn: "created_at")
+        updatedAt = try row.decode(forColumn: "updated_at")
+        templateId = try row.decode(forColumn: "template_id")
+        userNotes = try row.decode(forColumn: "user_notes")
+        source = try row.decode(forColumn: "source")
+        sourceUrl = try row.decode(forColumn: "source_url")
+        channels = try row.decode(forColumn: "channels")
+        deletedAt = try row.decode(forColumn: "deleted_at")
+        folderId = try row.decode(forColumn: "folder_id")
+        language = try row.decode(forColumn: "language")
+        notesDraft = try row.decode(forColumn: "notes_draft")
+        transcribedWith = try row.decode(forColumn: "transcribed_with")
+        minSpeakers = try row.decode(forColumn: "min_speakers")
+        speakerCheck = try row.decode(forColumn: "speaker_check")
+        speakerHintDismissed = try row.decode(forColumn: "speaker_hint_dismissed")
+        folderDecided = try row.decode(forColumn: "folder_decided")
+        sharedFrom = try row.decode(forColumn: "shared_from")
+        sharedId = try row.decode(forColumn: "shared_id")
+    }
+}
+
 struct Segment: SnakeCaseRecord, Identifiable, Hashable {
     static let databaseTableName = "segments"
     var id: Int64?
@@ -179,6 +217,12 @@ struct Bookmark: SnakeCaseRecord, Identifiable, Hashable {
     var label: String = ""
 
     mutating func didInsert(_ inserted: InsertionSuccess) { id = inserted.rowID }
+
+    /// 逐字稿的一句标成重点时的名称（R8.5）：前后空白去掉，超过 30 个字取前 30 个加「…」（同 Windows 的 Bookmark.SentenceLabel）
+    nonisolated static func sentenceLabel(_ text: String) -> String {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.count > 30 ? String(trimmed.prefix(30)) + "…" : trimmed
+    }
 }
 
 /// 逐字稿校正建议（design §17.4、R14.4）：pending 待确认、accepted 已接受（段落文字已改）、rejected 已拒绝

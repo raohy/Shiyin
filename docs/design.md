@@ -1,7 +1,7 @@
 # 拾音 Shiyin：設計
 
 > 對應 `requirements.md` 的需求編號（R#、N#）。實作中如果偏離本文件，要先改本文件再改程式。
-> 沿用第二版的部分會標「沿用 v2 §n」，第二版的設計用 `git show b621ed6:docs/archive/v2/design.md` 看。文中的任務編號（T-…）的驗證紀錄用 `git show b621ed6:docs/tasks.md` 看。
+> 沿用第二版的部分會標「沿用 v2 §n」，第二版的設計用 `git show 274516d:docs/archive/v2/design.md` 看。文中的任務編號（T-…）的驗證紀錄用 `git show 274516d:docs/tasks.md` 看。
 
 ## 1. 架構
 
@@ -33,7 +33,7 @@ Shiyin.app（SwiftUI，單一程序，不依賴 Python、Homebrew、ffmpeg）
 | 資料庫 | GRDB 7，沿用 v2 的 schema 並遷移 | 加上 FTS5 trigram 做中文全文搜尋 |
 | 匯出 PDF、docx | 先產生 HTML，再用 WKWebView 轉 PDF；docx 用 `NSAttributedString`（officeOpenXML） | 都是系統內建 |
 | 封包 | 資料夾加 `manifest.json`，用 `/usr/bin/ditto` 壓成 zip，副檔名 `.shiyin` | 系統內建工具 |
-| 簽章 | 固定的自簽憑證（`scripts/make-signing-cert.sh` 只要建一次） | 沒有開發者帳號；用固定身分簽章，更新後 TCC 權限才會保留（R10.7） |
+| 簽章 | Apple 的 Developer ID（Team `YBKD3L94QR`）＋公證，6.0.0 起（§112）；5.9.0 以前是固定的自簽憑證 | 第一次打開不被 Gatekeeper 擋；designated requirement 看 Team ID，換憑證後 TCC 權限照樣保留（R10.7） |
 | 更新（R10.6） | 自己做的更新器：JSON＋SHA-256＋簽章檢查（D10，§12） | 更新檔放在 GitHub Releases（R13.2） |
 
 不採用的方案寫在 §14 決策紀錄。
@@ -346,30 +346,26 @@ CREATE VIRTUAL TABLE search USING fts5(meeting_id UNINDEXED, kind UNINDEXED, ref
 
 ## 12. 發布（R10）
 
-> R140 起改用 Developer ID 簽章、公證（§112，D227）。下面是自簽的做法，Developer ID 版發布後改寫。
+> 6.0.0（2026-12-12）起正式版用 Developer ID 簽章、公證，細節在 §112（R140，D227）。下面的自簽憑證是 5.9.0 以前正式版的簽法，現在給自己建置、沒有開發者帳號的人用。
 
-- `scripts/make-signing-cert.sh`：建立一張自簽的程式簽章憑證「Shiyin Self-Signed」，只要做一次。放在獨立的鑰匙圈 `~/Library/Application Support/ShiyinSigning/shiyin-signing.keychain-db`（密碼在同一個資料夾），有效到 2036-10-12。codesign 只肯用受信任的憑證，本機要用的話加 `--trust`（要輸入登入密碼）；沒有信任時 `build-app.sh` 用 ad-hoc。用這張憑證簽章時 designated requirement 是 `identifier "com.weiwei.shiyin" and certificate leaf = H"75f7e2a8…"`，固定不變，TCC 權限在更新後才會保留（R10.7）。
+- 自簽憑證（`scripts/make-signing-cert.sh`，只要做一次）：建立「Shiyin Self-Signed」，放在獨立的鑰匙圈 `~/Library/Application Support/ShiyinSigning/shiyin-signing.keychain-db`（密碼在同一個資料夾），有效到 2036-10-12。codesign 只肯用受信任的憑證，本機要用的話加 `--trust`（要輸入登入密碼）；沒有信任時 `build-app.sh` 用 ad-hoc。designated requirement 是 `identifier "com.weiwei.shiyin" and certificate leaf = H"75f7e2a8…"`，同一張憑證簽的版本更新後 TCC 權限才會保留（R10.7）。
   - 使用者的 Mac 不信任這張憑證：Gatekeeper 照樣擋（第一次要按「強制打開」），但簽章檢查（`codesign --verify`、app 內更新的 `SecStaticCodeCheckValidity`）不看信任，會通過。
-  - 從 ad-hoc 換成這張憑證（2026-10-19 起 CI 用它簽）：ad-hoc 版的 designated requirement 只看 identifier，所以舊版可以用 app 內更新升到憑證版；升級之後就鎖定這張憑證，之後每一版都要用它簽，ad-hoc 或別的憑證簽的會被擋下。
-  - 憑證到期：已經裝好的 app 照常打開、權限不受影響（使用者的 Mac 本來就不信任它），但到期後不能再用它簽新版，換新憑證會被舊版的 app 內更新擋下。到期前（2034 年左右）先出一版過渡版本，designated requirement 寫成 `identifier "com.weiwei.shiyin" and (certificate leaf = H"舊" or certificate leaf = H"新")`，大部分人升級後再改用新憑證。
+  - 自簽的 5.5.3～5.9.0 也接受 Developer ID 簽的新版（過渡版，§112.3），能在 app 內更新到 6.0.0；更舊的會說「新版的簽章不符」，要到官網下載一次。
 - `scripts/make-dmg.sh`：用 hdiutil 建立 DMG，裡面有 Shiyin.app、Applications 資料夾的捷徑、`安裝說明.pdf` 和 `Install Guide.pdf`（3.1 起，§16.7）。
-- 安裝說明的內容：
-  - 拖進「應用程式」
-  - 第一次打開時被擋的話，先按「完成」（預設的藍色按鈕是「丟到垃圾桶」），再到「系統設定 → 隱私權與安全性」的「安全性」按「強制打開」（macOS 26 的字；macOS 15 之後已經不能按右鍵開啟）
-  - 進階做法：`xattr -dr com.apple.quarantine /Applications/Shiyin.app`
+- 安裝說明的內容：拖進「應用程式」；第一次打開時 macOS 問要不要打開，按「打開」。自簽版的寫法（先按「完成」、再到「系統設定 → 隱私權與安全性」按「強制打開」，進階做法 `xattr -dr com.apple.quarantine`）留在同一份 HTML，`make-dmg.sh` 依 `SHIYIN_DEVELOPER_ID` 挑（§112.6）。
 - 更新（R10.6，D10）：
-  - 更新資訊是一個 JSON 檔（`shiyin-update.json`）：`{"version": "3.0.1", "url": "Shiyin-3.0.1.dmg", "sha256": "…", "notes": "…"}`，`url` 可以是相對於這個 JSON 的路徑。`make-dmg.sh` 會跟 DMG 一起產生，發布時兩個檔案放在同一個位置
+  - 更新資訊是一個 JSON 檔（`shiyin-update.json`）：`{"version": "3.0.1", "url": "Shiyin-3.0.1.dmg", "sha256": "…", "notes": "…"}`，`url` 可以是相對於這個 JSON 的路徑。`make-dmg.sh` 會跟 DMG 一起產生，發布時兩個檔案放在同一個位置。更新網址是 GitHub 的 `…/releases/latest/download/shiyin-update.json` 時，`url` 寫這一版 tag 底下的完整網址 `…/releases/download/v<版本>/Shiyin-<版本>.dmg`（D253）；其他網址（測試用的 localhost）照舊寫檔名
   - 更新網址：建置時用環境變數 `SHIYIN_UPDATE_URL` 寫進 Info.plist 的 `ShiyinUpdateURL`；設定 →「進階」可以改。只接受 https（`localhost`、`127.0.0.1` 例外，給測試用）
   - 檢查：有設定網址時，啟動 30 秒後檢查一次，之後每 24 小時一次；設定裡和「拾音」選單的「檢查更新…」可以手動檢查。版本號依數字逐段比較
   - 有新版時跳出對話框（版本、更新內容），使用者按「下載並更新」才開始。更新內容只列前幾項（`ReleaseNotes.brief`，4.1 起）：tag 的說明是「中文一段、空一行、英文一段」，取介面語言那一段（英文找「Shiyin」開頭的段，中文找「拾音」開頭的）裡「- 」開頭的條目，最多 4 項，其餘寫「……還有 N 項，完整說明在官網。」；沒有條目的說明就列標題以外的行。Windows 同一套（標準答案 `util/release-notes.json`）
-  - 安裝流程：錄音中或有工作在跑時拒絕 → 下載 DMG 到 `tmp/` → 驗證 SHA-256 → `hdiutil attach` 唯讀掛載 → 把 Shiyin.app 複製出來 → 卸載 → 用 Security framework 檢查新 app 的簽章有效，而且符合目前這個 app 的 designated requirement（自簽憑證時等於鎖定同一張憑證）→ 寫一個固定內容的小腳本，用參數傳入 PID 和路徑：等 app 結束後把舊 app 改名備份、放進新 app、成功就刪掉備份、失敗就還原，最後重新開啟 → app 結束
+  - 安裝流程：錄音中或有工作在跑時拒絕 → 下載 DMG 到 `tmp/` → 驗證 SHA-256 → `hdiutil attach` 唯讀掛載 → 把 Shiyin.app 複製出來 → 卸載 → 用 Security framework 檢查新 app 的簽章有效，而且符合目前這個 app 的 designated requirement（Developer ID 版是同一個 Team ID；自簽版鎖定同一張憑證，5.5.3 起也接受 Developer ID，§112.3）→ 寫一個固定內容的小腳本，用參數傳入 PID 和路徑：等 app 結束後把舊 app 改名備份、放進新 app、成功就刪掉備份、失敗就還原，最後重新開啟 → app 結束
   - app 所在的資料夾不能寫入時（一般使用者帳號裝在 /Applications），改成打開下載好的 DMG，請使用者手動拖進去
   - 下載的進度（4.7.1，R10.6）：用自己的 URLSession 加 `URLSessionDownloadDelegate`（同 ModelStore）拿已下載、總共幾個位元組，存在 `Updater.progress`；百分比變了、或離上次更新超過 1 秒才更新（避免整個視窗一直重排）。主視窗下方（短暫提示的同一個位置，在它上面）一條常駐的提示「正在下載 4.7.1　45%（13 / 30 MB）・下載好會自動重新開啟」加進度條，下載完換成「正在準備安裝…」；設定「進階」的更新那一行同樣的字加進度條。不知道總共多大時只寫已下載幾 MB、進度條不定。下載中結束拾音（`applicationShouldTerminate`）先問「更新還在下載，要結束拾音嗎？」（結束的話下載中斷，之後再按一次就好）；更新器自己在下載完、替換前結束 app 時狀態是「準備安裝」，不會問。開始安裝時（主視窗的詢問或設定頁的「下載並更新到」）把主視窗的詢問收起來（`prompt = nil`：開著的 alert 會擋住結束，下載中就問不了要不要結束），已經在下載、準備安裝時再按不會重下載一次。
   - 從網路下載的檔案不會被加上 quarantine（app 沒有開 `LSFileQuarantineEnabled`），所以替換後打開不會再被 Gatekeeper 擋
 - CI 打包（GitHub Actions，`.github/workflows/release.yml`）：
   - 推 `v*` 的 tag：在 `macos-26`（Apple Silicon、Xcode 26）上跑 `make-dmg.sh`，產出 DMG 和 `shiyin-update.json`，建立 GitHub Release 並上傳；tag 跟 `Info.plist` 的版本號不一致時直接失敗。tag 的說明文字當成更新內容
   - 手動執行（workflow_dispatch）：只建置，DMG 放在 Actions 的 artifact
-  - 簽章：repo secrets 有 `SHIYIN_SIGNING_P12`、`SHIYIN_SIGNING_P12_PASSWORD` 時，`scripts/ci/import-signing-cert.sh` 把憑證放成 `build-app.sh` 認得的位置（`~/Library/Application Support/ShiyinSigning`），並用 sudo 設成系統信任（runner 的 sudo 不用密碼），簽出來跟作者電腦上的一致；沒有就用 ad-hoc。codesign 只在鑰匙圈搜尋清單裡找簽章身分（加了 `--keychain` 也一樣），`build-app.sh` 簽章期間暫時把這個鑰匙圈加進清單，簽完或失敗都還原。secrets 的值網頁和 API 都讀不出來，只有推 tag 和手動執行會用到（不接受 PR 觸發），私鑰只在 runner 上，不會進 artifact 和快取。憑證用 `scripts/export-signing-cert.sh --to-github <repo>` 從作者的電腦匯出
+  - 簽章：repo 變數 `SHIYIN_DEVELOPER_ID` 是 `1`（6.0.0 起）時用 Developer ID 簽，app 和 DMG 都送公證、釘上（§112.1、§112.2）。沒設時用自簽憑證：repo secrets 有 `SHIYIN_SIGNING_P12`、`SHIYIN_SIGNING_P12_PASSWORD` 時，`scripts/ci/import-signing-cert.sh` 把憑證放成 `build-app.sh` 認得的位置（`~/Library/Application Support/ShiyinSigning`），並用 sudo 設成系統信任（runner 的 sudo 不用密碼），簽出來跟作者電腦上的一致；沒有就用 ad-hoc。codesign 只在鑰匙圈搜尋清單裡找簽章身分（加了 `--keychain` 也一樣），`build-app.sh` 簽章期間暫時把這個鑰匙圈加進清單，簽完或失敗都還原。secrets 的值網頁和 API 都讀不出來，只有推 tag 和手動執行會用到（不接受 PR 觸發），私鑰只在 runner 上，不會進 artifact 和快取。憑證用 `scripts/export-signing-cert.sh --to-github <repo>` 從作者的電腦匯出
   - 更新網址從 repo 變數 `SHIYIN_UPDATE_URL` 帶入；有設定 `SHIYIN_RELEASES_REPO`（加上 `SHIYIN_RELEASES_TOKEN`）時，也發布到另一個公開的 repo（程式碼維持私人時用）
 - 全域快捷鍵（R11.3）：用 Carbon 的 `RegisterEventHotKey` 以獨佔模式（`kEventHotKeyExclusive`）註冊 ⌃⌥⌘R（不需要輔助使用權限）。不加獨佔的話，Carbon 允許不同的 app 註冊同一組按鍵，偵測不到衝突，按下時跟 ⌘R 一樣：沒在錄就開始，在錄就停止。設定 →「錄音與轉錄」可以關掉；註冊失敗（例如被別的 app 佔用）時在設定裡顯示原因
 
@@ -479,7 +475,7 @@ whisper.cpp 內建的 VAD 會把小聲、遠處的說話當成安靜跳過，漏
 
 ### 17.4 逐字稿校正（R14.4）
 
-- 新的工作類型 `correct`，排在轉錄之後、整理之前（設定開啟時才排）；「更多」選單的「檢查可能聽錯的字」也可以手動排。這是輔助功能：失敗只記 log，不影響整理會議紀錄，也不發通知。
+- 新的工作類型 `correct`，排在轉錄之後、整理之前（設定開啟時才排）；「更多」選單的「檢查可能聽錯的字」也可以手動排。這是輔助功能：失敗不影響整理會議紀錄，也不發通知。做完、失敗時 `JobRunner.onCorrected`（Windows `Corrected` 事件）：正在看那場時，找到的說「找到 N 個可能聽錯的地方，標在逐字稿上」（底部提示；逐字稿上方本來就有一直在的那一條），手動按「檢查可能聽錯的字」沒找到時，「沒有找到可能聽錯的字」留在會議頁原本顯示「正在用…檢查可能聽錯的字…」的那一行，按「知道了」、換會議、再檢查一次、重新轉錄完時才收起（`AppModel.helperResult`，Windows `MainState.HelperResult`；R14.4.1、GitHub #67：3 秒的提示在等結果時很容易錯過）；轉錄完自動跑的檢查沒找到時照舊用底部提示（每場都要按「知道了」太吵；手動的記在 `manualChecks`，取消時拿掉），失敗用錯誤彈窗「檢查可能聽錯的字失敗：<原因>」；取消的不說（R14.4.1、GitHub #60）。重新辨識說話者做完的說明（§23.3）也放在那一行。
 - 呼叫方式跟整理會議紀錄一樣（`LLMClient.generateJSON`，四種整理工具都能用），只是輸出格式換成校正建議。
 - 把逐字稿分段送給整理工具（每次約 150 段），附上詞彙表、參加者、說話者名字、會議標題；輸出用 JSON schema 限制成 `[{segmentId, original, suggestion, reason}]`，`original` 必須跟原文的某一段文字完全一致，不一致的建議直接丟掉。
 - 新資料表 `corrections`（migration v4）：段落、原文、建議、理由、狀態（待確認／已接受／已拒絕）。
@@ -900,6 +896,24 @@ CREATE TABLE drafts (meeting_id INTEGER NOT NULL REFERENCES meetings(id) ON DELE
 - 錄音畫面：即時逐字稿同理，只有新增的段落會更新。
 - `AppModel.perform` 依操作只重讀需要的部分：`reload(.detail(parts))` 只讀這場會議的說話者、重點、段落、校正其中幾樣，`reload(.list)` 只讀會議列表。改名、標記重點、改一段文字、接受校正不再重讀所有會議、詞彙表、範本。
 - 驗證用 DEBUG 計數：逐字稿列表每秒重算幾次、每個操作讀了哪些表。
+- 會議很多時的重讀（2026-12-15 量測）：用使用者資料庫的副本複製出 500 場、2,000 場（每場的逐字稿、紀錄照真實大小），開最佳化（`-c release -Xswiftc -DDEBUG`，正式版的速度、保留控制通道）量 `metrics`。改標題、改一條紀錄的 `perform` 會整份重讀：2,000 場時 156 ms（主執行緒最長卡 250 ms），其中讀會議清單 130 ms 幾乎都在 GRDB 的 Codable 逐筆解碼（`.convertFromSnakeCase` 每一筆每個欄位都轉一次名稱），會議頁標題下的資料夾建議每次重畫都把全部會議組一遍再算（50 ms）。改法：`Meeting` 手寫 `init(row:)`（同 `Segment`；用會丟錯誤的 `decode(forColumn:)`，缺欄位、型別不對時跟 Codable 一樣丟錯誤、不讓 app 當掉；`MeetingRowDecodingTests` 用反射檢查測試資料的每個欄位都不是預設值，再存進去讀出來比對，之後加欄位沒寫進測試或 `init(row:)` 都會失敗）；`folderSuggestion(for:)` 記住結果，`meetings` 的 id／資料夾／標題（`FolderSuggester.sameInputs`，工作換階段、待確認題數不算）、`meetingPeople`、`folderList` 變了才重算。版本號 `folderSuggestionInputs` 要讓畫面觀察（記住的結果命中時畫面讀的只有它，不觀察的話之後會議放進資料夾、資料夾刪掉時提示條不會更新，2026-12-15 code review 抓到），記住的結果 `folderSuggestionMemo` 在重畫時寫入、不觀察；`reloadPeopleOverview` 值真的變了才設。改完 2,000 場 156 → 100 ms（主執行緒 250 → 200 ms）、500 場 54 → 34 ms；剩下的是讀 2,000 筆含紀錄 JSON 的列（共 9 MB）、詞彙建議 30 ms、人物總覽 14 ms，要再省得讓清單的列不帶整份紀錄或只重讀改到的那一場，500 場以內效益小，先不做。17 場時改一下主執行緒也卡 90 ms、點開一場會議卡 230 ms（跟場數無關，讀資料只要 10 ms），時間在 SwiftUI 重新排版會議頁，見下一條。
+- 紀錄分頁分批畫（D262；2026-12-15）：點開長會議（紀錄 13＋18＋17＋8 條、18 個議題）主執行緒卡 230 ms，幾乎都是整份紀錄一次排版（拿掉紀錄只剩 67 ms；議題整段 80 ms、每條約 1 ms，一半是文字、一半是時間欄、右鍵、播放底色這些包在外面的）。改成 `NotesBlocks`：照畫面的順序排出段落清單（摘要、決議、待辦、未決問題各一塊，議題每 4 個一塊，自訂段落各一塊，空的段落不列），畫面用 `shows(段落, within:)` 問畫不畫，條列加段落要在清單加一種；第一次畫到累積 24 條（大約一個畫面多一點），其他的在 `.task(id: 塊數)` 裡每塊之間 `Task.sleep` 1 毫秒再補一塊（讓主執行緒畫出來、處理滑鼠鍵盤），換會議、換分頁時 view 不見了就停，還沒畫完時紀錄換了（看別的版本）照新的段落重新補到底（`task` 的 id 是整份段落清單）；畫完一次（`drawnAll`）之後紀錄變了一律整頁畫（不然前面多出一段時後面的塊號往後移，已經畫出來的最後一段、頁尾會暫時不見，正在就地改的字跟著不見：改之前直接改資料庫加一段再 `reload` 重現過）；從編輯、心智圖、人物切回條列時歸零，一樣分批畫；截圖模式整頁畫；頁尾「由…整理」跟最後一塊一起出現。結果（最佳化的量測版）：點開大會議第一次畫 230 → 125 ms，之後補上的每塊最長 60 ms（待辦的 Grid、議題），約 0.3 秒畫完；小會議 160 → 140 ms；從心智圖切回條列 230 → 100 ms（之後每塊最長 67 ms）。剛點開的 0.3 秒內後面的段落還沒畫：自動測試要操作後面段落的元件（`mouseat`、`press`）時，等頁尾出現或等 0.5 秒。畫完之後跟一次畫的一模一樣：舊版、新版截圖逐像素比對（中文深淺色、英文加大字級，頂端／中間／捲到底、捲到底時改紀錄、待確認展開、畫到一半連點換會議和切分頁），只差滑鼠停的位置出現的拷貝圖示和「⋯」；畫到一半開始就地編輯打的字畫完還在。DEBUG 的 `metrics` 多了 `mainGaps`（每次超過 20 ms 的卡頓：歸零後第幾毫秒、卡多久），看分批的每一塊各卡多久。
+- 播放時間（R20.3.1、D255；2026-12-14 GitHub #62）：`Player.currentTime` 不讓 SwiftUI 觀察（原本是 `@Observable` 屬性，播放中每 0.1 秒變一次，§25 的同一個問題：任何一個 view 變了整個視窗都重新排版，2 小時的會議播放中主執行緒一成多都在排版，捲動、動畫跟著卡）。位置放在 `Player.time`（`CurrentValueSubject`），要跟著動的地方訂閱它：
+  - 播放列的時間：`PlaybackClock`，AppKit 的 view 自己畫字（大小固定 52 點寬、字靠右，字變了只重畫自己）。
+  - 時間軸：SwiftUI 的 `Canvas` 只畫帶子（格子、待確認、重點、畫面），資料變了才重畫；正在播的那一格（青瓷綠）和播放頭由疊在上面的 `TimelinePlayheadView`（AppKit）畫，播放頭移到別的半點、換了格子才重畫。輔助使用的「錄音時間軸」（可調整，一次前後 10 秒）也搬到這個 view，值是當下的時間。
+  - 議題帶：訂閱位置，換了議題才改狀態。
+  - 逐字稿：`PlaybackFollower` 訂閱位置、算出目前的段落；播放中的段落放在只有每一列的時間點、底色讀的 `PlayingSegment`（`@Observable`），換段時只重畫看得到的那幾列，整份列表不重算；捲到那一段也在訂閱的地方做。
+  - `Player.seek` 先開始播放、最後才送出新的位置：訂閱的地方收到時已經是播放中（不然跳播時不會捲到那一段）。
+  - DEBUG 截圖（ImageRenderer 畫不出 AppKit 的 view、收不到訂閱）：時間、播放頭、正在播的格子和議題照當下的位置用 SwiftUI 畫。
+- 換會議、打字、展開筆記（R20.3.3、D256；2026-12-14 GitHub #66）：量法是 DEBUG 的 `metrics` 的 `maxMainGapMs`（主執行緒最長卡多久），資料用使用者資料庫的複本（2,086 句、1,410 句、195 句的會議）。
+  - 頁首的資訊列（資料夾、日期、與會者、範本和語言選單）原本用 `ViewThatFits` 決定選單放同一行還是下一行，裡面的與會者又是四種寬度的 `ViewThatFits`：畫面上任何地方一動，視窗重新排版時頁首就把這些擺法整個量一遍。改成 `InfoRowLayout`（自己的 `Layout`）：兩個子 view 的理想大小、換行時資訊在那個寬度的大小記在 cache，內容變了才重量（改說話者名字時 SwiftUI 會叫 `updateCache`，改視窗大小不會，加 log 看過），放得下排一行、放不下選單換行，跟原本一樣（截圖比對過中英文、1180 和 960 寬）。會議頁每次重畫（切分頁、資料重讀）也會叫 `updateCache`：理想大小沒變時換行的大小留著（資訊列只有一行，換行時用到的只有高度），記多個寬度（排版時也會用很窄的寬度問最小大小，這時與會者的四種擺法都要量）；切到逐字稿一次省約 20 ms（2026-12-15 取樣，`InfoRowLayout.sizeThatFits` 從每次 23 ms 到取樣看不到）。
+  - 會議頁不再 `.id(會議)` 整頁重建（D256）：工具列換會議時只更新內容；每場會議自己的狀態各自用 `.id`：紀錄分頁（編輯中的內容換會議時要在 `onDisappear` 存好）、逐字稿、提問、錄音畫面，還有頁首（編輯會議資訊的彈窗、猜到的名字、與會者的選單）和播放列（議題帶的卡片）。頁首沒 `.id` 時，編輯會議資訊的彈窗開著、程式換了會議（開始錄音、會議連結），彈窗會留著，按儲存寫到另一場（發版前的 review 找到，DEBUG 重現過）；頁首、播放列加 `.id` 換會議沒有變慢（同一段時間各量兩輪，差在誤差內）。
+  - 逐字稿改一句的輸入框：文字和存草稿的計時放在 `SegmentEditBuffer`（只有輸入框的 view 讀），打字不會讓整份逐字稿重算。
+  - 結果（DEBUG 版，同一段時間跑）：換會議（小／大會議）提問 125～203／253～367 → 62～99／124～132 ms、紀錄 143～273／320～574 → 122～147／202～286、逐字稿 168～276／428～471 → 110～148／174～193；改一句時每打一個字 127／200 → 54／71 ms；展開、收起「寫筆記」152～235 → 50～77 ms。
+- 捲走就不跟（R20.3.2）：`onScrollTargetVisibilityChange` 記下看得到的段落（一般的 class，捲動時改它不讓畫面重算）。換段時上一段和這一段都不在畫面上，就是使用者捲走了：不捲、顯示「回到播放位置」（右下角，同錄音的「回到最新」）。跳過去的（跟上次收到的位置差超過 1.5 秒：時間軸、時間點、搜尋結果換了位置）照樣捲過去。只在換段時判斷，捲動當下不改狀態（§25.4 的教訓）。
+  - 2026-12-16 GitHub #68：跳過去的位置還在正在播的同一句（再按一次同一個重點標記），原本因為「段落沒換」什麼都不做，那一句已經被捲出畫面時逐字稿不動。改成真的換了位置（`Player.seeks` 變了，不用時間差推測：主執行緒卡一下時差也會超過 1.5 秒，不能把使用者捲走的畫面拉回來）就算段落沒換也通知，看得到就不捲（拖時間軸時一直收到）。Windows 的 `TranscriptTab.Follow` 同樣（用時間差；Windows 沒有捲走就不跟，換段一律捲）。
+  - 同一個 issue：「回到播放位置」原本只在換段時判斷，長的一句播完前捲走都不出現。改成看得到的段落變了時也判斷（`syncFollowPaused`：播放中、正在播的那一句不在畫面上、沒被說話者篩選或精簡版藏起來就出現，捲回來就收起），按播放時也判斷一次。自動捲過去後 0.6 秒內不算（動畫還在跑，要捲到的那一句還沒進畫面），動畫跑完補判一次；一列都不算看得到（比畫面高很多的長句佔滿畫面）時不判斷。可見性的回呼在排版途中，狀態等這一輪排版完才改（§25.4），而且只在值變了才設 `followPaused`。
+- 驗證（2026-12-14，2 小時、1,801 段的假會議，主視窗在桌面層，播放 30 秒）：逐字稿分頁 CPU 4.32 → 1.42 秒、主執行緒最長 70 → 30 ms、整份列表重算 9 → 0 次；紀錄分頁 CPU 3.25 → 0.39 秒、最長 47 → 22 ms。`livescroll` 捲走後不再跟（`metrics` 的 `playbackFollowScroll` 不增加）、按「回到播放位置」（`press`）、捲走後 `seek` 都恢復跟。
 
 ### 21.13 匯入匯出在背景（R20.4）
 
@@ -976,7 +990,7 @@ FluidAudio 離線辨識的分群門檻是 0.6（單位化後聲紋的歐氏距�
 4. 一個交易裡：更新段落的說話者；刪掉這場會議存過的聲紋（舊的分群可能把兩個人混在一起）；重建這場的說話者（沒沿用的用預設名稱、清掉建議，聲紋、說話秒數、收音照新的結果）；清掉沒有聲紋也沒連到說話者的人。
 5. 沿用名字而且連到人的，用新的聲紋重新學（`learnVoiceprint`）；聲紋開著時，其他預設名稱的說話者跟認識的人比對（`matchVoiceprints`）。
 6. 整理工具不是「不整理」、還有預設名稱的說話者時，排「猜說話者」。
-7. 完成後如果使用者正在看這場，提示「已重新辨識說話者：分出 N 位。名字請再確認一下；會議紀錄要更新的話，請重新整理會議紀錄。」
+7. 完成後如果使用者正在看這場，在會議頁原本顯示「正在重新辨識說話者…」的那一行留著「已重新辨識說話者：分出 N 位。名字請再確認一下；會議紀錄要更新的話，請重新整理會議紀錄。」，按「知道了」才收起（§17.4 的 `helperResult`，GitHub #67；原本是 3 秒的提示，這麼長的字讀不完）。Windows 看別場時照舊用提示。
 
 ### 23.4 介面
 
@@ -1611,7 +1625,9 @@ app                                              企業伺服器
   → `{"id": "…", "status": "uploading", "engine": "breeze"}`。`settings` 就是 `TranscriptionOptions`（`windows/src/Shiyin.Services/Transcription.cs`）裡跟引擎無關的欄位，app 照本機會用的值填；引擎由伺服器決定。app 一律送混好的單聲道（`splitChannels` 是 false）。`diarize`：Mac 送 false（說話者在本機辨識，D122），Windows 照設定。
 - 上傳：`HEAD …/<id>/audio` 回 `Upload-Offset`（已經收到幾個位元組）；`PATCH …/<id>/audio`，標頭 `Upload-Offset: <從哪裡開始>`、`Content-Type: application/offset+octet-stream`，一次 8 MB。offset 對不上回 409，app 先 `HEAD` 再接著傳。收滿 `bytes`、SHA-256 對了就排隊；SHA-256 不對回 `bad_request`，app 從頭傳一次。
   - 伺服器回的 `Upload-Offset`（`HEAD`、`PATCH` 的回應）不是數字、小於 0、大於 `bytes` 時當成 0，從頭傳（4.2.1）。一次上傳裡 `PATCH` 之後的位置連續 3 次沒有往前，或 `PATCH` 超過「塊數 × 2 + 3」次，就算失敗「錄音一直沒辦法完整傳到企業伺服器」，不會一直重送。
-- `GET …/<id>` → `{"status": "uploading|queued|running|done|failed|cancelled|expired", "queueAhead": 2, "stage": "waiting_models|decode|diarize|transcribe", "progress": 0.42, "engine": "breeze", "duration": 91.0, "error": {"kind", "message"}}`。失敗的 `kind` 是 `empty`（沒有辨識出文字，app 當成 WhisperError.empty）或 `transcription_failed`。`progress` 限在 0～1（畫面拿來算百分比）。
+  - 一塊卡住（R165、D264）：`Content-Type` 是 `application/offset+octet-stream` 的請求（分塊上傳；Mac `EnterpriseServer.chunkType`、Windows `UploadContent.MediaType`，三個上傳點都用它）送的時候看送出了多少（Mac：`EnterpriseServer.sendUpload`，這個請求自己的 delegate `UploadWatch` 收 `didSendBodyData`；Windows：`UploadContent` 一次寫 64 KB、記下時間），送到一半 30 秒沒有送出新的資料，或還沒開始送（排隊等連線、連線中）、整塊送完 120 秒沒有回應，就取消這個請求、丟「連不上」（Mac `Failure.unreachable`、Windows `EnterpriseFailure.Unreachable`，說明是系統的「逾時」）。送完要等久一點：最後一塊伺服器要算整個檔的 SHA-256、雲端紀錄還要組檔，上行慢時「送完」的資料可能還在系統的緩衝裡。轉錄照連不上處理：R50.5 等 30 秒再試、R93 的 10 分鐘照算，下一輪先 `HEAD` 問伺服器收到哪裡再接著傳。用牆上的時間算：電腦睡著醒來時上一塊的連線多半已經斷了，醒來就重送。Mac 原本的逾時（300 秒沒進度）留著當最後的防線；Windows 原本每塊 5 分鐘的總時間上傳不再用（網路慢、一直有在送的會每塊被切斷、永遠傳不完），只看進度。分享的封包（§99.2）、雲端紀錄（§117）的上傳用同一個，卡住時跟連不上一樣處理。驗證：Mac `UploadStallTests`（本機的 TCP 伺服器收 64 KB 就不讀、收完不回；階段的規則）、Windows `ResumesAfterAStalledChunk`；DEBUG 接 `fake-cloud-server.py --upload-stall N`（前 N 個 `PATCH` 收 64 KB 就停著）。
+- `GET …/<id>` → `{"status": "uploading|queued|running|done|failed|cancelled|expired", "queueAhead": 2, "stage": "waiting_models|decode|diarize|transcribe|busy", "progress": 0.42, "engine": "breeze", "duration": 91.0, "error": {"kind", "message"}}`。失敗的 `kind` 是 `empty`（沒有辨識出文字，app 當成 WhisperError.empty）或 `transcription_failed`。`progress` 限在 0～1（畫面拿來算百分比）。
+  - `busy`：`queued` 的工作現在沒有轉錄主機能接（拾音雲端的轉錄主機斷線、外接的辨識服務暫時不能用）。app 在排隊的說明寫「伺服器忙碌中，請稍候」（比排第幾優先），不另外提示；字是中性的，不提外接服務、不寫錯誤代碼（2026-12-16 使用者：「錯誤訊息建議改成中性，比如拾音伺服器忙碌中 請稍候」）。企業伺服器不會送。
 - `GET …/<id>/result`：
 
 ```json
@@ -1637,6 +1653,12 @@ app                                              企業伺服器
 
 - `GET /api/v1/llm/models` → `{"data": [{"id": "…", "name": "…", "default": true}]}`。
 - `POST /api/v1/llm/chat/completions`：請求、回應、退回 json_object 的規則同 §19.3，伺服器轉給公司設定的模型。逾時同 §19.3（20 分鐘）。
+- 邊產生邊顯示（R161.9、D261）：`GET /api/v1/info` 有 `"llmStream": true`（選填，沒有 = 不支援）的伺服器，`chat/completions` 收到 `"stream": true` 時回 `200`、`content-type: text/event-stream`：
+  - 每個事件一行 `data: <JSON>` 加一個空行；JSON 是 OpenAI 的 `chat.completion.chunk`：`choices[0].delta.content` 是新產生的字（接起來就是非串流時 `message.content` 的內容），最後一個 chunk 有 `finish_reason`（`stop`、`length`），最後一行 `data: [DONE]`。`:` 開頭的註解行 app 不理（伺服器可以在等模型時每 15 秒送一次 `: ping`，中間的 proxy 才不會因為閒置斷線）。
+  - 開始送之前的錯誤（沒登入、額度、限流、請求的格式、上游失敗）照非串流的規則回狀態碼和 `{"error": {"kind", "message"}}`，app 照舊換 token 重送、退回 json_object、顯示訊息。開始送之後才失敗：送一個 `data: {"error": {"kind": "server_error", "message": "…"}}` 再結束，app 只顯示 `message`。
+  - 伺服器不方便逐字送的請求（要整段處理完才能回的）可以照非串流回一般的 JSON（`content-type: application/json`），app 照一般的回應讀。
+  - 回應不能被中間的 proxy 收完整段才轉出去（加 `Cache-Control: no-cache`、`X-Accel-Buffering: no`）。
+  - app 中途取消（使用者按停止）會關掉連線。舊的 app 不帶 `stream`，伺服器照舊回 JSON；app 只在 `llmStream` 是 true 時帶 `stream`，而且只有提問（`X-Shiyin-Purpose: ask`）帶。
 
 **分享會議**（R125）：端點和規則在 §99.2。
 
@@ -1647,7 +1669,9 @@ app                                              企業伺服器
 - **轉錄**（`transcriptionEngine = "server"`，登入過才用，`AppSettings.usesEnterpriseTranscription`）：`TranscriptionPipeline.runServer`：
   1. 解碼同 §6.1（匯入的檔案也一樣），混成單聲道、寫成 `tmp/` 的 16-bit WAV（`ServerTranscriber.writeWAV`，邊換算邊寫、同時算 SHA-256）。R48.3 的 `until` 照 §35.3 先複製前段。
   2. 說話者辨識不用等逐字稿：上傳的同時在本機跑 `Diarizer.diarize`（FluidAudio，同本機轉錄），伺服器只轉錄（`diarize: false`）。
-  3. `ServerTranscriber`：建工作、上傳、等結果。進度：上傳 0～0.1、伺服器 0.1～0.9、本機對說話者 0.9～1。階段的文字接「中 N%」：「上傳錄音」「企業伺服器排隊」「企業伺服器轉錄」；排隊第幾、為什麼在等放在後面的說明（`ServerNote`，`JobRunner.Running.server`）。
+  3. `ServerTranscriber`：建工作、上傳、等結果。進度：上傳 0～0.1、伺服器 0.1～0.9、本機對說話者 0.9～1。階段的文字接「中 N%」：「上傳錄音」「企業伺服器轉錄」；排隊第幾、為什麼在等放在後面的說明（`ServerNote`，`JobRunner.Running.server`）。
+     - 伺服器上在排隊（`ServerNote.queued`）時進度不會動：只寫「企業伺服器排隊中」（後面接排第幾）、時鐘圖示，不顯示百分比、剩餘時間（`Running.shownProgress` 是 nil，側欄、選單列一樣）。2026-12-16 以前排隊時顯示「排隊中 10%，約剩 25 分鐘」，剩餘時間是「經過的時間 ÷ 進度」，進度停在 10% 就越排越長。
+     - 剩餘時間從排完隊、等完伺服器開始轉的那一刻算起（`Running.estimateFrom`：當時的時間、進度）：（現在 − 起點）÷（進度 − 起點的進度）×（1 − 進度），排隊、等的時間不算進去。沒有起點時同以前（工作開始、0）。
   4. 拿到段落後照 Qwen 的做法（`assignSpeakers`：依重疊量標說話者、短句再確認、聲紋），結果跟本機轉錄一樣進資料庫、比對聲紋（R50.6）。`transcribedWith` 用伺服器的引擎。
   5. 之後照舊：壓縮、校正、整理。
 - 工作記下伺服器的工作 id：`TranscribePayload` 加 `remoteId`（存在 `jobs` 原本的 payload，`AppDatabase.setJobPayload`，不改資料庫結構）。app 重開時有 `remoteId` 就先 `GET`：還在上傳就 `HEAD` 接著傳、`done` 就拿結果、`not_found` 就重建。
@@ -1659,6 +1683,7 @@ app                                              企業伺服器
 - 轉錄線照舊一次一場（R4.3），等伺服器時也佔著。取捨：一次匯入很多場時比較慢；下一版看要不要同時送。
 - **等企業伺服器**（R50.5）：連不上、伺服器忙、伺服器出錯時工作照舊是執行中，階段「等企業伺服器」（列表不接百分比），說明寫原因和幾秒後再試（30 秒、1 分鐘、2 分鐘…最長 5 分鐘）；登入失效時每 5 秒看一次，重新登入就馬上接著做。伺服器負責的那段時間（上傳、排隊、轉錄、等）會議頁都有「改在這台電腦轉錄」：只改這一場（`JobRunner.transcribeLocally`，只在記憶體），用本機的引擎重來，模型沒下載就先下載、先用 macOS 內建（同 D35）。
 - 轉錄用企業伺服器時，`JobRunner` 不自動下載轉錄模型、引導不下載（R50.7）；環境檢查把模型當成不需要，多一項「企業伺服器：已登入 <信箱>」。
+- **邊產生邊顯示**（R161.9）：`Info.llmStream`（`Bool?`）登入、`refreshInfo` 時存進帳號（`Account.llmStream`，true 或 nil），`EnterpriseServer.streamsLLM` = 有帳號而且是 true。`EnterpriseAPI.streamJSON`：`streamsLLM` 時呼叫裡面那份 `OpenAICompatibleAPI` 的 `streamJSON`（換 token 重送、登入失效的處理同 `generateJSON`），不是時照舊 `generateJSON`。串流中收到有 `kind` 的錯誤（伺服器自己的）時只顯示 `message`（`plainServerErrors`）。
 - **整理工具**（R51）：`LLMProvider.enterprise`，`Notes/Backends/EnterpriseAPI.swift` 包一個 `OpenAICompatibleAPI`（網址 `<伺服器>/api/v1/llm`、key 換成 access token、模型可以留空用公司的預設）；被拒絕（401、403）時換一次 token 再送，換不到就是設定問題「企業伺服器的登入已失效」（暫停自動整理，R46）。伺服器自己的錯誤（回應是 §36.2 的 `{"error": {"kind", "message"}}`，有 `kind`）只顯示 `message`（R51.6，`OpenAICompatibleAPI.plainServerErrors`）：401、403 照舊是被拒絕，429 是用量上限，其他是失敗；轉送的模型回的錯誤（沒有 `kind`）照舊加「公司的伺服器 回傳 HTTP …」。`notes_by` 存 `enterprise`。準備好了沒（§34.1）：已登入（`SummarizerProblem.enterpriseSignedOut`）、伺服器有提供整理（`.enterpriseNoModels`）。
 - **整理工具頁的「公司」**（R51.1、R51.5、D124）：選單在 `account.llm` 是 true 時（或目前選的就是它）多 `enterprise`，標籤「公司（<`account.serverName`>）」（`LLMProvider.label` 是「公司」，選單另外接名稱）。整理工具頁不放網址和登入（都在進階）。選了之後：
   - 沒有模型欄、key 欄，改成「模型」：伺服器 `llm/models` 只有一個時只顯示它的名稱；不只一個時是選單「公司的預設（<預設的名稱>）」（存空字串）＋每一個（顯示 `name`、存 `id`），之前選的 id 不在清單裡了就當成預設（不清掉設定）。下面一行「模型和 API key 由公司在伺服器的後台設定」。
@@ -1924,6 +1949,8 @@ CREATE INDEX documents_meeting ON documents(meeting_id, id);
 - 通知（`Notifier.jobFinished`，Windows `Notifier.JobFinished`）：失敗的通知內容改成只取錯誤訊息的**第一行**，再取前 60 個字（原本是整段的前 60 個字，第二行的開頭會被擠進來）。額度用完的通知就是第一行整句，點通知打開會議，橫幅有第二行。其他錯誤大多只有一行，不受影響。
 - 不自己換算恢復時間（D137）。訊息裡沒有「auth login」這類字，`isLoginMessage` 不會把它當成登入問題（橫幅不會出現「重新登入」）。
 - API 的 429（`APIRequest`）不變（R62.4）。
+- Codex 的其他失敗（R62.6、GitHub #60）：codex 把收到的提示詞照抄在 stderr 前面，原本取 stderr 最後 500 字當訊息，看到的是提示詞（逐字稿）。改成 stderr 最後 8,000 字裡「ERROR:」開頭的行（去掉重複的、最多 500 字）；沒有這種行才照舊。`CodexCLI.errorLines`（Windows `CodexCli.ErrorLines`）。登入、額度的判斷照舊看最後 500 字。
+- 「The '<模型>' model is not supported when using Codex with a ChatGPT account」：拋 `.notConfigured`（設定問題，R46.1），訊息依有沒有填模型分兩種（`CodexCLI.unsupportedModelAdvice`）：沒填是 Codex 自己設定檔裡的預設模型，請在「模型」填一個帳號能用的（終端機執行 codex、輸入「/model」看得到）；填了的請換一個或留空。
 
 ### 40.3 DEBUG、驗證
 
@@ -2308,9 +2335,9 @@ id 42 · shiyin://open?meeting=42 · transcript: get_transcript(meeting_id: 42)
 
 ## 46. 把一句拆成兩句（R70，D152；GitHub #6）
 
-### 46.1 資料庫（`AppDatabase.splitSegment`，Mac、Windows 同一套，標準答案 `db/35～38`）
+### 46.1 資料庫（`AppDatabase.splitSegment`，Mac、Windows 同一套，標準答案 `db/35～38`、`db/42a～42g`）
 
-- `splitSegment(meetingId, id, at, to, label) -> 後半句的 id?`：`at` 是拆開的位置，用 UTF-16 的位置（Mac 的 `NSString`、Windows 的 `string` 都是這個單位，兩邊一樣）；`to` 是後半句的說話者，nil 是新的說話者（同 `reassignSegments`）。
+- `splitSegment(meetingId, id, at, to, headTo, label) -> 後半句的 id?`：`headTo` 是前半句的說話者（R70.9，GitHub #65）：不給照舊；給了就把原本那句改成這位、`speaker_manual = 1`，nil 是新的說話者（Mac `Int??` 的 `.some(nil)`、Windows `HeadSpeaker(null)`），在後半句的新說話者之前加（編號照出現的先後）。復原快照本來就存每一句的說話者，不用多存。標準答案的 `splitSegment` 操作有 `head` 欄位時才給（`null` 是新的說話者）。`at` 是拆開的位置，用 UTF-16 的位置（Mac 的 `NSString`、Windows 的 `string` 都是這個單位，兩邊一樣）；`to` 是後半句的說話者，nil 是新的說話者（同 `reassignSegments`）。
 - 拆開：前半句是 `text[..<at]`、後半句是 `text[at...]`，各自去掉頭尾的空白（空白、tab、換行、全形空白 U+3000）；任一邊是空的就不拆、回傳 nil。只拆 `kind = final`。
 - 時間：兩邊各算「不是空白的 UTF-16 字數」a、b，拆開的時間 = start + (end − start) × a ÷ (a + b)，四捨五入到 0.01 秒（Windows 用 `MidpointRounding.AwayFromZero`）。
 - 寫入（同一個交易）：先存復原（`saveSpeakerUndo`，快照多一個 `split`）；後面的段落 `seq + 1`；原本的段落改成前半句（文字、`end`）；新增後半句（`seq` 是原本的 + 1，`start` 是拆開的時間，`end`、`low_confidence`、`channel` 同原本，說話者是 `to`，`speaker_manual = 1`）；搜尋索引改前半句、加後半句；校正建議（`corrections`）：待確認的看 `original`、已接受的看 `suggestion`，只在後半句找得到的移到後半句。沒有段落的說話者拿掉（同 `reassignSegments`）。
@@ -2319,13 +2346,13 @@ id 42 · shiyin://open?meeting=42 · transcript: get_transcript(meeting_id: 42)
 ### 46.2 畫面（Mac）
 
 - 逐字稿的右鍵選單在「這句是誰說的」上面加「拆成兩句…」（只有正式逐字稿、有說話者的會議）。
-- 按了那一句變成拆開的模式（像「編輯這一段」）：文字放在可以放游標的 `TextEditor`（`selection` 綁定，打字不會改內容），下面一行「後半句是」選單（其他說話者、同一位（名字後面加「（同一位）」）、新的說話者）、「取消」「拆開」。上面一行小字說明「把游標放在要拆開的地方」，並顯示前半句、後半句各多少字的預覽：「前半句：…最後幾個字｜後半句：開頭幾個字…」。
+- 按了那一句變成拆開的模式（像「編輯這一段」）：文字放在可以放游標的 `TextEditor`（`selection` 綁定，打字不會改內容），下面一行「前半句是」「後半句是」兩個選單（其他說話者、同一位（名字後面加「（同一位）」）、新的說話者；前半句預設同一位，R70.9）、「取消」「拆開」，一行放不下時按鈕換到下一行（`ViewThatFits`）。前半句選的還是原本那位時不給 `headTo`（照舊、不算使用者指定）。復原的說明改成「把一句拆成兩句（前半句是「A」、後半句是「B」說的）」。上面一行小字說明「把游標放在要拆開的地方」，並顯示前半句、後半句各多少字的預覽：「前半句：…最後幾個字｜後半句：開頭幾個字…」。
 - 「拆開」在 R70.2 不成立時不能按。按了用 `AppModel.splitSegment`，提示「已拆成兩句。要復原的話，在逐字稿按右鍵選「復原」。」。
-- DEBUG：`splitsegment <會議 id> <段落 id> <位置> <說話者|new>`（Windows 的指令沒有會議 id，對目前選取的會議）。`splitmode <會議 id> <段落 id>` 進入拆開的模式（等於右鍵選單），`splitcaret <位置>` 把文字框的游標放到那裡（背景的視窗點不到文字框）。
+- DEBUG：`splitsegment <會議 id> <段落 id> <位置> <說話者|new> [前半句的說話者|new]`（Windows 的指令沒有會議 id，對目前選取的會議）。`splitmode <會議 id> <段落 id>` 進入拆開的模式（等於右鍵選單），`splitcaret <位置>` 把文字框的游標放到那裡（背景的視窗點不到文字框）。
 
 ### 46.3 Windows
 
-右鍵選單同一個位置；按了打開 `ContentDialog`（同時只能一個，先收起其他的）：唯讀的 `TextBox`（游標的位置是 `SelectionStart`）、說話者的 `ComboBox`、「拆開」「取消」。DEBUG 指令 `splitsegment <段落 id> <位置> <說話者|new>`。
+右鍵選單同一個位置；按了打開 `ContentDialog`（同時只能一個，先收起其他的）：唯讀的 `TextBox`（游標的位置是 `SelectionStart`）、「前半句是」「後半句是」兩個 `ComboBox`（R70.9）、「拆開」「取消」。DEBUG 指令 `splitsegment <段落 id> <位置> <說話者|new>`。
 
 ## 47. 中文逐字稿、會議紀錄用簡體（R71，D153、D154；GitHub #3）
 
@@ -2608,6 +2635,9 @@ id 42 · shiyin://open?meeting=42 · transcript: get_transcript(meeting_id: 42)
 - 哪個螢幕：`NSScreen.main`（目前在用的 app 的視窗所在的螢幕）。換 app（`NSWorkspace.didActivateApplicationNotification`）、換桌面（`activeSpaceDidChangeNotification`）、螢幕設定變了（`NSApplication.didChangeScreenParametersNotification`）時重新放。
 - 瀏海：`screen.safeAreaInsets.top > 0` 時有瀏海；瀏海的左右邊界是 `auxiliaryTopLeftArea.maxX`、`auxiliaryTopRightArea.minX`，高度是 `safeAreaInsets.top`。收起時島的寬度是瀏海寬度加兩邊各 64 pt，高度同瀏海，下緣兩個角是圓角（像從瀏海垂下來）；左右兩翼放紅點、時間，中間不放東西。沒有瀏海：選單列（`frame.maxY - visibleFrame.maxY`）下方 6 pt、置中、高 26 pt 的膠囊。展開時往下長，寬 420 pt。
 - 顏色固定黑底白字（跟瀏海接在一起，深色、淺色模式都一樣）；按鈕用白色的膠囊（主要的那顆是青瓷綠）。
+- 展開時第一列（紅點、時間）在有瀏海時置中，兩翼對著瀏海（原本靠左，瀏海寬的螢幕右翼的時間會跑到瀏海底下；2026-12-12 改）。
+- 展開、收起的動畫（2026-12-12 使用者：「放大縮小的動畫可以絲滑一些」「應該從原本位置擴散」）：收起、展開是同一個形狀（`IslandShape`，圓角可以動畫）和同一個第一列，展開時下面多一塊淡入的內容；`.animation(RecordingIsland.spring, value: mode)`（彈簧 response 0.42、damping 0.82），系統「減少動態效果」時不動。視窗不跟著內容一起動畫：要展開時（滑過、提醒、偵測會議、截圖都經過 `RecordingIsland.expand`）先把視窗放大到 420×300、收起的島在大視窗裡置中，下一輪才換成展開，形狀從原本的位置往外長（視窗跟著內容放大的話，動畫的起點是舊視窗的左上角，看起來先跳到左邊再長）；動畫跑完（0.5 秒）縮成內容的大小。收起時視窗先維持原本的大小、0.5 秒後才縮（`windowSize`，每 0.5 秒的 update 也照它放）。DEBUG 的 `island hover on` 也走 `expand`。
+- 系統的動態島（R81.11、D254）：瀏海寬度不到 100 pt 的是鏡頭挖孔＋系統動態島（`IslandNotch.systemIsland`；Mac17,13 缺口 59 pt，瀏海的 MacBook 約 180～200 pt），一個螢幕一個螢幕看、不看型號（2026-12-12 盤點：觸控的 14、16 吋 MacBook Pro 是挖孔＋系統動態島；不能觸控的 MacBook Pro、2022 年以後的 MacBook Air 是瀏海；M1 和更早的筆電、iMac、外接螢幕沒有）。換「顯示器縮放」時挖孔、瀏海的 pt 數等比例變（挖孔最寬約 80、瀏海最窄約 150），100 分得開；系統動態島的尺寸照挖孔寬度÷59 等比例算（`IslandNotch.wing`、`top`），兩端要露出來的 47 pt（時間＋邊距）不變。系統的島量到的大小（預設縮放）：閒著 58×31 pt、離上緣 8.5 pt；播放中（正在播放、即時動態）138×36 pt、離上緣 4.5 pt，而且畫在拾音的島上面。收起時是 232×36 的黑色膠囊（`Capsule`），上緣離螢幕 4.5 pt（`systemIslandTop`），中間 84 pt（系統閒著的膠囊包在裡面）、兩翼各 74 pt；紅點離左端 18 pt、時間靠右端 16 pt（時間比翼長時往內長，`fixedSize`），系統的島播放中蓋在中間時兩端照樣看得到。展開時上緣同樣 4.5 pt、四個角都圓。觸控螢幕沒有「滑進、滑出」：系統動態島的 Mac（觸控螢幕）點第一列展開、收起（`toggleByTap`；其他 Mac 點了照舊沒反應），剛展開 0.6 秒內的點擊是手指碰到時游標移過來展開的那一下，不算（展開的時間記在 `IslandState.hoverSince`）；點別的地方游標移出去照常收回。錄音島關掉時，選單列的圖示在錄音中加經過的時間（`MenuBarLabel`：圖示＋`TimeFormat`，等寬數字；用 `@AppStorage` 觀察 `recordingIsland`，錄音中關掉也馬上出現）。DEBUG：`-debugSystemIsland YES` 當成這種螢幕；`-debugCutoutWidth <pt> [-debugCutoutHeight <pt>]` 當成這麼寬（、高）的瀏海或挖孔（驗瀏海的 Mac、別的縮放；2026-12-12 驗過預設 232×36、更多空間 70 pt → 258×43、較大文字 53 pt → 218×32、瀏海 185×37 → 313×37、172×33 → 300×33）；state 的 `island` 多 `systemIsland`。
 
 ### 57.2 什麼時候出現、顯示什麼（`IslandModel`，@Observable）
 
@@ -2648,9 +2678,9 @@ id 42 · shiyin://open?meeting=42 · transcript: get_transcript(meeting_id: 42)
 10/15 星期四  3 分鐘  (陳)陳志明 (林)林佳怡 (王)說話者 3        [一般會議・中文 ▾] [📎 加入文件 ▾]
 ```
 
-- 第二列左邊：資料夾、日期、長度、「最後 N 分鐘沒有人說話」（同現在），與會者是頭像加名字（同現在的名字可以點、自動帶入的有選單），最多顯示 4 位，其他收成「+N」選單（列出其他人，每一位一個子選單，內容同點他的名字：`MeetingHeader.nameMenu`，自動帶入的是「是別人／不是他」，其他的同右鍵的重新命名…、合併到；從「+N」選「重新命名…」時輸入框從「+N」彈出）。沒有說話者時照舊寫與會者的名單。
+- 第二列左邊：資料夾、日期、長度、「最後 N 分鐘沒有人說話」（同現在），與會者是頭像加名字（同現在的名字可以點、自動帶入的有選單），最多顯示 4 位，其他收成「+N」選單（列出其他人，每一位一個子選單，內容同點他的名字：`MeetingHeader.nameMenu`，自動帶入的是「是別人／不是他」，其他的同右鍵的重新命名…、合併到；從「+N」選「重新命名…」時輸入框從「+N」彈出）。自動帶入的那一位名字後面標「自動」（`MenuEntry.badge`，樣子同頁首名字後面的小標籤，GitHub #61）。沒有說話者時照舊寫與會者的名單。
 - 放不下時少放幾位（GitHub #50）：與會者是 `ViewThatFits` 依序試 4、3、2、1 位，其他收進「+N」，`layoutPriority(-1)` 讓資料夾、日期、長度先排。原本整列 `lineLimit(1)` 放不下時，只有手動改的名字（純文字的按鈕）會被壓縮，自動帶入的名字、「自動」都是 `fixedSize`，第一位的名字被擠到看不見、只剩頭像。Windows 的資訊列本來就是放不下換行（`FlowPanel`），不受影響。
-- 右邊：`MeetingSettingsMenu`：標題「<範本>・<語言>」（`slider.horizontal.3` 圖示），沒有框（`.menuStyle(.borderlessButton)`，文件選單也是，2026-11-15 改：有底色的按鈕比標題還搶眼），內容三段：「範本」（同現在）、「會議語言」（同現在）、「大約幾個人」（只在錄這場時，同現在）；`.help` 說明換了要從「更多 → 重新處理」重新整理。文件選單照舊。
+- 右邊：`MeetingSettingsMenu`：標題「<範本>・<語言>」（`slider.horizontal.3` 圖示），沒有框（`.menuStyle(.borderlessButton)`，文件選單也是，2026-11-15 改：有底色的按鈕比標題還搶眼），內容三段：「範本」（同現在）、「會議語言」（同現在）、「大約幾個人」（只在錄這場時，同現在）；`.help` 說明換了要從「更多 → 重新處理」重新整理。錄完（不在錄這場、不在垃圾桶）時第三段換成一個「大約幾個人…」（`person.3`），等於「更多 → 重新處理 → 重新辨識說話者…」（`requestRediarize`，不能做時照 R22.4 提示原因；R22.5，GitHub #57）。文件選單照舊。
 - 放不下時（`ViewThatFits`）照舊把選單換到下一行。
 
 ## 60. 人物頁（R85）
@@ -2700,7 +2730,7 @@ id 42 · shiyin://open?meeting=42 · transcript: get_transcript(meeting_id: 42)
 
 - `AppModel.selectedMeetings: Set<Int64>`（多選）和原本的 `selection`（目前這場：會議頁、播放、工具列都看它）並存。列表綁 `listSelection`：讀的時候選了兩場以上是 `selectedMeetings`，不然是 `selection`；寫的時候存進 `selectedMeetings`，只剩一場（或沒有）時同時設 `selection`。程式設 `selection`（還原、錄音停止後跳到那場）時，不在多選裡就把多選換成那一場。換資料夾、進出垃圾桶、搜尋時多選清掉。
 - 選了兩場以上：右邊顯示 `MultiSelectionView`（「已選取 N 場會議」，按鈕：移到資料夾的選單、移到垃圾桶…；垃圾桶裡是還原、永久刪除…）。
-- 右鍵選單改用 `contextMenu(forSelectionType:)`：在選取的列上按是全部，不在選取裡只有那一列（SwiftUI 的行為）。⌘⌫（`requestDelete`）對全部。確認對話框寫場數（「把 3 場會議移到垃圾桶？」）。
+- 右鍵選單改用 `contextMenu(forSelectionType:)`：在選取的列上按是全部，不在選取裡只有那一列（SwiftUI 的行為）。⌘⌫（`requestDelete`）對全部，直接移到垃圾桶、提示寫場數（§135.3）。
 - `moveToTrash`、`restore`、`deletePermanently` 改成收多場；正在錄音的那場跳過，通知寫出原因（R88.2）。
 - 清空垃圾桶：側欄底下那一列的右邊（一般時是「匯入」）在垃圾桶裡換成「清空垃圾桶…」（垃圾桶是空的時停用），確認「永久刪除垃圾桶裡的 N 場會議？」，`emptyTrash()` 對垃圾桶的全部做 `deletePermanently`。
 - Windows：design-windows §11.23。
@@ -2833,13 +2863,14 @@ id 42 · shiyin://open?meeting=42 · transcript: get_transcript(meeting_id: 42)
 - 共用的選單內容，「⋯」、右鍵、「更多」用同一份：`MeetingMenuItems(ids:)`（側欄的會議）、`FolderMenuItems(folder:)`、`PersonMenuItems(person:)`（§60.2）、`MeetingLinkMenuItems`（人物頁裡的會議）。
 - 側欄的資料夾列（`FolderRow`）不用 `Button`：右鍵選單掛在整列上，按鈕可能吃掉右鍵；也不用點擊手勢（§77 的 `sidebarClick`）。
 - 「⋯」（`RowMenuButton`）：列的右邊一顆 `ellipsis`（R101.4 起沒有圈，原本 `ellipsis.circle`）的無邊框選單按鈕，滑鼠在列上（`onHover`）或那一列選到時才顯示（沒顯示時用 opacity 0 佔位，列的寬度不跳），輔助使用的名字是「更多動作」。`FolderRow` 加一個可以不給的 `menu`，有選單時數量和「⋯」在同一個位置（滑過時「⋯」取代數量）。
-- 鍵盤（側欄的 List，`onKeyPress(.return)`、`onDeleteCommand`），照「現在選到、亮起來的是什麼」：選到一場會議（不是多選）→ Return 重新命名、Delete 移到垃圾桶（確認，同 ⌘⌫）；多選 → Delete 一起移到垃圾桶；人物模式選到人 → Return 重新命名、Delete 移除；沒選會議而正在看資料夾 → Return 重新命名、Delete 刪除資料夾（確認，會議留著）。垃圾桶裡 Delete 是永久刪除（確認）。
+- 鍵盤（側欄的 List，`onKeyPress(.return)`、`onDeleteCommand`），照「現在選到、亮起來的是什麼」：選到一場會議（不是多選）→ Return 重新命名、Delete 移到垃圾桶（不確認，同 ⌘⌫，§135.3）；多選 → Delete 一起移到垃圾桶；人物模式選到人 → Return 重新命名、Delete 移除；沒選會議而正在看資料夾 → Return 重新命名、Delete 刪除資料夾（確認，會議留著）。垃圾桶裡 Delete 是永久刪除（確認）。
 - 會議的重新命名：`renameMeetingRequest`：選那場、打開會議頁「編輯」的輸入框（標題、日期、與會者，`EditInfoForm`）。
 - 刪除資料夾的確認放主視窗（`confirmDeleteFolder`）：「刪除資料夾「X」？」說明「裡面的 N 場會議會留著，移到「不在資料夾」。自動加入的條件也會刪掉。」。
 - 人物頁標題下面一排（borderless、`.callout`）：「合併到 ▸」（選單）「移除這個人…」（紅字）。重新命名是名字旁的鉛筆（不重複放）；右上角的「更多」照舊。
 - 會議頁上方的說話者：名字可以點（同逐字稿點說話者，打開重新命名的輸入框，§21.6）；右鍵：重新命名…、合併到 ▸（其他說話者，同逐字稿的合併 R36）。自動帶入的名字照舊是選單（AutoSpeakerName）。
 - 紀錄的條目（`ItemList`、`ActionItemsTable` 的事項、議題的要點）：能直接改的條目不開文字選取（開了的話右鍵是系統的文字選單、雙擊只選到一個詞；2026-11-16 自己驗收時發現），整行（含行尾空白，`contentShape`）都可以右鍵、雙擊；要拷貝用右鍵的「拷貝」。雙擊那一條變成輸入框（Return 儲存、Esc 取消；待辦只改事項，負責人和期限照舊用「編輯」）；右鍵：拷貝、從這裡播放（有時間點時）、編輯這一條、刪除這一條。存檔同手動編輯（`saveEditedNotes`，留一個版本），刪除後提示「已刪除一條紀錄，按「編輯」旁的「復原上一版」可以還原」（指向看得到的按鈕）。錄音中、正在整理時不能改（同「編輯」按鈕）。
 - 重點標記（逐字稿上方的「重點標記 N」選單）：每個標記一個子選單「跳到這裡」「重新命名…」「刪除」；`AppDatabase.renameBookmark`。
+- 逐字稿的句子標成重點（R8.5、GitHub #63）：不加新的資料，用重點標記。一句「有重點」＝有重點標記落在這一句：`MeetingDetail.bookmarkSegmentId(at: 標記的時間)`（Windows `BookmarkSegmentId`）是這一句：開始時間不晚於標記時間的最後一句（同播放跟隨的二分搜尋，但不加播放用的 0.05 秒：在很短的句子前面拆開時，後半句的開頭可能離前半句不到 0.05 秒，加了會把前半句的標記算到後半句，6.1.0 發版前的 code review）；落在兩句中間的空檔算前一句。右鍵、「⋯」在「拷貝」下面加「標記重點」（`star`，`addBookmark(at: 這句的開頭, label: Bookmark.sentenceLabel(這句的文字))`）或「取消重點」（`star.slash`，刪掉落在這一句的每一個標記）。名稱：前後空白去掉，超過 30 個字（字素，Windows 用 `StringInfo`）時取前 30 個字加「…」。標了的句子在列的左邊空白（列表左右留的 20 點）畫青瓷綠的 `star.fill`，跟第一行對齊；Windows 放在時間欄左邊的內距。即時逐字稿的句子也可以標（標記照時間，正式逐字稿出來後落在同一個時間的那一句）。
 - 詞彙（設定）：雙擊詞變成輸入框改字（`AppDatabase.renameTerm`，改成已經有的詞時合併）；右鍵：重新命名…、刪除。範本列表右鍵：複製、設為預設、刪除（自訂的才有）。設定「認識的人」的「改名」改叫「重新命名」，垃圾桶的說明改成「移除「X」」。
 - 用詞：「改名…」全部改成「重新命名…」（人物、說話者的選單），鉛筆的說明也是「重新命名」。
 - DEBUG：`capturemenu <輸出.json>`（接下來打開的選單把項目寫出來再關掉，配合 AX 的 AXShowMenu 檢查右鍵選單的內容）、`mouseat <cgleft|cgright|cgdouble|move|left|right|double> <x> <y> <視窗> [選單輸出]`、`keyat <return|delete|escape|f2> <視窗>`、`eventlog <輸出|off>`（收到的滑鼠、按鍵事件）、`renamemeetingui <id>`、`folderdeleteui <名稱>`、`seriesdeleteui <id>`（打開確認）、`sidebarkey return|delete`（等於在側欄按鍵）、`noteitem editui|edit|delete <section> <i> [<j>] [文字]`、`bookmarkrename[ui] <id> [名稱]`、`termrename <id> <詞>`；state 的 `confirmDeleteFolder`、`confirmDeleteSeries`、`renameMeetingRequest`、`personRenameRequest`、`editingNoteItem`、`renamingFolder`、`renamingSeries`。
@@ -2857,7 +2888,7 @@ id 42 · shiyin://open?meeting=42 · transcript: get_transcript(meeting_id: 42)
 - 展開的內容（`SidebarPeek`）：ForEach 的 id 用字串（`peek:<id>`）並且 `selectionDisabled`：ForEach 會把 id 當成列的 tag，用會議 id 的話 List 會把這幾列當成選取，跟下面的列表一起亮成一整條、字被蓋掉（2026-11-16 自己驗收時發現）。那個資料夾或定期會議裡最近 5 場（不含垃圾桶，`MeetingSort.dateDesc` 的順序），每場一列：標題一行（太長截斷），縮排到跟資料夾名稱對齊（看不見的資料夾圖示佔位）；滑過去看「日期・標題」。點了打開那場（`openFromSidebar`：人物模式換回會議、選那場；下面的列表不換），選到時灰底（不用 List 的選取：同一場會議也在下面的列表，兩邊都用 List 的選取會像多選）。右鍵、「⋯」用 `MeetingMenuItems(ids: [id])`（R100）。選到時側欄的 Return、Delete 照「選到一場會議」（§74）。超過 5 場時最後一列「顯示全部 N 場」（次要顏色）：資料夾 `showFolder`（下面的列表只看這個資料夾），定期會議 `openSeries`。沒有會議時一列「沒有會議」（次要顏色）。
 - 選單：資料夾的選單沒有「只看這個資料夾」（使用者說不用），只看一個資料夾從展開後的「顯示全部」。
 - 滑過的底、選到的底（`sidebarHover(selected:)`，R101.4）：側欄每一列（資料夾、展開的會議、「顯示全部」、會議列表、人物）滑鼠移上去時背景一塊圓角 8 的 `primary` 6%，選到時 11%，往外擴 6×3 點，跟系統選取的那一塊一樣大。
-- 段落標題右邊的小按鈕都用 `SidebarHeaderIcon`：「資料夾」的「+」、會議列表的「顯示方式」（`slider.horizontal.3` 細線的滑桿，原本有圈的漏斗；`Menu` 用 `.menuStyle(.button)`＋`.buttonStyle(.plain)` 才畫得出自訂的樣子；篩選中青瓷綠）。2026-11-16 使用者：「你可不可以學一下他的＋，目前的有夠醜」。
+- 段落標題右邊的小按鈕都用 `SidebarHeaderIcon`：「資料夾」的「+」、會議列表的「顯示方式」（`slider.horizontal.3` 細線的滑桿，原本有圈的漏斗；`Menu` 用 `.menuStyle(.button)`＋`.buttonStyle(.plain)` 才畫得出自訂的樣子；篩選中青瓷綠）。2026-11-16 使用者：「目前的有夠醜」。
 - 單色（R101.4）：app 的強調色是青瓷綠（`AccentColor`），macOS 的側欄 List 用它畫 Label 的圖示和選取，SwiftUI 的 `.tint` 蓋不過去。所以：圖示、名字用 `SidebarLabelStyle`（自己排：圖示 15 點、寬 22、間距 9，不走系統側欄的排法，圖示跟字同色）；下面的會議、人物（List 有選取的列）用 `sidebarSelectableRow(selected:)`：`NoNativeSelection` 找到背後的 `NSTableView` 設 `selectionHighlightStyle = .none`（選取、多選、鍵盤照舊，只是系統不畫），列自己畫灰底，並且 `backgroundProminence = .standard`（不然選到的列字被換成白的，淺色模式灰底上看不見）。資料夾、定期會議列（`FolderRow`）選到時灰底、字照常（不用青瓷綠粗體），右邊不放場數（輔助使用的值唸「已展開、4 場」），滑過或選到時「⋯」；「所有會議」不畫選到的樣子。拖東西進來時照舊青瓷綠（§77）。
 - 選單的樣子（R101.4）：「⋯」（`RowMenuButton`）改成 `ellipsis`（沒有圈）。選單內容（`MeetingMenuItems`、`FolderMenuItems`、`MeetingLinkMenuItems`、`NoteItemMenuItems`、`PersonMenuItems`，和「⋯」）加 `menuIcons()`：`labelStyle(.titleAndIcon)`（macOS 的選單預設只顯示文字）＋ `tint(.primary)`（選單的圖示用主色畫，不設的話是青瓷綠）。每一項用 `Button(_:systemImage:)`：重新命名 `pencil`、移到資料夾 `folder`、移出 `minus.circle`、新資料夾 `folder.badge.plus`、只看這個資料夾 `line.3.horizontal.decrease`、自動加入的條件 `gearshape`、打開 `arrow.up.forward.app`、還原 `arrow.uturn.backward`、拷貝 `doc.on.doc`、從這裡播放 `play`、合併到 `person.2`。會刪掉、移除東西的項目用 `DestructiveMenuButton`：字 `foregroundStyle(.red)`、圖示 `tint(.red)`（macOS 的選單不會照 `role: .destructive` 變色）；其他沒有圖示的選單（逐字稿的右鍵、重點標記、詞彙、提問的「⋯」）裡的刪除也用它，只是紅字。不在選單上顯示快速鍵：「⋯」是一直存在的 `Menu`，裡面的 `keyboardShortcut` 會變成每一列都註冊一次的快速鍵。
 - 不用系統的 `Section(isExpanded:)`：macOS 的箭頭在標題最右邊，會跟會議列表標題的「顯示方式」擠在一起；Windows 沒有一樣的元件。自己畫的箭頭放在標題後面，兩邊一樣（D175）。
@@ -2903,7 +2934,7 @@ id 42 · shiyin://open?meeting=42 · transcript: get_transcript(meeting_id: 42)
 - `FloatingMenuController`：`NSPanel`（無邊框、`nonactivatingPanel`：不搶焦點，主視窗照樣是作用中的，同系統選單），層級 `popUpMenu`（主視窗在桌面層時跟著放低，DEBUG 驗收用），內容是 `FloatingMenuView` 的 `NSHostingView`；子選單畫在旁邊、面板跟著變大，第一層不動。外面留 12 點畫陰影，看得到的選單左上角對齊游標（右鍵）或「⋯」的左下（往下 4 點）。
 - 靠近螢幕邊緣（R105.6、GitHub #44）：範圍是選單所在螢幕的 `visibleFrame`（扣掉選單列、Dock）。打開時先量選單的大小（`NSHostingView.fittingSize` 要在把 `sizingOptions` 清成空的之前量：清掉之後一律是 0×0，5.5.3 以前因此「超出螢幕時往上、往左挪」從沒作用過，選單一律往下長）。第一層：下面放得下、或下面比上面寬就往下開，不然開在上面（右鍵是下緣對齊游標，「⋯」是開在按鈕上面 4 點）；右邊放不下時右緣對齊游標（「⋯」是對齊按鈕的右邊）；還超出就挪進範圍。子選單（`FloatingMenuState.setOpenSubmenu` 換的時候 controller 排）：第一列跟它那一項同高（照那一列回報的框，第一層捲過也對），下面放不下就往上挪（可以比第一層高）；右邊放得下、或右邊比左邊寬就開在右邊，不然開在第一層的左邊；子選單的大小用另一個 `NSHostingView` 量，量過的記著。面板是兩塊合起來往外留陰影的邊，兩塊在面板裡的位置（`mainOrigin`、`subOrigin`）交給畫面用 padding 排。比範圍高的那一塊（人很多時的「合併到」、資料夾很多時的「移到資料夾」）高度限在範圍內、裡面捲動（`ScrollView`，圓角裁掉），鍵盤移到的那一項捲進來。
 - 樣子：面板圓角 14、深色 `white 0.17`／淺色白色、`primary` 10% 的細框、陰影；每一項高 30、左右內距 9、圖示 14 點 light 寬 18、字 14 點、快捷鍵 13 點、「›」11 點，快捷鍵和「›」一律 `secondaryLabelColor`（紅色那一項的快捷鍵也是灰的）；滑過或鍵盤選到一塊圓角 8 的 `primary` 9%；分隔線 `primary` 10%、上下 4 點。
-- 滑過：面板不是作用中的視窗，SwiftUI 的 `onHover` 會慢半拍，所以選單開著時讓作用中的視窗送滑鼠移動事件（關掉時改回原本的），app 的事件監看收到就用事件的位置換算成面板裡的位置，照每一列回報的框（`onGeometryChange`）找在哪一列。子選單開著時滑到別的列，等 0.45 秒才換；這段時間游標進了子選單就不換（快速斜著移到子選單會經過下面那一列，2026-11-17 自己驗收時發現）。
+- 滑過：面板不是作用中的視窗，SwiftUI 的 `onHover` 會慢半拍，所以選單開著時讓作用中的視窗送滑鼠移動事件（關掉時改回原本的），app 的事件監看收到就用事件的位置換算成面板裡的位置，照每一列回報的框（`onGeometryChange`）找在哪一列。子選單開著時滑到別的列：游標正往子選單移（往子選單那一邊移動，而且落在「上一個位置、子選單靠近這邊的上下兩角」圍成的三角形裡，同系統選單）才等 0.3 秒再換，這段時間游標進了子選單就不換（快速斜著移到子選單會經過下面那一列，2026-11-17 自己驗收時發現）；「上一個位置」用四次移動之前的：一次移動的位移太小、常有一下只往下動，只看一下的話斜著移也會被當成換人；其他時候馬上換（原本一律等 0.45 秒，「+N」裡一個人換到下一個人都要等，GitHub #66）。
 - 右鍵：列上蓋一個不接任何事件的透明 view（`RightClickCatcher`）只記位置，app 的事件監看收到右鍵（或 Control-點一下）時找游標下面最小的那一個（展開的會議在資料夾列裡面時取會議），打開選單、吃掉這一下。不用 `hitTest` 看 `NSApp.currentEvent`：送給視窗的事件不一定是 currentEvent。
 - 關：選了一項、Esc、點選單外面（app 裡的點擊吃掉，同系統選單）、點別的 app（全域監看）、app 不在前面（`hidesOnDeactivate`）。
 - 「⋯」：`FloatingMenuButton`（`ellipsis`，滑過或選到時顯示），按了在按鈕下面打開；`floatingRowMenu(selected:)` 一次加「⋯」和右鍵。「⋯」滑過或選到時才建（不是一直放著、透明度 0）：每一顆帶一個定位用的 NSView，長會議的紀錄一次幾百顆，換會議時多花約 0.06 秒（2026-11-17 用使用者資料的複本量：選長會議主執行緒最長卡 365 → 309 毫秒，4.8.1 是 257）。VoiceOver 的「顯示選單」（`accessibilityAction(.showMenu)`）在游標位置打開同一份選單。
@@ -3292,6 +3323,7 @@ Windows 的做法在 design-windows §11.49。
 
 - 設定 `micPausedAtStart`（`AppSettings.micPausedAtStart`，預設 false；Windows `settings.json` 同名）。設定頁「錄音來源」段落、麥克風選擇下面一個開關「錄「麥克風＋電腦聲音」時，一開始先暫停麥克風」，下面一行灰字「大部分時間是別人說話時用：開始錄音後只錄電腦聲音，要說話時按麥克風圖示或 ⌃⌥⌘M 繼續錄麥克風」。不管預設的錄音來源是什麼都可以打開（錄音按鈕旁的箭頭可以換這一場的來源）。
 - `Recorder.begin`（真的錄音、`startSimulated` 都走這裡）：`isRecording = true`、清掉 `micPaused`／`micPauses` 之後，設定打開、`source == "both"` 而且兩個音源都啟動了，才 `setMicPaused(true)`（`micPauses` 一筆 `start = 0`）。只啟動了一個音源時不暫停（只剩麥克風還暫停就什麼都沒錄到）。
+  - 錄音檔的麥克風聲道在音源開始前就設成 0（2026-12-11）：建好 `RecordingWriter`、還沒 `start()` 任何音源時，設定打開、`source == "both"` 就先 `writer.setMicMuted(true)`；最後只啟動了一個音源再 `setMicMuted(false)`。等到上面的 `setMicPaused(true)` 才設的話，麥克風開始後、電腦聲音還在開的那段已經寫進檔案（Windows CI 的模擬錄音是一整塊 0.1 秒，偶發失敗）。只啟動了一個音源時，開頭這一小段麥克風是 0。
 - 提示：`AppModel` 的 `recorder.onStarted` 裡，`recorder.micPaused` 時 `noticeMessage`「麥克風先暫停了：要說話時按麥克風圖示或 ⌃⌥⌘M 繼續錄」（`micHotKey` 關掉時只寫「按麥克風圖示」）。錄音畫面、錄音島、選單列照 §90 顯示暫停中。
 - Windows 同（design-windows §11.49）：`Recorder.Begin` 同樣的條件、`AppController` 開始錄音後的 `Notice`、設定頁同一個開關（快捷鍵 Ctrl+Alt+Shift+M）。
 - 驗證：DEBUG 帶 `-micPausedAtStart YES`，`record-sim <音檔> 1 1`：`state` 的 `micPaused` 是 true、`micPauses` 一筆 start 0、`noticeMessage` 是那句；約 10 秒後 `micpause off`，停止後 WAV 左聲道前 10 秒全是 0、之後照常；`record-sim <音檔> 1 0`（只錄麥克風）時 `micPaused` 是 false、沒有提示；不帶參數時照舊。設定頁截圖（`preview settings recording`）。Windows 在虛擬機用 `--set micPausedAtStart=true` 走同樣的步驟。
@@ -4044,7 +4076,7 @@ ALTER TABLE speakers ADD COLUMN learn_voice INTEGER NOT NULL DEFAULT 1;   -- 0�
 ### 109.1 帳號的種類
 
 - 還是一個 `EnterpriseServer`（同時只能登入一台，R136.1）：`Account` 多 `cloud: Bool?`（登入時、`refreshInfo` 照 `info.cloud` 記）。`EnterpriseServer.kind`：沒有帳號 `.none`、`cloud == true` 是 `.cloud`、其他 `.company`。轉錄（`engine == "server"`）、整理（`LLMProvider.enterprise`）、分享、從網址匯入、詞彙表的程式不分兩種，照舊連 `savedURL`——登入哪一台就只連哪一台（R136.2）；`refreshInfo`、詞彙表、與我分享都只問 `savedURL`，app 不在其他時候連雲端。
-- `CloudService`（`Services/CloudService.swift`）：內建網址 `defaultURL`（`https://shiyin-api.weibuilds.com`：雲端服務給使用者和 app 的網址，管理後台在 `shiyin-cloud.weibuilds.com`；2026-11-29 使用者定的三個網址，2026-11-30 從 shiyin-cloud 改過來；Cloudflare 免費的憑證只涵蓋一層子網域，`cloud.shiyin.weibuilds.com` 這種兩層的連不上 HTTPS）、`isAvailable`（常數 `released`，上線時改成 true；DEBUG 用 `-cloudServerURL <網址>` 打開並指定網址，接本機的假伺服器）、`url`。
+- `CloudService`（`Services/CloudService.swift`）：內建網址 `defaultURL`（`https://shiyin-api.weibuilds.com`：雲端服務給使用者和 app 的網址，管理後台在 `shiyin-cloud.weibuilds.com`；2026-11-29 使用者定的三個網址，2026-11-30 從 shiyin-cloud 改過來；Cloudflare 免費的憑證只涵蓋一層子網域，`cloud.shiyin.weibuilds.com` 這種兩層的連不上 HTTPS）、`isAvailable`（常數 `released`，2026-12-14 起 true（6.1.0，R136.12）；DEBUG 用 `-cloudServerURL <網址>` 打開並指定網址，接本機的假伺服器）、`url`。
 - 名稱：`EnterpriseServer.serviceName`（`nonisolated static`，讀存著的帳號）：雲端「拾音雲端」、其他「企業伺服器」；`displayName`：雲端「拾音雲端」、公司「企業伺服器（<公司名>）」。介面上原本寫死「企業伺服器」的字（錯誤、等待的說明、設定、轉錄引擎和整理工具的選項、隱私說明、使用說明）改成插值（R136.9）；中文在公司版看起來一字不差。
 
 ### 109.2 API（雲端版多的；公司版照舊）
@@ -4129,6 +4161,34 @@ ALTER TABLE speakers ADD COLUMN learn_voice INTEGER NOT NULL DEFAULT 1;   -- 0�
 - 只有編號和種類：不帶標題、不帶內容；會議編號是這台電腦資料庫的流水號。
 - Windows：`LLMUse.Begin(meeting, purpose)`（`AsyncLocal`，`using` 的範圍內送出的請求都帶），同樣的種類。測試 `LlmRequestsCarryMeetingAndPurpose`（範圍外不帶、巢狀的出來後回到外面的、同時的兩個工作各帶各的）。
 
+### 109.8 拾音雲端的問題用中性的說法（R164、D263）
+
+只限拾音雲端（`EnterpriseServer.isCloud`、`named(_:cloud:)` 的 cloud 那一句）；企業伺服器的字不動（R164.4）。
+
+- **`EnterpriseServer.cloudBusy`**：沒有網路（`NetworkStatus.isOffline`）時「目前沒有網路，請連上網路後再試」，其他「拾音雲端忙碌中，請稍後再試」。`NetworkStatus`（`Services/NetworkStatus.swift`）用 `NWPathMonitor`，app 啟動時開始監看，狀態不是 `satisfied` 算沒有網路；還沒拿到狀態前算有網路。DEBUG 的 `-debugOffline YES` 當成沒有網路（測試不能關使用者的 Wi-Fi）。測試用 `NetworkStatus.testOverride` 固定（不看這台電腦真的網路）。Windows 是 `NetworkStatus.IsOffline`：有沒有接上、而且有預設閘道的網路介面（只看介面接上不行：WSL、Hyper-V、VPN 的虛擬網卡一直是接上的，2026-12-16 code review），測試換 `Probe`。
+- 換成中性說法的地方（cloud 那一句）：
+  | 地方 | 原本 | 現在 |
+  |---|---|---|
+  | `Failure.unreachable` | 連不到拾音雲端（系統的錯誤）。請確認網路連線。 | `cloudBusy` |
+  | `Failure.serverTooOld`、`badResponse` | 拾音雲端暫時不能用／的回應不對 | `cloudBusy` |
+  | `failure(_:_:)`：伺服器沒有帶 kind 的錯誤（經過的代理、Cloudflare 回的） | 回應裡的 message／拾音雲端回傳錯誤（HTTP n） | `cloudFallback`：413「內容太大，拾音雲端沒辦法處理」（再試也一樣），其他 `cloudBusy`。伺服器帶 kind 的訊息照用（伺服器那邊也是中性的說法，被模型拒絕這種不是忙碌的也要讓使用者看到） |
+  | `redirected` | 拾音雲端要求轉到別的網址（HTTP n）… | 拾音雲端的連線被轉到別的網址：所在的網路可能攔截了連線，換一個網路再試。 |
+  | 轉錄的等待（`waitForServer`：忙、出錯、連不上） | 等拾音雲端：伺服器出錯／連不上，30 秒後再試 | 拾音雲端忙碌中，30 秒後自動再試；沒有網路「目前沒有網路，連上後會自動再試」 |
+  | 轉錄失敗沒有訊息、伺服器一直沒留住工作、錄音傳不完整 | 拾音雲端轉錄失敗／拾音雲端一直沒有留住這場的轉錄工作／錄音一直沒辦法完整傳到拾音雲端 | `cloudBusy`／錄音上傳沒有完成，請稍後再試 |
+  | 分享、雲端紀錄的會議傳不完整 | 會議一直沒辦法完整傳到拾音雲端 | 會議上傳沒有完成，請稍後再試 |
+  | 連不上太久改在本機轉錄（R93）：通知 | 拾音雲端連不上，已改在這台電腦轉錄 | 拾音雲端忙碌中，已改在這台電腦轉錄；沒有網路「目前沒有網路，已改在這台電腦轉錄」 |
+  | 同上：工作紀錄（顯示時才組字，看不到當時有沒有網路） | 同上 | 拾音雲端忙碌中，已改在這台電腦轉錄 |
+  | 雲端整理（`OpenAICompatibleAPI`，`plainServerErrors` 而且 `isCloud`）：連不上、沒有 kind 的錯誤、串流裡沒有 kind 的錯誤事件 | 連不到 拾音雲端：…／拾音雲端 回傳 HTTP 503：… | `cloudBusy`、`cloudFallback`（429 是 `limited`、其他 `failed`，種類照舊，匿名統計的分類不變）；沒有 kind 的 401 是 `rejected`「拾音雲端的登入已失效，請重新登入」（`EnterpriseAPI` 換 token 再送），403 是代理擋下的、當成忙碌（不是帳號的問題，原本當成設定問題）；伺服器帶 kind 的照用 |
+  | 雲端紀錄同步失敗（`CloudRecords.sync`） | 上次沒有同步成功：（系統的錯誤原文） | 伺服器的回應解不開（`DecodingError`）是 `cloudBusy`；伺服器的錯誤照 `Failure`；這台電腦上的錯誤（磁碟、資料庫、金鑰）照實說，不是雲端的問題 |
+  | 登入時伺服器沒有提供整理（帳號頁、會議頁「用拾音雲端整理」） | 拾音雲端目前不能整理會議紀錄 | `cloudBusy` |
+  | 設定頁「正式轉錄」的說明 | 連不上時會等 | 忙碌時會等 |
+- 不改的（R164.3）：登入失效、額度用完、帳號停用、要更新拾音、憑證被攔截（所在的網路的問題）；伺服器回的 4xx 訊息（密碼不對、不是成員…）。整理回來的內容格式不對（`badOutput`、`incomplete`）是 AI 輸出的問題、不是連線，字照舊，只是拾音雲端不接「這個模型可能不支援 JSON 輸出，可以換一個模型試試」（使用者換不了雲端的模型）。
+- 雲端整理換 token 時連不上、伺服器忙（`EnterpriseAPI.send`）：原本所有 `Failure` 都變成 `notConfigured`（設定問題，暫停自動整理到重新登入），改成只有設定問題（`isSetupProblem`）才是，其他是 `unreachable`（同 Windows 的 `IEnterpriseAccess.AccessToken`；2026-12-16 code review）。
+- 細節（HTTP 代碼、系統的錯誤代碼）照舊寫進 `os_log`（不含內容）。
+- 伺服器帶 kind 回的訊息由伺服器改成中性的（拾音雲端伺服器的 CR4.5.3），app 照用。
+- 「雲端那一句」看的是出問題的那台，不是存著的帳號（2026-12-16 iPhone 的 code review）：已經登入拾音雲端時點公司的加入連結，公司那台連不到、版本太舊要說「連不到企業伺服器…先連 VPN」，原本因為存著的是雲端帳號，說成「拾音雲端忙碌中」。Mac 的加入連結用 `EnterpriseJoin.errorText`（`Failure.text(cloud:)`，目標是雲端網址才用雲端的說法，同帳號頁的登入）；Windows 改在源頭 `EnterpriseServer.CloudTarget`（給了網址時看那個網址是不是存著的雲端帳號那台或雲端網址，原本只要存著雲端帳號就一律算雲端）。
+- 轉錄等待時沒有網路：間隔照樣一路加到 5 分鐘，網路回來後「目前沒有網路，連上後會自動再試」還會掛好幾分鐘。`waitForServer` 開始等時沒有網路、等的途中連上了就馬上再試（Mac、Windows；DEBUG 的 `shiyinctl offline on|off|system` 在執行中切換 `NetworkStatus.testOverride`，不寫共用設定）。
+
 ## 110. 詞彙頁：清單為主（R138）
 
 Windows 的做法在 design-windows §11.68。取代 §103 的頁面排法（入口、設定頁、DEBUG 照舊）。
@@ -4196,7 +4256,7 @@ Windows 的做法在 design-windows §11.69。§21.8、§107 照舊，只改輸�
 - 現在 `Updater.checkSignature` 要求新版符合目前 app 的 designated requirement（自簽憑證的 leaf hash，§12），Developer ID 簽的新版會被擋。
 - 過渡版（照舊用自簽憑證簽）：符合目前的 designated requirement，或符合寫死的 Developer ID 條件，都算通過。條件抄真的 Developer ID 版 `codesign -d -r-` 印出來的那條（`identifier "com.weiwei.shiyin" and anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] and certificate leaf[field.1.2.840.113635.100.6.1.13] and certificate leaf[subject.OU] = YBKD3L94QR`，2026-12-01 用真的憑證簽出來對過），用 `SecRequirementCreateWithString` 建（`Updater.developerIDRequirement`）。兩個都不符合時，錯誤訊息說的是跟目前的簽章比的結果。
 - Developer ID 版之後：自己的 designated requirement 就是上面那條，照舊檢查「符合目前的」，不用再寫死。§12 說的「憑證到期前先出過渡版」不再需要（換憑證 Team ID 不變）。
-- 時程：過渡版跟下一次發布一起出；匿名統計（usage_daily 的版本）大部分人升上去後（約兩週）再發 Developer ID 版。沒升到過渡版的人按「下載並更新」會看到「新版的簽章不符」（舊版的字，改不了），所以 Developer ID 版的發布說明第一條寫「從某某版以前更新請到官網下載一次」。
+- 時程：過渡版跟下一次發布一起出；匿名統計（usage_daily 的版本）大部分人升上去後（約兩週）再發 Developer ID 版。沒升到過渡版的人按「下載並更新」會看到「新版的簽章不符」（舊版的字，改不了），所以 Developer ID 版的發布說明第一條寫「從某某版以前更新請到官網下載一次」。6.0.0（2026-12-12）是第一個 Developer ID 版，當時最近幾天打開過拾音的 Mac 有 81～84% 在 5.5.3 以上（剩下的大多天天在用卻一直跳過更新）。
 - 驗證（2026-12-01 做過）：DEBUG 版複製一份、用自簽憑證簽（designated requirement 跟正式版一樣是那張憑證的 leaf hash），`make-update-fixtures.sh` 做 Developer ID 簽的假新版（`devid.json`）。`shiyinctl checksignature <app> <輸出> [Team ID]`：Developer ID 簽的通過；同一份但 Team ID 換成別的、ad-hoc 簽的（identifier 一樣或不同）被擋；自簽的照舊通過。`checkupdate`／`installupdate`：裝好、重新打開，替換後的 app 是 Developer ID 簽的新版。
 - **更新的測試不能碰到正式資料**：替換完是 `/usr/bin/open` 重新打開的，不帶環境變數，測試裝好的那一份會用預設的資料夾（正式的資料，而且新的 migration 會跑下去）。DEBUG 版多看 Info.plist 的 `ShiyinDebugHome`、`ShiyinDebugChannel`（沒有環境變數時才用）；測試的複本和假新版都要寫進去（`make-update-fixtures.sh` 的 `SHIYIN_FIXTURE_HOME`、`SHIYIN_FIXTURE_CHANNEL`）。先用 `<複本>/Contents/MacOS/Shiyin --mcp`（只讀）不帶環境變數問 `list_meetings`，回「沒有會議」才開始測；更新檢查會寫共用設定的 `updateLastChecked`，測完還原。
 
@@ -5050,6 +5110,182 @@ Times look like 05:20 or 1:05:20 from the start of the recording. To let the use
 - 單元測試（Mac、Windows）：權限的三級、共用資料夾不能移、有工作時不能改、通知的代號。
 - 實際：DEBUG 暫存 `SHIYIN_HOME`，用 `Shiyin --mcp` 送 JSON-RPC：三種權限各試一次；拾音開著時改紀錄、刪除，畫面馬上更新（截圖）；改名後聲紋、紀錄裡的名字跟著換。
 
+## 134. 模型下載時顯示速度（R159）
+
+### 134.1 算法（`DownloadRate`）
+
+- 每次進度回報記一筆（時間、這個模型已經收到的位元組）。時間用單調的時鐘（Mac `ProcessInfo.systemUptime`、Windows `Stopwatch`），改系統時間不影響。
+- `bytesPerSecond(now)`：起點是「現在往前 3 秒」那一刻以前的最後一筆（沒有就用第一筆），速度＝（最後一筆的位元組 − 起點的位元組）÷（現在 − 起點的時間）。沒有新資料時分母一直變大，卡住超過 3 秒就是 0；第一筆到現在不到 1 秒回 nil（不顯示）。
+- 位元組比上一筆少（重新下載）就清掉重來；只留起點那一筆和之後的。
+- 單元測試用固定的時間（Mac、Windows 同一組數字）：穩定的速度、卡住降到 0、不到 1 秒不顯示、續傳的第一筆很大不算進去、重新下載清掉。
+
+### 134.2 `ModelStore`
+
+- `start` 時清掉那個模型的紀錄（續傳時第一次回報的位元組含之前下載的，只當起點，R159.3）；Mac 在 `didWriteData`、Windows 在 `Progress`（§132 的 code review 加的，只有目前那個下載的回報才算）記一筆。Windows 的 `Downloading` 是整個模型的位元組（多個檔接著算），Mac 每個檔各自記。
+- `speed(model)`：Mac 多個檔的模型（Qwen3-ASR）加總各檔的速度（都沒有時 nil），`combinedSpeed`。紀錄不放進 `@Observable`（每次回報都變）：畫面自己每秒讀一次。
+
+### 134.3 畫面
+
+- 設定「模型與空間」的模型列（`ModelRow`）：下載中那一行包 `TimelineView(.periodic(from: .now, by: 1))`，有速度時「420 MB／1.6 GB・3.4 MB/s」（`%@・%@`），沒有時照舊。速度是 `DownloadRate.text`：`ByteCountFormatter`（`.file`，`allowsNonnumericFormatting = false`，0 是「0 bytes」不是「Zero KB」；單位的字跟系統語言）加「/s」。
+- 首次設定（`OnboardingView`）的轉錄模型：「轉錄模型下載中 42%（3.4 MB/s），下載好之前先用 macOS 內建辨識轉錄。」沒有速度時照舊。
+- 只有下載中才每秒更新：暫停、失敗、裝好時不跑計時。
+
+## 135. 介面一致性（R160，D252）
+
+### 135.1 拾音樣式的提示和確認（`AppDialog`）
+
+- `ConfirmRequest` 加 `cancelTitle`（nil：只有一個按鈕，例如「好」）、`onCancel`；`ConfirmSheet` 加 `close`（不是 SwiftUI 打開的時候由呼叫的人關），✕ 等於取消。
+- `AppDialog.present(_ request, in: window)`（`Views/AppDialog.swift`）：用 `NSHostingController` 包 `ConfirmSheet`，`beginSheet` 接在那個視窗目前最上層的彈窗上（沿著 `attachedSheet` 往上找）。SwiftUI 的 `.sheet` 同一層同時只能有一個：匯出、分享、編輯會議開著時出錯，原本的系統警告框也接不上；AppKit 的彈窗可以一層疊一層。同一個 `id` 已經開著時先關掉舊的再開。
+- 主視窗（`MainWindow`）：拿掉 4 個 `.alert`，改成 `onChange(of:, initial: true)` 看 `errorMessage`、`recorder.permissionDenied`、`recorder.failureMessage`、`updater.prompt`，有值就 `AppDialog.present(…, in: 主視窗)`，按鈕做完清掉那個值。主視窗沒開時跟原本一樣，等開了才出現。文字、按鈕照舊：
+  - 「出了一點問題」：訊息，「好」。
+  - 「拾音沒有麥克風權限」：「取消」「打開系統設定」。
+  - 「錄音的提醒」：訊息，「好」。
+  - 「拾音 X 可以更新了」：更新內容，「稍後」「下載並更新」（稍後一樣記 `updateEvent("later")`）。
+- 分享（`ShareSheet`）的兩個 `confirmationDialog`、設定頁的 `confirmationDialog`（`ModelRow` 刪除、`SpeakerSettings`、`TemplateSettings`）改成 `AppDialog.present(…, in: NSApp.keyWindow)`（按鈕所在的視窗）。
+
+### 135.2 重新命名說話者（`RenameSpeakerSheet`）
+
+- 新的彈窗取代 `RenameSpeakerForm` 和 `MeetingDetailView.renameForm` 兩個 popover：`AppModel.renamingSpeaker: Int?`（目前會議的說話者），主視窗 `.sheet(item:)` 打開。頁首的名字、「+N」的選單、逐字稿點名字、右鍵的「重新命名…」都設這個值。
+- 內容：`SheetHeader`（標題「重新命名說話者」，說明「整場逐字稿和之後的會議紀錄都會用這個名字。」，自動帶入時前面加「這個名字是拾音認出聲音後自動帶入的。」）、名字、`LearnVoiceToggle`（可以學聲音、名字不是預設時）；左下「不是他」（自動帶入時）、「合併到」（`MenuPillButton`，子選單不加「…」）；右下「取消」「儲存」（空白、沒改時停用）；有可以復原的調整時，說明下面一行「復原：…」連結。
+- 逐字稿點名字時記住點的是哪一段（「用這段聲音認得他」用那一段，R130.1）：`renamingSpeaker` 帶 `segment`。
+
+### 135.3 移到垃圾桶不確認
+
+- `requestDelete`（⌘⌫、Delete、選單列）直接 `moveToTrash(ids)`；多選選單「把 N 場會議移到垃圾桶」不加「…」、不確認；選單列「移到垃圾桶」拿掉「…」。`Confirmation.trash`、`deleteTargets`、`confirmDelete` 拿掉。`moveToTrash` 的提示照舊（「已移到垃圾桶，30 天內都可以還原」）。§74 原本寫「Delete 移到垃圾桶（確認，同 ⌘⌫）」，改成不確認。
+- 垃圾桶裡的 Delete 仍是「永久刪除…」（確認）。
+
+### 135.4 其他第一批
+
+- 刪除「我的聲音」：`SpeakerSettings` 的「刪除」改成紅字「刪除…」，確認「刪除我的聲音？」「只刪這份聲音特徵，會議裡的名字照舊；之後要重錄才認得你。」。自訂範本的刪除（`TemplateSettings`）：確認「刪除範本「X」？」「用這個範本的會議照舊，之後新的會議改用預設範本。」（實際的行為照程式）。
+- 編輯會議資訊（`MeetingDetailView` 的 `EditInfoForm`）：標題、日期、與會者都沒改時「儲存」停用（滑鼠提示「還沒有修改」）。標題清空可以存（交給整理時取名，同匯入的「選填」），說明行改成「標題空白時，整理會議紀錄時會自動取名。」。
+- 強調色：`MergePickerSheet`、`MeetingEditSheet` 選到的列改 `Color.primary.opacity(0.11)`、圓角 8，勾用 `.primary`；`EditTimelinePanel` 把手的焦點框 `Color.primary.opacity(0.75)`、1.5 點；`MindMapView` 的時間點改灰色（同 `TimeButton` 平常的顏色；心智圖沒有「正在播放到這裡」的狀態）。
+- 停用的原因：`.help(停用 ? 原因 : 原本的說明)`，同 `NotesTabs` 的「編輯」。
+- 用詞：「永久刪除…」（會議頁）、模型「刪除…」；「合併到」「移到」子選單不加「…」；設定的人物「重新命名…」；逐字稿段落選單：用「句」（「編輯這一句」「拆成兩句…」「刪除這句」，就地編輯不開彈窗、不加「…」），「刪除這句」放最後（前面分隔線），「復原：…」移到刪除前面。人物選單「移除這個人…」加 `shortcut: "⌫"`。
+- 側欄搜尋結果（`SearchResultsList`）：列改用 `sidebarClick`（同會議列，不用 `.plain` 按鈕）、`sidebarSelectableRow` 的灰底，右鍵、「⋯」用 `meetingMenu`，↑↓ 換選取、Return 打開。
+- 空白頁：人物頁（`PeopleOverview` 沒有人時）圖示＋「還沒有認識的人」＋說明「在逐字稿點「說話者 1」改成名字，拾音就會記住他的聲音；先錄一段自己的聲音，第一場會議就認得你。」＋「錄一段我的聲音…」（打開設定的錄聲音彈窗）；側欄的提示改兩行。提問：例子變成可以點的小按鈕（`AskSuggestions`），依這場有沒有待辦、決議、未決問題選 2～3 個；所有會議用固定的 3 個。
+- 用詞修正：`AppDatabase.countOccurrences(meetingId, find)`（逐字稿段落、會議紀錄 JSON 的文字，區分大小寫，同 `replace`），輸入時（0.2 秒後）算，說明行下面一行「找到 N 處（逐字稿 N、會議紀錄 N）」；0 處時「全部取代」停用，提示「這場會議裡沒有「X」」。
+- 首次設定的整理工具：查過，已經是 `QuietSegmentedPicker`，「先不用」也有「隨時可以到設定選」，不用改（盤點時把截圖看錯了）。
+- `Player`：計時器裡 `isPlaying` 值變了才設；`ShareSheet` 的會議在 `onAppear`、會議改了時讀一次存起來。
+- 無障礙：只有圖示的按鈕補 `.accessibilityLabel`（同 `.help` 的字）。
+
+### 135.5 第二批
+
+- 彈窗的選單欄位（`SheetMenuField`）改成按下時 `FloatingMenuController.show(MenuEntry.choices…)`，選到的打勾；`ShareSheet` 的 `Picker(.menu)`、`Menu` 改用 `SheetMenuField`。
+- 逐字稿段落：滑過時右邊「⋯」（`RowMoreButton`，同紀錄的條目），內容同右鍵的 `segmentMenu`。
+- 三條路：詞彙群組選到時，標籤旁邊一顆 `FloatingMenuButton`（同右鍵）。重點標記、參考文件的動作都在下拉選單的子選單裡（沒有列），不改；說話者、段落、條目的鍵盤要先有選取，不做（R160 的「不做」）。
+- 詞彙的建議：預設 5 條，「再看 N 條」展開（記住），「全部加入」「全部忽略」。
+- 逐字稿的低信心說明：查過，工具列的說明在 `ViewThatFits` 裡放不下時第一個拿掉，琥珀色的段落本來就有 `.help`，不用改。
+- 「與我分享」：選到分享項目時（`selection` 是空的、`selectedShared` 有值）`sidebarReturn`、`sidebarDelete` 不處理，不會落到後面正在看的資料夾（原本會跳「刪除資料夾？」）；不清掉 `folderFilter`，正在看的清單不變。
+
+### 135.6 驗證
+
+- 測試版（暫存資料、改 bundle id 的複本、桌面層）：每個改到的彈窗、空白頁截淺色、深色；彈窗的按鈕真的按過（`mouseat clickq`、`keyat return|escape`），確認做了對的事（資料庫、state）。
+- 錯誤疊在彈窗上：開匯出彈窗時讓匯出失敗，錯誤彈窗出現在匯出彈窗上面，按「好」只關錯誤。
+- 移到垃圾桶：右鍵、⌘⌫、Delete、選單列、多選都直接移、出現提示；垃圾桶裡 Delete 仍要確認。
+- `scripts/dev/smoke.sh` 全過；`swift test` 全過。
+
+## 136. 提問：回答邊產生邊顯示、AI 的建議分開標（R161、R162，D257、D258）
+
+Windows 的做法在 design-windows §11.83。§21.8、§107、§111、§129 照舊，這裡只寫改的。
+
+### 136.1 串流的介面（`LLMBackend.streamJSON`）
+
+- `LLMBackend` 多一個 `streamJSON(system:prompt:format:images:onStart:onPartial:)`，回傳跟 `generateJSON` 一樣的完整 JSON；`onPartial: @Sendable (String) -> Void` 收到「到目前為止的 JSON 原文」（整段，不是增加的那一小段），哪個執行緒都可能。protocol extension 的預設是直接呼叫 `generateJSON`（不會有 `onPartial`）：Codex、Antigravity、Gemini 用預設；企業伺服器（含拾音雲端）在伺服器的 info 說支援時才串流（§36.2、§36.3、R161.9），不然照預設。
+- `LLMClient.streamJSON(provider:…, onPartial:)`：同 `generateJSON`（模型不收圖片時退回只送文字），呼叫 backend 的 `streamJSON`。`AskPrompt.generate` 多 `onPartial` 參數（nil 時照舊用 `generateJSON`）。
+- 節流（`LLMStreamThrottle`，`Notes/LLMStream.swift`）：背景執行緒呼叫 `update(text)`，鎖住記下最新的一份；距離上一次交給主執行緒不到 0.15 秒就排在 0.15 秒時，否則馬上排（`DispatchQueue.main`，照順序）；主執行緒拿到的一定是最新的整段。結束（成功、失敗、停止）後 `close()`，之後的 `update` 不再交出去。
+
+### 136.2 各整理工具
+
+- **Claude Code**：`--output-format stream-json --verbose --include-partial-messages`（輸入照舊：沒有圖片時是純文字的 stdin，有圖片時是 stream-json）。每一行（`Subprocess.run` 的 `onLine`）：`type == "stream_event"`、`event.type == "content_block_start"` 而且 `content_block.type == "tool_use"` 時清空累積的字（結構化輸出是模型呼叫 `StructuredOutput` 工具，重試時會再開一個）；`content_block_delta` 的 `delta.type == "input_json_delta"` 把 `partial_json` 接上去、`update`。最後的結果照舊讀最後一行的 `result`（`structured_output`），錯誤的處理不變。2026-12-15 用 claude 2.1.311 實測過事件的樣子。使用者在等時加 `--effort low`，見下面「使用者在等時加快」。
+- **Anthropic API**：body 加 `"stream": true`，用 `APIRequest.stream`（下面）。事件（`data:` 那一行的 JSON，看 `type`）：`content_block_start`（`tool_use`）清空、`content_block_delta` 的 `input_json_delta` 接上去、`message_delta` 記 `stop_reason`、`error` 丟 `LLMError.failed`（`overloaded_error` 的 cause 是 `http529`，其他 `httpOther`）。結束後累積的字要是 JSON 物件；`stop_reason == "max_tokens"` 時是 `.incomplete`；空的照舊「回應裡沒有…」。
+- **OpenAI API**（Responses）：body 加 `"stream": true`。`response.output_text.delta` 接 `delta`；`response.completed` 結束；`response.incomplete` 丟 `.incomplete`；`response.failed`、`error` 丟 `LLMError.failed`（訊息取 `response.error.message` 或 `message`）。
+- **OpenAI 相容 API**：body 加 `"stream": true`。回應是 `text/event-stream` 時：`choices[0].delta.content` 接上去，`finish_reason == "length"` 是 `.incomplete`，`data: [DONE]` 結束，最後照舊 `extractJSON`（圍欄、前後的字）、檢查是 JSON 物件。回應不是 event-stream（伺服器不支援串流、直接回 JSON）時照原本的流程讀；400 拒絕 `json_schema` 時照舊退回 JSON 模式（也帶 `stream`）。企業伺服器（`EnterpriseAPI` 用的那一份）只在伺服器的 info 有 `llmStream` 時才走 `streamJSON`、帶 `stream`（§36.3、D261）；舊的伺服器可能把 `stream` 照原樣轉給上游、回 app 看不懂的東西，所以不靠「送了再看回應」判斷。
+- `APIRequest.stream(_ request, provider:, onData:)`：`session.bytes(for:)`。HTTP 不是 200：讀完整個回應，照 `fetch` 的規則重試（網路、429／5xx／529，不重試沒有額度的 429），最後丟同樣的錯誤（呼叫的人要自己處理時回 `.response(Response)`）。200 而且 `content-type` 是 `text/event-stream`：一行一行讀，`data:` 開頭的去掉前綴交給 `onData`（`[DONE]` 也交，交了就結束、不等連線關掉：伺服器或中間的 proxy 沒關好連線時不會一直等到逾時，2026-12-15 接假雲端時發現），回 `.streamed`。200 但不是 event-stream：讀完整個回應、照 `fetch` 解析，回 `.response`。還沒收到任何資料前的網路錯誤照 `fetch` 重試一次；收到之後斷線丟 `LLMError.unreachable`。取消丟 `CancellationError`。伺服器忙的重試次數同 `fetch`（`busyRetries`）：公司的伺服器、拾音雲端只重試一次（R150，原本串流沒帶上限、會重試三次，2026-12-15 code review）。
+- 整理會議紀錄、校正、猜名字、精簡都不用串流（`mac-requests.jsonl` 的請求不變）。
+- **使用者在等時加快**（R161.8、D259）：呼叫的地方只表達「使用者在等」：`LLMUse.userWaiting`（purpose 是 `ask`、`test`；提問的兩步、錄音中、測試整理工具都在這個範圍裡，沿用原本帶給雲端的 `LLMUse`），不寫任何參數。每種整理工具自己決定：
+  - Claude Code：`--effort low`（`ClaudeCLI.waitingEffort`、`arguments`）。這是 Claude Code 自己那層的設定，跟模型無關：模型照使用者的設定，值怎麼對應到模型由 Claude Code 決定。2026-12-15 實測（claude 2.1.311）：不支援的值只警告「Unknown --effort value … using the default effort」、照預設跑，不會失敗；haiku 加 low 正常。錯誤訊息是不認得這個參數（提到 effort、而且是「unknown option」或「unrecognized」，舊版）時拿掉再試一次（`mentionsEffort`，跟值、模型無關）；只提到 effort 不算（值不支援的警告會留在錯誤的尾巴，別的原因失敗時不能把整題再跑一次，2026-12-15 code review）。使用者的 Claude Code 設定是 Opus、`effortLevel: xhigh` 時，一題問 4 分鐘還沒出字；加了之後第 2～3 秒出字、5～7 秒答完。
+  - 各家 API（Anthropic、OpenAI、Gemini、OpenAI 相容、企業伺服器）：不送任何思考參數（照舊）。各家的思考設定跟模型綁在一起（OpenAI 的 `reasoning.effort` 一般模型送了會回 400），送了反而會因為換模型而壞；它們的預設本來就不會想很久。
+  - Codex、Antigravity：先不加。Codex 的 `model_reasoning_effort` 跟 ChatGPT 帳號能用的模型綁得比較緊，送錯會失敗；有人回報慢、能在真的帳號上確認時再加，加的地方只在那個整理工具的實作裡。
+  - 背景的整理會議紀錄、校正、猜名字、精簡不加，照使用者的設定。
+
+### 136.3 一半的 JSON（`PartialJSON`，`Notes/PartialJSON.swift`）
+
+- `PartialJSON.parse(_ text: String) -> Any?`：容錯的遞迴下降，任何地方斷掉都回到目前為止的值：字串沒結束就用到目前的字（結尾不完整的 `\` 跳脫、`\u` 不到 4 碼的丟掉）；物件、陣列沒結束就用已經有的成員；鍵沒有值的丟掉；結尾還在寫的數字、`true`／`false`／`null` 丟掉（可能還沒寫完）。還沒結束的物件加一個鍵 `"__partial": true`。前後的空白、開頭不是 `{` 的字（OpenAI 相容 API 的圍欄）跳過到第一個 `{`。
+- `AskPrompt.partialAnswer(_ json: String, meetingIds:, documentCitations:) -> Answer?`：`answer` 有就用（還沒有是空字串）；`points`、`suggestions` 用到目前的（`__partial` 的重點只用字、`sources` 先不算）；`citations` 只用結束了的（`__partial` 的丟掉：時間可能只寫了一半）；`found` 還沒出現時當成 true；再過 `validate`（重點的 `sources` 指到還沒來的出處時先拿掉，出處來了再出現）。什麼都還沒有時回 nil。
+
+### 136.4 狀態和操作（`AppModel`，`Store/Asking.swift`）
+
+- `AskStream`（`@Observable final class`，`AppModel.askStream` 一份）：`request: AskRequest?`（正在問的：`target`、`question`、`provider`、問所有會議的 `scope`、要換掉的 `replacing`（問答的 id）、`startedAt`）、`draft: AskPrompt.Answer?`（一半的回答，節流後才設）。只有「正在回答」的那一塊讀它：問答清單、錄音畫面其他地方不讀，出字時不重排。
+- `askFailure: AskFailure?`（`request`、`message`）：失敗時設（取代原本的 `errorMessage`），新的提問、重試、`clearAskFailure()`（離開那一頁：會議頁換會議、關掉問所有會議、錄音停止）時清掉。不能問的原因（還沒設定、正在問別的）照舊在輸入列寫原因，不算失敗。
+- 送出（`askMeeting`、`askLive`、`askAll`）：組 `AskRequest`、設 `askStream.request`，呼叫 `AskPrompt.generate(…, onPartial:)`：節流後在主執行緒 `partialAnswer` → `askStream.draft`。問所有會議只有第二步（回答）帶 `onPartial`，第一步（關鍵詞）照舊。
+- `stopAsk()`（「停止」）：`draft` 有結論或重點時，先記下 `draft`，再結束子程序、取消 Task，把 `draft`（`validate` 過）加 `stopped: true` 存成一題（問所有會議照舊加 `keywords`、`meetingIds`、日期）；重新回答（換掉某一題）中停止時不存：原本的回答留著（R161.3、R161.5；Windows 的 `SaveStopped` 同樣回 null）。什麼都還沒有時只取消，設 `askRestore`（`target`、`question`），輸入框看到是自己的 `target` 就把問題放回去、清掉 `askRestore`。原本的 `cancelAsk()` 留給 DEBUG、程式內部（不存）。
+- `retryAsk()`：用 `askFailure.request` 再問一次（同一個 `replacing`；問所有會議用同一個資料夾，`AskRequest.folder`）。錄音中問的那題（`.live(id)`）已經停止錄音、在會議頁按重試時改用這場的逐字稿問（`askMeeting`，同 `reanswer`），不是去問現在在錄的別場、也不會沒有訊息就不見（2026-12-15 code review）。
+- `askRestore` 只放回同一場：錄音畫面只拿 `.live(現在錄的那場)`，會議頁拿 `.meeting(這場)` 和 `.live(這場)`（錄音中問、停止錄音後才在會議頁的卡片按停止），別場的問題不會跑進這場的輸入框。
+- `reanswer(_ record:)`：同一題再問一次。單場：還在錄這場而且是錄音中問的 → 用即時逐字稿（`askLive` 的內容）；其他用正式逐字稿，`scope` 改成空字串（新的回答不是根據即時逐字稿了）。問所有會議用原本的範圍（`AskScope(rawValue: scope)`）；「目前的資料夾」用原本的資料夾：問的時候記在回答的 `folder`（不用新的欄位、不用 migration），舊的紀錄沒有時用現在選的，那個資料夾刪掉了、或沒有選資料夾時用「所有會議」（2026-12-15 code review：原本用現在選的資料夾，換了資料夾再按重新回答會在別的資料夾裡找、原地換掉原本的回答）。追問用的「之前的問答」只取這一題前面的 3 題。成功後 `db.replaceQuestion(id, answer:, scope:, provider:, createdAt:)`：同一個 id，清單裡的位置不變。
+- `deleteQuestion(_ record:)`：刪這一題、重讀清單；正在換掉這一題時不能刪（停用、寫原因）。
+- 拷貝：`AnswerContent.plainText`（介面語言）：結論；空一行「重點」、每點「• 」；「AI 的建議」、每條「• 」；「來源」、每個「① 12:30 原文」（跨會議每組前面一行「標題（日期）」）。每一段沒有就不寫。拷貝之後按鈕的圖示換成打勾 1.5 秒。
+- 存：`Answer` 多 `suggestions: [String]?`（舊的沒有）、`stopped: Bool?`（只有停止的才寫 true）、`folder: Int64?`（問所有會議、範圍是目前的資料夾時）；`validate` 去掉前後空白、空的建議。`historyText(_:language:)` 多建議（每條一行，中文「建議：」、英文「Suggestion: 」、日文「提案：」開頭），追問「換個角度」時模型看得到上一次的建議。
+
+### 136.5 畫面（`QuestionView`、`AskTab`、`AskAllView`、`LiveAskPanel`）
+
+```
+┌──────────────────────────────────────────┐
+│ 誰負責寄信的部分？                          │ 問題（粗體）
+│ 錄音中問的                                  │ 灰字說明（有的話）
+│ 小王負責，下週三前寄出。                     │ 結論
+│ 重點                                        │
+│ • 小王說他來寫信的範本                  ①   │
+│ AI 的建議                                   │ 有的話
+│ 💡 可以先跟小王確認範本的語氣。          ⧉   │
+│ 來源                                        │
+│ ① 12:30 我來寫信的範本…                     │
+│ 已停止   ⧉  ↻  ⋯                            │ 底列
+└──────────────────────────────────────────┘
+```
+
+- 回答的內容（`AnswerBody`）：同 §111，重點後面加「AI 的建議」：小標題（同「重點」的樣子，滑鼠提示「這些是 AI 依會議內容提出的想法，不是會議裡說過或決定的事」），每條前面 `lightbulb`（11 點、灰色）、字是一般的顏色、可以選取，右邊一個拷貝的小圖示（`doc.on.doc`，11 點、灰色，一直在；按了換打勾 1.5 秒）。
+- 底列（`QuestionActions`）：停止過的在最前面灰字「已停止」；再來三個只有圖示的按鈕（灰色、細線、滑過有淡底，`help`、無障礙名字）：拷貝回答（`doc.on.doc`）、重新回答（`arrow.clockwise`）、「⋯」（自己畫的選單：拷貝回答、拷貝問題、重新回答、分隔線、刪除這一題（紅））。最後一題一直顯示；其他的滑過整張卡片才顯示（看不到時透明度 0、位置留著，卡片不會跳）。正在回答時（任何一題）重新回答停用、寫「正在回答上一個問題」；不能問時寫原因（`askUnavailableReason`）。右鍵卡片是同一份選單（`floatingContextMenu`）。
+- 正在回答的卡片（`StreamingQuestionView`）：問題、說明、`AnswerBody(draft)`（還沒有就不畫）；底列換成小的轉圈、「正在用 Claude 回答…（8 秒）」（問所有會議照 R133.2 的兩段字，後面接秒數；有字之後只寫「正在回答…」）、「停止」（`SheetPillButtonStyle(.secondary, compact: true)`）。秒數用 `TimelineView(.periodic(by: 1))` 只包那一個 `Text`。換掉某一題時，那一題的位置畫這張卡片（舊的回答先不顯示）；新問的畫在清單最後。開始問時捲到這張卡片；出字時跟著捲，讓卡片頂端停在畫面最上面（卡片還不夠高時捲到最下面），使用者自己捲動過（`onScrollPhaseChange` 是 `.interacting`）這一題就不再跟（`AskFollow`，不是 `@Observable`；跟著捲由正在回答的卡片的 `onChange(of: draft)` 呼叫，清單本身不讀 `draft`）。
+- 失敗的卡片（`FailedQuestionView`）：問題、`exclamationmark.triangle` 加原因（`Color.signal`，同輸入列的警告）、「重試」（`SheetPillButtonStyle(.secondary, compact: true)`）。
+- 錄音中的提問（`LiveAskPanel`）：輸入框上面一排常用的問題（`LiveAsk.quickQuestions`：短的名字和送出的問題，`FlowLayout`、`SheetPillButtonStyle(.secondary, compact: true)`，滑鼠提示是送出的問題；不能問時停用、提示寫原因）：
+  - 剛剛在講什麼 →「最近幾分鐘在討論什麼？重點是什麼？」
+  - 決定了什麼 →「到目前為止決定了什麼？還有什麼還沒定案？」
+  - 幫我想一句回覆 →「針對剛剛的討論，幫我想一句現在可以說的回覆。」
+  - 我可以問什麼 →「有哪些地方還沒講清楚、我可以提出來問？」
+  空白時的說明改短：「問這場會議到目前為止說過的內容。回答根據即時逐字稿，點時間點就捲到那一句。」
+- 會議頁、問所有會議的空白頁照舊（R160.10 的例子）。
+
+### 136.6 提示詞和格式（R162）
+
+- `meetingSchema`、`allSchema` 多 `suggestions`（必填，`{"type":"array","items":{"type":"string"}}`，放在 `points` 後面；`required` 照順序 `answer, points, suggestions, found, citations`）。
+- 單場、錄音中、問所有會議的規則最後各接三條（`AskPrompt.adviceRules(l, from:)`，編號接著原本的最後一條；參考文件、畫面的規則照舊接在最後，`nextRuleNumber` 自己算）：
+  - 中文：「使用者請你出主意（想一句可以說的話、建議怎麼做、比較做法）時，你自己的想法放在 suggestions（最多 3 條，每條一兩句，可以直接拿來用）。這是唯一可以加上自己想法的地方：answer 和 points 仍然只寫會議裡的內容，不要把建議寫成會議裡說過或已經決定的事。其他問題 suggestions 是空的。」「說到決定、進度時，分清楚已經決定（或完成）的和還在討論、暫定的，不要把還沒定的寫成已經決定。」「追問要求換個角度、換個說法時，沿用上一題的格式，提出跟之前的回答不同的內容。」
+  - 英文、日文同義（見程式）。原本的規則一字不改。
+- 標準答案：`prompts/<語言>/ask-*` 和 `schemas/formats.json` 重跑 `dump-golden`；`util/answer-decode.json` 加有 `suggestions`、`stopped` 的例子。讀到一半的回答、追問帶建議用共用的例子 `shared/fixtures/ask-stream.json`（`partialAnswers`：輸入、送出的會議、期望的結果；`historyText`：語言、回答、期望的字），Mac、Windows 的測試都照這份比。`expected/llm/mac-requests.jsonl` 錄的是整理會議紀錄的請求，不受影響。
+
+### 136.7 DEBUG、驗證
+
+- `fake-llm-server.py`：請求有 `"stream": true` 時照三種 API 的格式回 event-stream，回應的 JSON 切成約 6 個字一段、每段等 `stream_delay` 秒（預設 0.05，`/__mode` 可以改）。
+- 假的 claude（`-debugToolDirectory` 的資料夾裡的 `claude`，design §40.3）：照 stream-json 一行一行輸出 `input_json_delta`，最後一行 `result`。
+- shiyinctl（Mac、Windows 同名）：`askstop`（＝按「停止」）、`askretry`（＝失敗卡片的「重試」）、`reanswer <問答 id>`、`askdelete <問答 id>`、`askcopy <問答 id> <輸出.json>`（＝拷貝回答，寫出拷貝的文字；測試版用 `-debugCaptureClipboard YES` 開，拷貝存在 `debugClipboard`、不碰使用者的剪貼簿）、`livequick <1～4>`（＝按常用的問題）；`questions` 多 `stream`（`question`、`answer`（結論到目前的字）、`points`、`suggestions`、`citations` 的數量、`replacing`）、`failure`（問題、原因）、每一題的 `stopped`、`suggestions`。
+- 驗證：假伺服器（Anthropic、OpenAI、OpenAI 相容三種，`stream_delay` 調大）和假的 claude：送出後 `questions` 的 `stream.answer` 越來越長、重點和來源陸續出現；停止（有字：存下來、`stopped`；沒字：問題回到輸入框）；失敗卡片和重試（`fail_once` 400）；重新回答（位置不變）、刪除一題、拷貝的文字；錄音中（`record-sim`）點常用的問題、出字中 `metrics` 的 `maxMainGapMs` 不比沒在問時差；伺服器不支援串流（回一般 JSON）照樣拿到回答。截圖淺色、深色、英文：出字中、停止、失敗、AI 的建議、錄音中的常用問題。真的 Claude Code 問一題「幫我想一句回覆」看建議分開（問過使用者再用，或用很短的會議）。
+
+## 137. 在紀錄、標題改字時一起改逐字稿（R163，D260）
+
+Windows 的做法在 design-windows §11.84。
+
+- 判斷（`TermFix.offer(old:new:count:)`，`Store/TermFix.swift`，純函式，Mac、Windows 一致，共用例子 `shared/fixtures/term-fix.json`）：
+  - 比對改前、改後的字（`Character`）：去掉共同的開頭、結尾，剩下的是換掉的部分（from → to）。兩邊都不能是空的（只加字、只刪字不算）；兩邊都不能有換行；from、to 最多 20 個字；from 超過改前整段的 60% 時是改寫、不算。
+  - 擴成一個詞：換掉的部分前後緊接著的是英文字母或數字時，往兩邊擴到整個單字（`Jhon` → `John`，不是 `ho` → `oh`）。
+  - 中文（換掉的部分前後不是英文字母、數字）：換掉兩個字以上時它本身就是詞，直接用（帶字的候選都含有它，它找不到時帶字的也找不到；先帶字的話「測試」→「驗收」會變成「測試環」→「驗收環」，漏掉別的「測試」）。只差一個字時往前後帶字：候選照順序是「前後各帶一個字」「只帶前一個字」「只帶後一個字」，帶的字要是字母或數字（標點、空白不帶）。每個候選用 `count(from)` 問逐字稿有幾段，取第一個大於 0 的。
+  - `count` 是逐字稿含有那個字的段數，規則同 `AppDatabase.countOccurrences` 的段數（區分大小寫、子字串）；逐字稿用 `segmentTexts` 讀一次、候選在記憶體裡數（長會議改一條紀錄不要讀三次資料庫，2026-12-15 code review）。都是 0 就不提示。
+- 觸發：`editNoteItem`（就地改一條紀錄，改前是 `notes.text(at:)`）、`commitRename` 的會議、`updateInfo`（編輯會議資訊）。標題的改前用存的 `title`，空的（畫面上顯示檔名）時不提示：第一次取名不是換掉一個詞，用檔名比會建議把逐字稿裡的「0115」換成「週會」（2026-12-15 code review）。存好之後算，`AppModel.termFix = TermFixOffer(meetingId, from, to, segments)`；沒有就清掉。
+- 畫面：`MeetingTop` 裡、猜到說話者那一條下面的 `TermFixBanner`（同 `SpeakerSuggestionsBanner` 的樣子：圖示 `character.cursor.ibeam`、「逐字稿還有 3 段寫成『李佳欣』，要一起改成『李嘉欣』嗎？」（一行，太長時中間省略）、「一起改…」（`SheetPillButtonStyle(.secondary, compact: true)`）、✕（`QuietIconButton`，「不用」））。只在 `termFix.meetingId` 是這場時出現。
+- 「一起改…」：`AppModel.replacePrefill = (from, to)`，會議頁用 `.sheet(item:)` 打開 `ReplaceSheet(initialFind:initialReplacement:)`（逐字稿分頁原本的入口照舊，`initialReplacement` 預設空的）。打開時清掉 `termFix`。
+- 清掉的時機：選了別場（`selection` 變了）、按 ✕、取代完。
+- DEBUG：`termfix <輸出.json>`（目前的 `termFix` 和帶好字的 `replacePrefill`）、`termfixopen`（＝按「一起改…」）；就地改一條紀錄用原本的 `noteitem edit <段落> <位置> <文字>`。
+- 驗證：單元測試照共用例子（人名差一個字、英文單字、標點不帶、只加字、改寫、多處、找不到）；測試版改一條紀錄的人名 → 提示和段數 → 「一起改…」的彈窗帶好字 → 全部取代後逐字稿換了、提示消失；改標題同樣一次；淺色、深色、英文截圖。
+
 ## F45. 简体中文（RF70，DF151）
 
 ### F45.1 原则
@@ -5327,6 +5563,20 @@ Times look like 05:20 or 1:05:20 from the start of the recording. To let the use
 | D249 | 側欄的「匯入」點了跳選單（匯入檔案、從網址匯入、iCloud 同步），不再點字直接選檔（§131.8、R156.12；2026-12-08 使用者：「介面上看不到匯入啊」） | 保留點字選檔、箭頭裡才有其他方式：網址匯入藏在小箭頭裡，試用的人找不到；底部多一顆「網址」按鈕：側欄拉窄時擠不下，而且三種匯入分在兩個地方。取捨：匯入檔案多點一下，⌘O、拖檔案進視窗照舊一步 |
 | D250 | 模型可以改從 hf-mirror.com 下載：使用者自己選，每個檔案都比對拾音內建的 SHA-256；Mac 的說話者辨識模型走鏡像時由拾音自己下載、驗證（§132；GitHub #56，2026-12-10 使用者：「要在符合資安的情境下」） | 連不上時自動換鏡像、依系統地區自動選：沒經過使用者同意就連到第三方的伺服器，台灣的公司在意。大陸的模型站（ModelScope 這類）：路徑、轉檔都不一樣，每個模型要另外找、另外對雜湊。自己架下載站：在大陸要另外的主機、頻寬。把 FluidAudio 的 `ModelRegistry.baseURL` 指到鏡像：它的檔案清單和雜湊也來自鏡像，等於沒驗證，而且是全域設定，同時有別的下載會一起被改 |
 | D251 | AI 工具的修改在 MCP 程序裡直接寫資料庫，寫完用系統通知叫開著的拾音重新載入；工具清單一直列出寫入的工具，權限不夠時回原因；會議紀錄用 JSON 只換給的段落；逐字稿只開放取代（§133；2026-12-10 使用者：「我想增加可以刪改，在設定可以自己選擇開關或設定」，選了三段權限、四種修改都開） | 經過開著的拾音寫（IPC）：拾音沒開就不能改，違反「拾音不用開著」（R69.1）。依權限只列出允許的工具：AI 不知道可以請使用者打開，客戶端也會快取工具清單。會議紀錄用 Markdown 回寫：要把匯出的 Markdown 解析回來，格式一變就壞。整份紀錄一定要全給：AI 只想改待辦也要送全部，容易漏掉別的段落。逐字稿開放改單一句：要用時間點指定句子，同一秒好幾句時不明確；聽錯的字用取代就夠 |
+| D252 | 會丟資料才確認、可以還原的不確認（移到垃圾桶的所有入口）；錯誤、權限、更新的提示用拾音樣式的彈窗，AppKit 疊在最上層的彈窗上（§135；2026-12-10 介面盤點，使用者：「可以優化的 開始吧」） | 鍵盤的 ⌘⌫、Delete 保留確認（原本 §74）：同一份選單標著 ⌘⌫ 的項目卻不確認，同一個動作兩種反應；而且移到垃圾桶可以還原、有提示。錯誤改成底部提示條：87 處裡有真正的錯誤，不夠顯眼；SwiftUI 的 `.sheet`：匯出、分享開著時接不上 |
+| D253 | `shiyin-update.json` 的 DMG 寫這一版 tag 底下的完整網址（§12；2026-12-10 統計：12/9 從 5.7.0 按「下載並更新」失敗 18／36，5.7.1 只有 2／31。5.8.0 發布前跳出的 5.7.1 詢問，發布後才按，相對路徑解析成 `releases/latest/download/Shiyin-5.7.1.dmg` 已經 404） | app 按下時重新查一次更新資訊、拿最新的那版：要等新版 app 普及才有效，已經裝著的舊版照樣 404；完整網址只改發布腳本，現有的每一版都馬上適用（`URL(string:relativeTo:)` 遇到完整網址直接用它）。保留檔名、把舊版的 DMG 也上傳到新的 Release：每次發布要帶上所有舊版的 DMG |
+| D254 | 有系統動態島的 Mac：錄音島做成包住它的黑色膠囊，跟它播放中同高，紅點、時間在兩端（R81.11、§57.1；2026-12-12 GitHub #58，在使用者的 Mac17,13、macOS 27.2 上一起試）。試過、不用的：①原本當成瀏海貼上緣 187×40：整顆蓋住系統的膠囊；②擺在選單列正下方：系統的島下面是滑鼠動畫、往下拉 Siri／Spotlight 的地方；③跟閒著的膠囊同高（31 pt）、中間挖空讓點擊穿過去：系統的島播放中變成 138×36、畫在上面，拾音的兩翼比它矮、時間被蓋掉一半，挖空的操作使用者覺得奇怪；④內建螢幕不顯示、時間放選單列：使用者「這樣就不是動態島了」。長度 266 pt 太長、196 pt 播放中時間被蓋，定 232 pt。系統的島沒有 API 可以問大小（CGWindowList 看不到，macOS 27.2 SDK 的 ActivityKit 在 Mac 標成不能用），比 138 pt 更寬的系統動畫（AirPods、Siri）會暫時蓋住，開放即時動態後改成進到系統的島 |
+| D255 | 播放時間不讓 SwiftUI 觀察，跟著動的播放列時間、時間軸播放頭用 AppKit 自己畫（§21.12、R20.3.1；2026-12-14 GitHub #62） | 照 R160.13 只在值變了才設：播放時間本來就一直在變。整秒才更新：時間軸的播放頭、正在播的格子還是每秒讓整個視窗重排一次，捲動時每秒頓一下。`TimelineView`：一樣經過 SwiftUI 的更新（同 D40）。取捨：這兩小塊不是 SwiftUI，截圖工具畫不出來（DEBUG 截圖時換回 SwiftUI 版） |
+| D256 | 換會議時會議頁不整頁重建（不再 `.id(會議)`），每場會議自己的狀態放在各自有 `.id` 的分頁、錄音畫面裡（§21.12、R20.3.3；2026-12-14 GitHub #66） | 整頁重建：最簡單、不會漏掉要重設的狀態，但每換一場整頁連工具列都要拆掉重建，小會議也要多卡 0.1 秒以上（頁首、播放列不大，各自加 `.id` 量過不會變慢）。拿掉之後要注意：會議頁底下新加的 view 有每場會議自己的 `@State`、`onAppear` 時，要自己加 `.id` 或在換會議時重設 |
+| D257 | 提問的回答邊產生邊顯示：各整理工具交出「到目前為止的 JSON 原文」，app 自己用容錯的解析器讀一半的 JSON，節流 0.15 秒更新正在回答的那一塊（§136.1～136.3；2026-12-15 使用者：「我想優化我的ai」） | 改成先串流純文字的結論、再另外要結構化的重點和來源：要兩次請求、兩份提示詞，四種 API 和三種 CLI 都要改輸出格式。只顯示秒數不串流：等 Claude Code 的 20～60 秒還是看不到東西。Codex、Gemini、伺服器也一起做：`codex exec --json` 沒有一半的訊息；Gemini Interactions API 的串流格式沒在真的 API 確認過；伺服器在別的專案，先照舊整個回答 |
+| D258 | AI 自己的想法放在回答的另一個欄位 `suggestions`，畫面另一段「AI 的建議」；結論、重點照舊只寫會議裡的內容、附來源（§136.6；R162） | 放寬「只用提供的內容」讓模型自由回答：分不出哪些是會議說的、哪些是模型想的，跟「每一點都附時間點」的承諾衝突。在重點加 `kind`（會議／建議）：建議沒有來源，混在重點裡要每點看標記；分開一段一眼看得出來，也能單獨拷貝 |
+| D259 | 使用者在等時加快：呼叫的地方只表達「使用者在等」（`LLMUse.userWaiting`），每種整理工具自己決定怎麼加快；目前只有 Claude Code 用它自己那層、跟模型無關的 `--effort low`，錯誤提到 effort 時拿掉再試（§136.2；2026-12-15 使用者：「不應該為單一模型完全綁死」） | 在提問的程式寫死 Claude Code 的參數（第一版）：換整理工具、換模型時每個地方都要改。替各家 API 設思考參數：跟模型綁在一起，換模型就 400。讓使用者選思考強度或提問用的模型：使用者要懂哪個快，模型名稱一樣會變；多一個設定要維護、要解釋 |
+| D261 | 公司的伺服器、拾音雲端的提問也串流：伺服器在 info 宣告 `llmStream`，app 看到才帶 `stream`，只有提問用（§36.2、R161.9） | 一律帶 `stream`、伺服器不支援時照一般 JSON 讀：舊的伺服器可能把 `stream` 原樣轉給上游，回來的串流它自己解析不了而失敗。背景的整理會議紀錄也串流：沒人在等，只多了出錯的機會 |
+| D260 | 在紀錄、標題改字後，用提示條建議「一起改逐字稿」，按了打開帶好字的「用詞修正」，使用者看過處數才改（§137、R163） | 改紀錄時自動一起改逐字稿：取代是整場的改動，中文只差一個字時容易改到不相干的字；跳彈窗問：每次改紀錄都被打斷。只換差的那一個字：「佳」→「嘉」會改到所有的「佳」，所以往前後帶一個字、挑逐字稿真的有的寫法 |
+| D262 | 紀錄分頁分批畫（§21.12；2026-12-15），不用 `LazyVStack` 只畫看得到的段落 | `LazyVStack`：點開大會議 230 → 115 ms，但子 view 是整個段落（議題整段 3,000 點高、頁首 40 點），內容高度一直在估（1,877、6,459、5,411、6,787 點之間跳）：一次拉到底停在中間；連續拉到底 10～20 輪會有一次整個內容區空白（捲動位置在內容裡、元件沒畫出來，之後改資料也不恢復；`onScrollGeometryChange` 記下來看過），段落捲出畫面再捲回來還會再 `onAppear`，就地編輯打到一半的字被蓋回原文。拆成一列一列（逐字稿的做法）：卡片、待辦表 Grid 的欄位對齊、滑過段落才出現的拷貝圖示都要重做。只減少每一列包的東西：全部拿掉也只到 170 ms。取捨：總工作量不變（畫完全部約多 60 ms），點開後 0.3 秒內還有幾次 40～60 ms 的補畫；很高的視窗第一次畫的可能不到底，下面的段落晚幾十毫秒出現；點開後 0.3 秒內就拉捲軸到底、按 End，會停在目前畫到的地方，後面的段落接著補上（用觸控板往下捲時補得比捲得快）。不在捲動時一次補完：那會在捲動當下卡 0.1 秒以上 |
+| D263 | 拾音雲端的連線、伺服器問題一律說「拾音雲端忙碌中」，沒有網路時照實說「目前沒有網路」；企業伺服器維持技術性的說法（§109.8、R164） | 一律照實說（連不上、HTTP 503）：使用者會覺得是雲端壞了（2026-12-16 使用者）；沒有網路也說忙碌中：使用者自己斷網會一直等；企業伺服器也改：公司的管理者要靠連不上、HTTP 代碼排查（使用者選維持） |
+| D264 | 分塊上傳看送出的進度：送到一半 30 秒送不出資料、還沒開始送或送完 120 秒沒有回應就斷掉重送；Windows 上傳不再用總時間（§36.2、R165） | 把逾時調短：Mac 的請求逾時只看收到資料，整塊要慢慢送的時候算不算進度沒有保證；Windows 的逾時是整個請求的總時間，網路慢的人每塊都會被斷、永遠傳不完。送完也用 30 或 60 秒：最後一塊伺服器要算整個檔的 SHA-256、雲端紀錄要組檔，上行慢時「送完」的還在系統的緩衝裡，會把成功的一塊當成失敗（雲端紀錄拿不到新版本號）。還沒開始送就算 30 秒：公司的伺服器是 HTTP/1.1 時同時傳好幾個會排隊等連線，會被誤判。塊切小（例如 1 MB）：卡住照樣要等逾時，請求數多 8 倍。只靠伺服器：伺服器看得到沒收到，但沒辦法叫 app 重送 |
+
 
 ## Fork 同步约定（2026-11-13，合并上游 4.8.1）
 
@@ -5365,6 +5615,13 @@ Mac 的 v11～v15 已被 fork 的助手、精简稿和文件夹迁移使用；�
 本次验证：`bash scripts/ci/check-macos.sh` 通过（Swift 16 项中 15 项通过、真实 Qwen 音频 1 项按条件跳过；助手核心 19 项；本地化与 Release 编译通过）；另有简体回归 23 项、助手隔离集成 36 项、提问隔离集成 14 项通过，覆盖 v15→v16、助手状态及升级前备份。导出 421 份上游标准答案，会议编辑的 7 项操作结果一致；7 份数据库快照在简繁用词归一、忽略既有笔记版本自增 ID 差异后其余字段一致。使用独立应用和合成双声道 WAV 验证裁剪、删段、分割与还原，恢复后的文件哈希与原文件相同；网站使用离线测试版本资料构建通过。未验证真实模型、麦克风和手动界面操作，Windows 未编译运行。
 
 ## §F53 Antigravity CLI（agy）与思考强度（RF72）
+
+### F53.1 与上游流式提问的兼容（6.2.2）
+
+- 流式提问、关键词提取和普通请求共用按工具保存的思考强度。Claude 仅在默认档且用户等待时使用低档加速。明确选择的档位优先。不支持流式输出的工具仍一次返回完整回答。
+- 提交后立即显示问题、处理阶段与耗时。取消或失败后，在原提问范围保留问题和文件夹，直到主动关闭或发起下一题。视图重建不清除重试状态。出字后停止会留下部分回答并标为已停止。重新回答时停止则保留旧回答。会后提问页继续显示会中助手的建议清单。
+
+### F53.2 工具与设置
 
 - **类型与持久化**：
   - `LLMProvider` 新增 `.agy`（显示名称 `Antigravity（agy CLI）`，简写 `Antigravity`）。`isCLI` 统一覆盖 `.claude`、`.codex`、`.agy`。

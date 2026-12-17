@@ -20,6 +20,8 @@ struct MenuEntry: Identifiable {
     var shortcut: String?
     /// 标题下面一行小灰字（「从网址导入…」的「视频、音档、分享链接」，design §131.8）；有的话这一项比较高
     var detail: String?
+    /// 标题后面的小标签（声纹自动带入的与会者「自动」，GitHub #61），同会议页名字后面的那个
+    var badge: String?
     var destructive = false
     var enabled = true
     var kind: Kind
@@ -42,8 +44,8 @@ struct MenuEntry: Identifiable {
 
     static func indented(_ title: String, _ indent: Int) -> String { String(repeating: "\u{3000}", count: max(0, indent)) + title }
 
-    static func submenu(_ title: String, icon: String? = nil, _ items: [MenuEntry]) -> MenuEntry {
-        MenuEntry(title: title, icon: icon, enabled: !items.isEmpty, kind: .submenu(items))
+    static func submenu(_ title: String, icon: String? = nil, badge: String? = nil, _ items: [MenuEntry]) -> MenuEntry {
+        MenuEntry(title: title, icon: icon, badge: badge, enabled: !items.isEmpty, kind: .submenu(items))
     }
 
     static var divider: MenuEntry { MenuEntry(kind: .divider) }
@@ -67,8 +69,9 @@ struct MenuEntry: Identifiable {
         entries.flatMap { e -> [String] in
             if e.isDivider { return [prefix + "——"] }
             if e.isHeader { return [prefix + "【\(e.title)】"] }   // l10n-skip
-            let line = prefix + e.indentedTitle + (e.shortcut.map { "（\($0)）" } ?? "") + (e.destructive ? "（紅）" : "")   // l10n-skip
-                + (e.icon == "checkmark" ? "（✓）" : "") + (e.enabled ? "" : "（停用）")   // l10n-skip
+            let line = prefix + e.indentedTitle + (e.badge.map { "［\($0)］" } ?? "")   // l10n-skip
+                + (e.shortcut.map { "（\($0)）" } ?? "") + (e.destructive ? "（红）" : "")   // l10n-skip
+                + (e.icon == "checkmark" ? "（✓）" : "") + (e.enabled ? "" : "（禁用）")   // l10n-skip
             if case .submenu(let items) = e.kind { return [line] + debugTitles(items, prefix + e.title + " ▸ ") }
             return [line]
         }
@@ -330,14 +333,18 @@ final class FloatingMenuState {
         action()
     }
 
-    /// 子菜单开着时滑到别的列，等一下才换（同系统菜单）：斜着往子菜单移的时候会经过别的列，
-    /// 一经过就换掉的话子菜单点不到（2026-11-17 自己验收时发现）；这段时间滑进子菜单就不换
+    /// 子菜单开着时滑到别的列：光标正往子菜单移（斜着经过别的列）才等一下再换，这段时间滑进子菜单就不换；
+    /// 一经过就换掉的话子菜单点不到（2026-11-17 自己验收时发现）。其他时候马上换（同系统菜单）：原本一律等 0.45 秒，
+    /// 「+N」里一个人换到下一个人都要等（GitHub #66）
     @ObservationIgnored private var pendingSwitch: Task<Void, Never>?
     /// 子菜单在面板里的框、最后一次鼠标移动的位置（都是左上原点）：换子菜单之前看光标是不是已经在子菜单里
     @ObservationIgnored var submenuFrame: CGRect = .zero
     @ObservationIgnored var lastPoint: CGPoint?
+    /// 最近几次鼠标移动的位置（旧的在前）：看方向用几次之前的位置当起点，一次移动的位移太小、方向不准
+    /// （斜着移的时候也常有一下只往下动），只看一下的话斜着移向子菜单会被当成换人、子菜单被换掉
+    @ObservationIgnored private var recentPoints: [CGPoint] = []
 
-    func hover(_ index: Int) {
+    func hover(_ index: Int, from previous: CGPoint? = nil) {
         highlighted = index
         pendingSwitch?.cancel()
         let apply = { [weak self] in
@@ -349,9 +356,10 @@ final class FloatingMenuState {
                 self.setOpenSubmenu(nil)
             }
         }
-        guard openSubmenu != nil, openSubmenu != index else { apply(); return }
+        guard openSubmenu != nil, openSubmenu != index, let point = lastPoint,
+              Self.heading(from: previous, to: point, toward: submenuFrame) else { apply(); return }
         pendingSwitch = Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .milliseconds(450))
+            try? await Task.sleep(for: .milliseconds(300))
             guard let self, !Task.isCancelled else { return }
             if let point = self.lastPoint, self.submenuFrame.insetBy(dx: -4, dy: -4).contains(point) {
                 self.highlighted = self.openSubmenu
@@ -368,11 +376,14 @@ final class FloatingMenuState {
     /// 光标移动：照现在的位置亮那一列（第一层换列会开、换子菜单；离开菜单时只留子菜单那一列亮着）
 
     func trackMouse(_ point: CGPoint) {
+        let previous = recentPoints.first
+        recentPoints.append(point)
+        if recentPoints.count > 4 { recentPoints.removeFirst() }
         lastPoint = point
         if openSubmenu != nil, let j = subRowFrames.first(where: { $0.value.contains(point) })?.key {
             if subHighlighted != j { hoverSubmenu(j) }
         } else if let i = rowFrames.first(where: { $0.value.contains(point) })?.key {
-            if highlighted != i || (openSubmenu == nil && isSubmenu(i)) { hover(i) }
+            if highlighted != i || (openSubmenu == nil && isSubmenu(i)) { hover(i, from: previous) }
         } else if openSubmenu == nil || !submenuFrame.contains(point) {
             if highlighted != openSubmenu { highlighted = openSubmenu }
             if subHighlighted != nil { subHighlighted = nil }
@@ -380,6 +391,18 @@ final class FloatingMenuState {
     }
 
     private func isSubmenu(_ i: Int) -> Bool { if case .submenu = entries[i].kind { true } else { false } }
+
+    /// 光标是不是正往子菜单移：往子菜单那一边移动，而且落在「起点（几次移动之前的位置）、子菜单靠近这边的上下两角」围成的三角形里（上下多留 4 点）
+    nonisolated static func heading(from previous: CGPoint?, to point: CGPoint, toward submenu: CGRect) -> Bool {
+        guard let previous, submenu.width > 0, submenu.height > 0 else { return false }
+        let right = submenu.midX > previous.x
+        guard right ? point.x > previous.x : point.x < previous.x else { return false }
+        let edge = right ? submenu.minX : submenu.maxX
+        let a = CGPoint(x: edge, y: submenu.minY - 4), b = CGPoint(x: edge, y: submenu.maxY + 4)
+        func cross(_ p: CGPoint, _ q: CGPoint) -> CGFloat { (q.x - p.x) * (point.y - p.y) - (q.y - p.y) * (point.x - p.x) }
+        let sides = [cross(previous, a), cross(a, b), cross(b, previous)]
+        return !(sides.contains { $0 < 0 } && sides.contains { $0 > 0 })
+    }
 
     /// 滑进子菜单：取消还没换的，亮回子菜单那一列
     func hoverSubmenu(_ index: Int) {
@@ -523,7 +546,18 @@ struct FloatingMenuView: View {
             .font(.system(size: 14, weight: .light))
             .frame(width: 18)
             VStack(alignment: .leading, spacing: 2) {
-                Text(entry.title).font(.system(size: 14)).lineLimit(1)
+                HStack(spacing: 5) {
+                    Text(entry.title).font(.system(size: 14)).lineLimit(1)
+                    if let badge = entry.badge {
+                        Text(badge)
+                            .font(.system(size: 10))
+                            .fixedSize()
+                            .padding(.horizontal, 4)
+                            .padding(.vertical, 1)
+                            .background(Color.secondary.opacity(0.15), in: Capsule())
+                            .foregroundStyle(Color(nsColor: .secondaryLabelColor))
+                    }
+                }
                 if let detail = entry.detail {
                     Text(detail).font(.system(size: 11)).foregroundStyle(Color(nsColor: .secondaryLabelColor)).lineLimit(1)
                 }
